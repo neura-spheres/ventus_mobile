@@ -1,25 +1,25 @@
-Ardia is a native web browser for Android, built with Jetpack Compose and Rust. If you use Ardia on a Mac, it is also that Mac's browser in your pocket, with the same Spaces, pinned sites, and open tabs. It works great on its own too, with no account and nothing to sign in to.
+Ventus is a web browser for Android that blocks ads and trackers, keeps your tabs in order and doesn't ask you to create an account.
 
-YOUR TABS AS A DECK
-Swipe up from the bottom bar and every open tab shows as a live card. Swipe a card away to close it, or search across every tab in your deck. Inactive tabs archive automatically on the schedule you choose, so your deck stays calm and nothing is lost.
+TABS YOU CAN FIND AGAIN
+Swipe up from the bottom bar to see your open tabs as cards. Flick one up to close it, put related tabs in a group, or search through all of them. Tabs you haven't used for a while can move to an archive, on a schedule you choose.
 
-NO ADS, NO TRACKERS, NO COOKIE BANNERS
-Built-in content blocking strips ads, trackers, and cookie banners out of the box, with 10+ filter lists and per-site exceptions.
+FEWER ADS AND TRACKERS
+Blocking works from the first page you open. That includes cookie banners. Choose from dozens of filter lists, write your own rules, or make an exception for a site you want to support.
 
-FROM YOUR MAC
-Pair with Ardia on your Mac by scanning a code or entering your recovery phrase. Your Mac's open tabs, pinned sites, and Spaces appear right on your phone, and you can send tabs both ways. Sync is end-to-end encrypted through a folder or Google Drive account you choose.
+READ WITHOUT THE CLUTTER
+Reader view shows just the article, in the font, size and theme you prefer. Hide a distracting part of a page and it stays hidden. Translate pages, save them to your reading list, or switch on dark mode for sites that don't have one.
 
-YOUR COLORS, YOUR BROWSER
-Pick Glass, Classic, or Material 3, choose a preset or mix your own theme, and tune Glass Clarity to match your taste.
+SEARCH YOUR WAY
+Pick your search engine, add your own site searches, and use !bang shortcuts to go straight to the site you need.
 
-ALSO
-- Reader view for long articles
-- Incognito tabs that keep no history
-- Home Screen widgets, Quick Settings tiles, and share-sheet support
-- Picture in Picture and background media controls
-- Optional on-device Pinch to Summarize, Browse for Me, and Talk to Me
+MADE FOR ANDROID
+• Search widget and Quick Settings tiles
+• Picture in Picture and background media controls
+• Incognito tabs that aren't saved to your history
+• Themes, app icons and a layout for tablets
 
-PRIVACY
-Your tabs, history, and settings stay on your phone. Usage stats are off unless you opt in, and only ever collect anonymous counts and timings — never URLs, page titles, or searches. Ardia has no server of its own that your browsing passes through.
+YOUR DATA STAYS WITH YOU
+Tabs, history and settings are stored on your phone. Usage statistics are off unless you turn them on, and never include addresses, page titles or searches.
 
-Ardia is free and open source: github.com/ardia-browser/ardia
+Ventus is made by Neuraspheres. The source code is public:
+https://github.com/neura-spheres/ventus_mobile

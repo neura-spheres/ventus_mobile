@@ -1,45 +1,31 @@
-# Sync verification
+# Sync merge
 
-From the repository root, use Kani 0.68.0 with an isolated target. Keep unwinding assertions enabled.
+This crate combines changes that were made on different devices. Devices can be offline, receive files late or twice, and disagree about the time. Once they have all read the same files, they must hold the same data.
 
-```sh
-export CARGO_TARGET_DIR="$PWD/target/kani-sync" RUSTC_WRAPPER=''
-cargo kani -p ardia-sync-merge -p ardia-sync-protocol --target-dir "$CARGO_TARGET_DIR" --output-format terse -j 3
-RUSTFLAGS='--edition=2024 -Copt-level=1' kani --target-dir "$CARGO_TARGET_DIR" --output-format terse crates/ardia-sync/src/owner_check/grant.rs
-RUSTFLAGS='--edition=2024 -Copt-level=1' kani --target-dir "$CARGO_TARGET_DIR" --output-format terse crates/ardia-app/src/bookmark_merge/fragment.rs
-```
+## Rules
 
-The ten Cargo proofs cover the stamp transition, record selection and ties, sequence decoding, two queued sequence numbers, tombstone age, byte-sized chunk coordinates, base-62 midpoints, history expiry and four ASCII seal bytes. The join proof checks commutativity, associativity and idempotence on three writes from two devices. Each write independently takes one of three ordered stamp suffixes, including ties, a boolean value or a deletion, and a symbolic 64-bit sequence number. The harness omits the identical stamp prefix. An origin identifies one immutable log. The tie proof uses a full stamp and checks deletion priority and sequence order. Both omit teardown.
+- Every change carries a timestamp and the device that made it. The newest change to a record wins.
+- When two changes have the same timestamp, a deletion wins over an edit.
+- Deletions are kept for 45 days so that devices that were offline can learn about them. A device that stays away for longer may bring a deleted record back.
+- If tab groups were moved into each other on two devices, both become top-level groups and keep their contents.
 
-## Deterministic replay
+## Tests
 
 ```sh
-scripts/agent/run -- cargo test -p ardia-sync-merge --test simulation -- --nocapture
+cargo test --locked -p ardia-sync-merge -p ardia-sync-protocol -p ardia-mobile-sync
 ```
 
-Seed `0x5eed3651` schedules 10,000 edits across five replicas with independent clocks. The in-memory transport lists files through `ardia-sync-core`. It withholds one direction of a link, drops individual deliveries, reorders and duplicates messages, and interrupts writes both after journal persistence and after upload. Each crash discards volatile state and replays the serialized journal over the preceding checkpoint.
+Two of the tests do most of the work:
 
-The test compares canonical records, origins, version vectors and remaining gaps with an independent maximum-stamp calculation after healing and again after full replay. It checks that stale data cannot replace a deletion and that visible tab and group paths agree on each live group's parent. Concurrent moves can form cycles. Each cycle member becomes a root and keeps its descendants. A newer edit can explicitly re-create a deleted key.
+- `simulation` makes 10,000 edits on five simulated devices. Messages are lost, repeated and reordered, and devices crash halfway through writing. All five must agree at the end. The random seed is fixed, so a failure can be repeated.
+- `prune_interleavings` checks that cleaning up old files never loses a change. It tries every order of a small set of steps, including crashes, and prints the shortest order that fails.
 
-The simulation keeps the logs available and stays within tombstone retention. It exercises shared merge code and the desktop group path resolver, excluding native UI adapters, real storage and network timing. See [compaction limits](../../packages/sync/sync.md#compaction) for late writes after collection.
+Both run in memory. They don't cover real storage, network timing or failed uploads.
 
-## Every order of clean-up
+## Proofs
+
+Ten properties, such as how ties are settled and when deletions expire, are also checked with [Kani](https://model-checking.github.io/kani/), which works on macOS and Linux:
 
 ```sh
-scripts/agent/run -- cargo test -p ardia-sync-merge --test prune_interleavings -- --nocapture
+cargo kani -p ardia-sync-merge -p ardia-sync-protocol
 ```
-
-This test removes files. It runs the shipped `flush`, `pull` and `compact` through every order of a few steps on a folder in memory: write, read the whole folder or one more file from an old listing, write a snapshot, clean up with or without one, crash before or during the removals, and wait an hour. Each removal is its own step, so other devices can act in between. Four walks cover two keys, a deletion that passes its 45-day limit once every device has it, a key added again after its deletion, and three devices. Each allows two or three writes and two snapshots.
-
-In every state a new device reads only the files that are left and must hold the newest of all published writes. So must each device after it reads the whole folder. A file may only go when the files left still hold every write, and no device may go back to an older record. A failure prints the shortest order of steps that causes it.
-
-A snapshot can happen at any moment, so the thresholds in `compaction_due` aren't tested. A device away for longer than the deletion limit is out of scope (#12484), and so are failed uploads and size limits.
-
-Two standalone proofs use the production modules directly. They cover revocation during one pending owner check and two ASCII bytes following a fragment delimiter. Native tests cover prompt callbacks, vault read outcomes and bookmark imports.
-
-```sh
-scripts/agent/run -- cargo test -p ardia-sync-merge -p ardia-sync-protocol -p ardia-sync -p ardia-mobile-sync
-scripts/agent/run -- cargo test -p ardia-app --lib bookmark_merge
-```
-
-The native suites enumerate short delivery histories, repeated and reordered chunks, gap closure by logs or snapshots, profile retirement, and boundary values for wide counters and clocks. They also exercise serialization and the complete clock, ordering and merge paths. The proofs exclude OS prompts, filesystem scheduling and network delivery.

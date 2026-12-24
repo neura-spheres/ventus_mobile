@@ -61,5 +61,6 @@ apps/browser/sim-out/
 proptest-regressions/
 
 *.db
+!packages/phone/android/src/test/resources/**/*.db
 report.*.json
 apps/site/public/demo/*.wasm
