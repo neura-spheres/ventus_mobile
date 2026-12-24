@@ -1,0 +1,5 @@
+# The build scripts are bash, so they need LF on Windows too.
+* text=auto eol=lf
+*.nns binary
+*.keystore binary
+packages/core/src/bangList.json linguist-generated=true
