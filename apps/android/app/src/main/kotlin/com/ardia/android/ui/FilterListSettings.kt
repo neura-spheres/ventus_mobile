@@ -72,7 +72,7 @@ internal object FilterListWords {
     const val onByDefault = "On by default in uBlock Origin."
     const val couldNotUpdate = "This list couldn’t be updated."
     const val tryAgain = "Try Again"
-    const val unsupported = "Some rules need features Ardia can’t run."
+    const val unsupported = "Some rules need features Ventus can’t run."
     const val source = "Source"
     const val visitWebsite = "Visit the List’s Website"
     const val remove = "Remove List…"
@@ -112,7 +112,7 @@ internal object FilterListWords {
         FilterListState.Downloading -> ListFacts("Downloading…", false)
         FilterListState.Compiling -> ListFacts("Compiling…", false)
         is FilterListState.Failed -> ListFacts("Couldn’t update", true)
-        FilterListState.TooLarge -> ListFacts("Too large for Ardia to use", true)
+        FilterListState.TooLarge -> ListFacts("Too large for Ventus to use", true)
         FilterListState.Offline -> ListFacts("${rules(list.ruleCount)} · Waiting for a connection", false)
         FilterListState.Ready ->
             if (!list.isEnabled && list.updatedAt == null) ListFacts("Downloads when you turn it on", false)
@@ -139,7 +139,7 @@ internal object FilterListWords {
 
     fun myFiltersSummary(ruleCount: Int, skippedCount: Int, isTooLarge: Boolean, hasChanges: Boolean): String = when {
         hasChanges -> "Changes aren’t applied yet"
-        isTooLarge -> "Too large for Ardia to use"
+        isTooLarge -> "Too large for Ventus to use"
         ruleCount == 0 && skippedCount == 0 -> "No rules yet"
         skippedCount > 0 -> "${rules(ruleCount)} · ${count(skippedCount)} skipped"
         else -> rules(ruleCount)
@@ -202,7 +202,7 @@ internal fun FilterListsPane(blocking: AndroidBlocking, openList: (String) -> Un
     state.lists.groupBy { it.group }.forEach { (group, items) ->
         SettingsGroup(header = group.title) {
             items.forEach { list ->
-                custom {
+                item {
                     FilterListRow(list, now, open = { openList(list.id) }) { on -> blocking.lists.setEnabled(list.id, on) }
                 }
             }
@@ -237,7 +237,7 @@ private fun FilterListRow(list: FilterListInfo, now: Long, open: () -> Unit, tog
             Text(facts.text, style = MaterialType.bodyMedium, color = if (facts.isWarning) scheme.error else scheme.onSurfaceVariant)
         }
         if (FilterListWords.isBusy(list)) CircularProgressIndicator(Modifier.size(18.dp), color = scheme.onSurfaceVariant, strokeWidth = 2.dp)
-        Box(Modifier.toggleable(list.isEnabled, role = Role.Switch, onValueChange = toggle)) { SettingsSwitch(list.isEnabled, enabled = true) }
+        Box(Modifier.toggleable(list.isEnabled, role = Role.Switch, onValueChange = toggle)) { VentusSwitch(list.isEnabled) }
     }
 }
 
@@ -363,7 +363,7 @@ internal fun MyFiltersPane(browser: Browser) {
         OutlinedTextField(
             value = text,
             onValueChange = { FilterListsNav.myFiltersDraft = it },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).clip(Corners.field).background(scheme.surfaceBright),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).clip(Corners.field).background(scheme.settingsCard),
             placeholder = { Text(FilterListWords.myFiltersPlaceholder, fontFamily = FontFamily.Monospace) },
             textStyle = MaterialType.bodyMedium.copy(fontFamily = FontFamily.Monospace, color = scheme.onSurface),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),

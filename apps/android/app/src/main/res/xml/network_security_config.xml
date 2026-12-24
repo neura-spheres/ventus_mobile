@@ -7,7 +7,7 @@
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">ardia.dev</domain>
+        <domain includeSubdomains="true">cloudinary.com</domain>
         <domain includeSubdomains="true">chatgpt.com</domain>
         <domain includeSubdomains="true">github.com</domain>
         <domain includeSubdomains="true">googleapis.com</domain>

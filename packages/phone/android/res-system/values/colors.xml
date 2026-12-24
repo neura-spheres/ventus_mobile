@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ardia_icon_ink">#FF163846</color>
-    <color name="widget_loading">#FFF2ECEE</color>
+    <color name="ardia_icon_ink">#FF4F46E5</color>
+    <color name="widget_loading">#FFF5F5F7</color>
 </resources>

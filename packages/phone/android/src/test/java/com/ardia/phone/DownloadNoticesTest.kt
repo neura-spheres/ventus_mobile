@@ -96,7 +96,7 @@ class DownloadNoticesTest {
     @Test
     fun everyFailureButASessionEndHasAReasonAndOnlyApksGoToTheInstaller() {
         DownloadFailure.entries.filter { it != DownloadFailure.PrivateSessionEnded }.forEach { assertTrue(it.name, DownloadNotices.FAILURE_WHY.containsKey(it)) }
-        assertTrue(DownloadNotices.opensInInstaller("Ardia.APK"))
+        assertTrue(DownloadNotices.opensInInstaller("Ventus.APK"))
         assertFalse(DownloadNotices.opensInInstaller("ardia.apk.zip"))
     }
 }

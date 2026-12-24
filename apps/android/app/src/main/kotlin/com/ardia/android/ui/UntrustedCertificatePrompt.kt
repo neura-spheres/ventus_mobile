@@ -24,7 +24,7 @@ object UntrustedCertificateWords {
     const val CANCEL = "Cancel"
     const val VISIT = "Visit Website"
     const val VISIT_TITLE = "Visit This Website?"
-    const val DETAILS = "Ardia warns you when a website has a certificate that isn’t valid. This may happen if the website is misconfigured or an attacker has compromised your connection."
+    const val DETAILS = "Ventus warns you when a website has a certificate that isn’t valid. This may happen if the website is misconfigured or an attacker has compromised your connection."
     const val VISIT_MESSAGE = "Its connection isn’t private, so information you send or see there could be read or changed by others."
 }
 

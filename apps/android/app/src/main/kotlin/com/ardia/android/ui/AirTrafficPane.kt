@@ -1,5 +1,8 @@
 package com.ardia.android.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.Spacer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +29,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -112,10 +114,11 @@ fun AirTrafficPane(browser: Browser, onClose: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(scheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
         Row(Modifier.fillMaxWidth().height(Bar.topAppBar).padding(horizontal = Spacing.hairline), verticalAlignment = Alignment.CenterVertically) {
-            BarIconButton(ArdiaSymbols.arrowRight, "Back", onClose, flipped = true, tint = scheme.onSurface)
-            Text("Air Traffic Control", Modifier.weight(1f).padding(horizontal = Spacing.tight), style = MaterialType.titleLarge, color = scheme.onSurface, maxLines = 1)
+            SettingsBarBackButton(onClose)
+            Spacer(Modifier.weight(1f))
             if (!store.isFull) BarIconButton(ArdiaSymbols.plus, "Add Rule", { draft = RuleDraft.blank() })
         }
+        Text("Air Traffic Control", Modifier.padding(horizontal = Spacing.page).semantics { heading() }, style = MaterialType.headlineMedium, color = scheme.onSurface)
         Text(
             "Links you open from other apps follow the first rule that matches.",
             modifier = Modifier.padding(horizontal = Spacing.page, vertical = Spacing.tight),
@@ -167,7 +170,7 @@ private fun RuleRow(rule: AirTrafficRule, spaceNames: Map<String, String>, onEdi
             Text(AirTrafficWords.condition(rule), style = MaterialType.bodyLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(AirTrafficWords.target(rule, spaceNames), style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Switch(checked = rule.enabled, onCheckedChange = onToggle)
+        VentusSwitch(rule.enabled, onChange = onToggle)
     }
 }
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.ardia.android.ArdiaRustApp
+import com.ardia.android.account.AccountPane
 import com.ardia.android.browse.Browser
 import com.ardia.android.sync.AndroidSync
 import com.ardia.android.sync.SyncSettingsPage
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 internal enum class SettingsPane(val title: String) {
     Root("Settings"),
+    Account("Ventus Account"),
     Sync("Sync With Mac"),
     General("General"),
     Passwords(PasswordsWords.title),
@@ -61,7 +63,7 @@ internal enum class SettingsPane(val title: String) {
     BrowseForMe("Browse for Me"),
     PinchToSummarize("Pinch to Summarize"),
     ClearData("Clear Browsing Data"),
-    About("About Ardia"),
+    About("About Ventus"),
     Licenses("Open Source Licenses"),
     WhatsSent(TelemetryWords.whatsSent),
     AppIcon(AppIconWords.title),
@@ -137,7 +139,7 @@ fun SettingsScreen(browser: Browser) {
     val currentFilterListId by rememberUpdatedState(shownFilterListId)
     BackHandler(enabled = stack.size == 1) { browser.closeSettings() }
     NavDisplay(
-        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
         backStack = visibleStack,
         onBack = pop,
         sceneStrategies = listOf(strategy),
@@ -213,6 +215,7 @@ private fun SettingsDestination(
         close = null,
     ) {
         when (pane) {
+            SettingsPane.Account -> AccountPane(browser)
             SettingsPane.Sync -> sync?.let { Column(Modifier.fillMaxWidth()) { SyncSettingsPage(it) } }
             SettingsPane.General -> GeneralPane(browser, push)
             SettingsPane.Passwords -> PasswordsPane(syncOffered = sync != null, openSync = { push(SettingsPane.Sync) })
@@ -237,8 +240,8 @@ private fun SettingsDestination(
             SettingsPane.Experimental -> ExperimentalPane(browser, push)
             SettingsPane.BrowseForMe -> com.ardia.android.reading.BrowseForMeSettingsPane(browser.reading)
             SettingsPane.PinchToSummarize -> PinchToSummarizePane(browser)
-            SettingsPane.ClearData -> ClearDataPane(browser, syncOffered = sync != null, done = pop)
-            SettingsPane.About -> AboutPane(browser, syncOffered = sync != null, open = push)
+            SettingsPane.ClearData -> ClearDataPane(browser, done = pop)
+            SettingsPane.About -> AboutPane(browser, open = push)
             SettingsPane.Licenses -> LicensesPane(browser)
             SettingsPane.WhatsSent -> WhatsSentPane()
             SettingsPane.AppIcon -> AppIconPane(browser)

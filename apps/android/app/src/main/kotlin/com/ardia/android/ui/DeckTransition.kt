@@ -264,6 +264,8 @@ fun DeckFlyingCard(
             .size(widthDp, heightDp)
             .graphicsLayer {
                 shadowElevation = elevationDp.dp.toPx()
+                ambientShadowColor = DeckShadow
+                spotShadowColor = DeckShadow
                 shape = Corners.of(cornerDp.dp)
                 clip = cornerDp > 0.1f
             }

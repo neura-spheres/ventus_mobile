@@ -12,9 +12,9 @@ val storeUpgrade = upgradeTarget == "store"
 val playStore = upgradeTarget == "play"
 val releaseTarget = storeUpgrade || playStore
 val nativePackage = when (upgradeTarget) {
-    "store", "play" -> "com.ardia.browser.android"
-    "dev" -> "com.ardia.browser.android.dev"
-    else -> "com.shivamhwp.ardiarust"
+    "store", "play" -> "com.neuraspheres.ventus"
+    "dev" -> "com.neuraspheres.ventus.dev"
+    else -> "com.neuraspheres.ventus.debug"
 }
 val phoneShared = projectDir.resolve("../../../packages/phone")
 
@@ -99,7 +99,7 @@ abstract class ShareLauncherIcon : DefaultTask() {
                     "drawable/shortcut_*.xml",
                     "drawable/ic_shortcut_*.xml",
                     "drawable/widget_*.xml",
-                    "drawable/ardia_logo*.xml",
+                    "drawable-nodpi/widget_*.webp",
                     "layout/widget_*.xml",
                     "xml/*_widget_info.xml",
                     "values/strings.xml",
@@ -389,7 +389,23 @@ android {
         }
         buildConfigField("String", "ARDIA_GOOGLE_DRIVE_ANDROID_CLIENT_ID", "\"$client\"")
         buildConfigField("boolean", "ARDIA_SELF_UPDATE_ENABLED", "$storeUpgrade")
-        manifestPlaceholders["ardiaLabel"] = if (releaseTarget) "Ardia" else "@string/app_name"
+        // cloud.env is the same file Ventus for desktop builds with. Without it, accounts are left out.
+        val cloud = providers.fileContents(rootProject.layout.projectDirectory.file("../../cloud.env")).asText.orElse("").get().lines()
+            .filter { "=" in it && !it.trimStart().startsWith("#") }
+            .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim().trim('"', '\'') }
+        mapOf(
+            "VENTUS_API_KEY" to "FIREBASE_API_KEY",
+            "VENTUS_PROJECT_ID" to "FIREBASE_PROJECT_ID",
+            "VENTUS_AUTH_DOMAIN" to "FIREBASE_AUTH_DOMAIN",
+            "VENTUS_APP_ID" to "FIREBASE_APP_ID",
+            "VENTUS_PHOTO_CLOUD" to "CLOUDINARY_CLOUD_NAME",
+            "VENTUS_PHOTO_PRESET" to "CLOUDINARY_UPLOAD_PRESET",
+        ).forEach { (field, name) ->
+            val value = cloud[name].orEmpty()
+            require(value.matches(Regex("[A-Za-z0-9_.:-]*"))) { "$name in cloud.env has characters that do not belong there" }
+            buildConfigField("String", field, "\"$value\"")
+        }
+        manifestPlaceholders["ardiaLabel"] = if (releaseTarget) "Ventus" else "@string/app_name"
         minSdk = 29
         targetSdk = 36
         versionCode = if (releaseTarget) providers.gradleProperty("ardiaVersionCode").get().toInt() else if (upgradeTarget == "dev") 2 else 1
@@ -503,6 +519,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    testImplementation("org.json:json:20250517")
     testImplementation("net.java.dev.jna:jna:5.19.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

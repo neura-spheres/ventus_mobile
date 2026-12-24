@@ -163,7 +163,7 @@ private fun SearchWidgetContent() {
     WidgetPanel(colors, ArdiaWidgets.label(context, ArdiaWidgets.Kind.Search)) {
         Column(GlanceModifier.fillMaxSize().padding(WidgetShape.inset)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Image(ImageProvider(R.drawable.ardia_logo), contentDescription = null, modifier = GlanceModifier.size(46.dp, 37.dp))
+                Image(ImageProvider(R.drawable.widget_ventus_logo), contentDescription = null, modifier = GlanceModifier.size(38.dp))
                 Spacer(GlanceModifier.defaultWeight())
                 if (!isSmall) {
                     Text(
@@ -291,7 +291,7 @@ private fun MacTabsWidgetContent() {
                             modifier = GlanceModifier.defaultWeight(),
                             style = TextStyle(color = ArdiaWidgets.both(colors) { it.accent }, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                         )
-                        Image(ImageProvider(R.drawable.ardia_logo_plain), contentDescription = null, modifier = GlanceModifier.size(18.dp, 14.dp))
+                        Image(ImageProvider(R.drawable.widget_ventus_logo), contentDescription = null, modifier = GlanceModifier.size(18.dp))
                     }
                     section.tabs.forEach { tab ->
                         Spacer(GlanceModifier.height(10.dp))
@@ -335,7 +335,7 @@ private fun MacTabsEmpty(title: Int, message: Int, icon: Int, large: Boolean, co
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Image(ImageProvider(icon), contentDescription = null, modifier = GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(ArdiaWidgets.both(colors) { it.accent }))
             Spacer(GlanceModifier.defaultWeight())
-            Image(ImageProvider(R.drawable.ardia_logo), contentDescription = null, modifier = GlanceModifier.size(32.dp, 26.dp))
+            Image(ImageProvider(R.drawable.widget_ventus_logo), contentDescription = null, modifier = GlanceModifier.size(28.dp))
         }
         Spacer(GlanceModifier.defaultWeight())
         Text(context.getString(title), style = TextStyle(color = ArdiaWidgets.both(colors) { it.label }, fontSize = 17.sp, fontWeight = FontWeight.Bold))

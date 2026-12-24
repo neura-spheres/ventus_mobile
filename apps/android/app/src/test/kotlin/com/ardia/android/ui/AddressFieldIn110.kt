@@ -53,7 +53,7 @@ internal fun AddressFieldIn110(address: AddressIn110, modifier: Modifier) = Basi
     value = address.field,
     onValueChange = address::edit,
     singleLine = true,
-    textStyle = MaterialType.bodyLarge,
+    textStyle = MaterialType.address,
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
     modifier = modifier,
 )

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ardia.android.BuildConfig
 import com.ardia.android.update.AppUpdates
+import com.ardia.android.account.SyncKind
 import com.ardia.android.browse.Browser
 import com.ardia.android.filtering.AndroidBlocking
 import com.ardia.android.filtering.BlockingOverview
@@ -41,7 +42,6 @@ import com.ardia.android.sync.AndroidSync
 import com.ardia.android.system.AppLinks
 import com.ardia.android.telemetry.Counted
 import com.ardia.android.telemetry.NativeTelemetry
-import com.ardia.android.telemetry.usageSharingRows
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.theme.appearanceOf
 import com.ardia.android.theme.materialYouOn
@@ -66,7 +66,7 @@ private val archiveChoices = listOf(
 )
 
 private val appLinkChoices = listOf(
-    AppLinks.IN_ARDIA to "Ardia",
+    AppLinks.IN_ARDIA to "Ventus",
     AppLinks.IN_APP to "App",
 )
 
@@ -80,13 +80,13 @@ private val skipChoices = listOf("10", "15", "30").map { it to "$it seconds" }
 
 private object PictureInPictureWords {
     const val keepsPlaying = "Keep playing in the background"
-    const val keepsPlayingFooter = "Videos and music keep playing when you switch tabs or leave Ardia."
+    const val keepsPlayingFooter = "Videos and music keep playing when you switch tabs or leave Ventus."
     const val miniPlayer = "Mini player"
     const val miniPlayerFooter = "Shows what’s playing on other tabs. Tap it to go back."
     const val everySpace = "Show in every space"
     const val everySpaceFooter = "Not only in the space that’s playing."
     const val automatic = "Automatic Picture in Picture"
-    const val automaticFooter = "A video playing full screen floats when you leave Ardia."
+    const val automaticFooter = "A video playing full screen floats when you leave Ventus."
     const val skipLength = "Skip length"
     const val skipLengthFooter = "How far the skip buttons move."
 }
@@ -99,8 +99,8 @@ private object PinchWords {
     const val chatGPT = "ChatGPT"
     const val chatGPTDetail = "Your ChatGPT Plus or Pro plan"
     const val onDeviceFooter = "By default, the page’s text stays on this phone."
-    const val chatGPTFooter = "Choosing ChatGPT sends the text Ardia extracts from each regular page you summarize straight from this phone to OpenAI on your plan, never through a server of ours. Incognito pages stay on this phone unless you tap Summarize with ChatGPT on the summary card. Usage counts toward your ChatGPT limits."
-    const val offFooter = "Off until you turn it on. Ardia reads a page only when you pinch in or choose Summarize Page."
+    const val chatGPTFooter = "Choosing ChatGPT sends the text Ventus extracts from each regular page you summarize straight from this phone to OpenAI on your plan, never through a server of ours. Incognito pages stay on this phone unless you tap Summarize with ChatGPT on the summary card. Usage counts toward your ChatGPT limits."
+    const val offFooter = "Off until you turn it on. Ventus reads a page only when you pinch in or choose Summarize Page."
 }
 
 @Composable
@@ -135,7 +135,7 @@ internal fun GeneralPane(browser: Browser, open: (SettingsPane) -> Unit) {
             item {
                 SettingsNavRow(
                     "Default Browser",
-                    leading = { SettingsIconBadge(ArdiaSymbols.safariFill, SettingsBadgeTints.blue) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.safariFill) },
                 ) {
                     askDefault.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
                 }
@@ -148,7 +148,7 @@ internal fun GeneralPane(browser: Browser, open: (SettingsPane) -> Unit) {
                 "Open App Links In",
                 appLinkChoices,
                 appLinks,
-                leading = { SettingsIconBadge(ArdiaSymbols.arrowUpForwardAppFill, SettingsBadgeTints.blue) },
+                leading = { SettingsIconBadge(ArdiaSymbols.arrowUpForwardAppFill) },
             ) { browser.store.setText(SettingKey.APP_LINKS, it) }
         }
     }
@@ -156,23 +156,22 @@ internal fun GeneralPane(browser: Browser, open: (SettingsPane) -> Unit) {
         item {
             SettingsNavRow(
                 "Clear Browsing Data",
-                leading = { SettingsIconBadge(ArdiaSymbols.trash, SettingsBadgeTints.pink) },
+                leading = { SettingsIconBadge(ArdiaSymbols.trash) },
             ) { open(SettingsPane.ClearData) }
         }
         item {
             SettingsToggleRow(
                 "Clear Data on Exit",
                 clearsOnExit,
-                leading = { SettingsIconBadge(ArdiaSymbols.handRaisedFill, SettingsBadgeTints.pink) },
+                leading = { SettingsIconBadge(ArdiaSymbols.handRaisedFill) },
             ) { browser.setClearsDataOnExit(it) }
         }
-        usageSharingRows(browser) { open(SettingsPane.WhatsSent) }
     }
     SettingsGroup(header = "About") {
         item {
             SettingsNavRow(
-                "Set Up Ardia Again",
-                leading = { SettingsIconBadge(ArdiaSymbols.handWaveFill, SettingsBadgeTints.blue) },
+                "Set Up Ventus Again",
+                leading = { SettingsIconBadge(ArdiaSymbols.handWaveFill) },
             ) {
                 browser.store.set(SettingKey.ONBOARDING_STEP, SettingValue.Unset)
                 browser.store.setFlag(SettingKey.FINISHED_ONBOARDING, false)
@@ -181,8 +180,8 @@ internal fun GeneralPane(browser: Browser, open: (SettingsPane) -> Unit) {
         }
         item {
             SettingsNavRow(
-                "About Ardia",
-                leading = { SettingsIconBadge(ArdiaSymbols.info, SettingsBadgeTints.blue) },
+                "About Ventus",
+                leading = { SettingsIconBadge(ArdiaSymbols.info) },
                 dot = rememberUpdateDot(),
             ) { open(SettingsPane.About) }
         }
@@ -209,10 +208,10 @@ internal fun TabsPane(browser: Browser) {
     SettingsGroup(header = "Clean up", footer = "Moves tabs you haven't used in this long to the Archive.") {
         item {
             SettingsPickerRow(
-                "Archive inactive tabs",
+                "Archive Inactive Tabs",
                 archiveChoices,
                 interval,
-                leading = { SettingsIconBadge(ArdiaSymbols.archiveboxFill, SettingsBadgeTints.amber) },
+                leading = { SettingsIconBadge(ArdiaSymbols.archiveboxFill) },
             ) {
                 browser.store.setText(SettingKey.AUTO_ARCHIVE_INTERVAL, it)
                 browser.runAutoArchive()
@@ -223,7 +222,7 @@ internal fun TabsPane(browser: Browser) {
         item {
             SettingsNavRow(
                 "Export Open Tabs",
-                leading = { SettingsIconBadge(ArdiaSymbols.squareAndArrowUpFill, SettingsBadgeTints.blue) },
+                leading = { SettingsIconBadge(ArdiaSymbols.squareAndArrowUpFill) },
             ) { exportOpenTabs(context, browser) }
         }
     }
@@ -239,9 +238,9 @@ private fun exportOpenTabs(context: Context, browser: Browser) {
     }
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_SUBJECT, "Open Tabs from Ardia")
+        .putExtra(Intent.EXTRA_SUBJECT, "Open Tabs from Ventus")
         .putExtra(Intent.EXTRA_TEXT, exportedTabs(urls))
-    runCatching { context.startActivity(Intent.createChooser(send, "Open Tabs from Ardia")) }
+    runCatching { context.startActivity(Intent.createChooser(send, "Open Tabs from Ventus")) }
 }
 
 @Composable
@@ -257,7 +256,7 @@ internal fun PictureInPicturePane(browser: Browser) {
             SettingsToggleRow(
                 PictureInPictureWords.keepsPlaying,
                 keepsPlaying,
-                leading = { SettingsIconBadge(ArdiaSymbols.speakerWave2Fill, SettingsBadgeTints.pink) },
+                leading = { SettingsIconBadge(ArdiaSymbols.speakerWave2Fill) },
             ) { browser.store.setFlag(SettingKey.KEEPS_PLAYING, it) }
         }
     }
@@ -266,7 +265,7 @@ internal fun PictureInPicturePane(browser: Browser) {
             SettingsToggleRow(
                 PictureInPictureWords.miniPlayer,
                 miniPlayer,
-                leading = { SettingsIconBadge(ArdiaSymbols.playFill, SettingsBadgeTints.pink) },
+                leading = { SettingsIconBadge(ArdiaSymbols.playFill) },
             ) { browser.store.setFlag(SettingKey.MINI_PLAYER, it) }
         }
     }
@@ -276,7 +275,7 @@ internal fun PictureInPicturePane(browser: Browser) {
                 SettingsToggleRow(
                     PictureInPictureWords.everySpace,
                     everySpace,
-                    leading = { SettingsIconBadge(ArdiaSymbols.squareStack, SettingsBadgeTints.pink) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.squareStack) },
                 ) { browser.store.setFlag(SettingKey.MINI_PLAYER_EVERY_SPACE, it) }
             }
         }
@@ -286,7 +285,7 @@ internal fun PictureInPicturePane(browser: Browser) {
             SettingsToggleRow(
                 PictureInPictureWords.automatic,
                 automatic,
-                leading = { SettingsIconBadge(ArdiaSymbols.pipEnter, SettingsBadgeTints.pink) },
+                leading = { SettingsIconBadge(ArdiaSymbols.pipEnter) },
             ) { browser.store.setFlag(SettingKey.AUTO_PICTURE_IN_PICTURE, it) }
         }
     }
@@ -296,7 +295,7 @@ internal fun PictureInPicturePane(browser: Browser) {
                 PictureInPictureWords.skipLength,
                 skipChoices,
                 skip,
-                leading = { SettingsIconBadge(ArdiaSymbols.forwardFill, SettingsBadgeTints.pink) },
+                leading = { SettingsIconBadge(ArdiaSymbols.forwardFill) },
             ) { browser.store.setText(SettingKey.MEDIA_SKIP_SECONDS, it) }
         }
     }
@@ -309,26 +308,26 @@ internal fun SearchPane(browser: Browser, open: (SettingsPane) -> Unit) {
     val opensOnLaunch = settingFlag(browser, SettingKey.AUTO_OPEN_KEYBOARD, false)
     val engineName = remember(engineId) { browser.store.omnibox.currentEngine().name }
     val siteCount = remember { runCatching { browser.store.omnibox.siteSearches().size }.getOrDefault(0) }
-    SettingsGroup(header = "Search engine") {
+    SettingsGroup(header = "Search Engine") {
         item {
             SettingsNavRow(
-                "Search engine",
+                "Search Engine",
                 value = engineName,
-                leading = { SettingsIconBadge(ArdiaSymbols.magnifyingglass, SettingsBadgeTints.sky) },
+                leading = { SettingsIconBadge(ArdiaSymbols.magnifyingglass) },
             ) { open(SettingsPane.SearchEngine) }
         }
         item {
             SettingsNavRow(
                 SiteSearchWords.title,
                 value = SiteSearchWords.count(siteCount),
-                leading = { SettingsIconBadge(ArdiaSymbols.globe, SettingsBadgeTints.sky) },
+                leading = { SettingsIconBadge(ArdiaSymbols.globe) },
             ) { open(SettingsPane.CustomSiteSearches) }
         }
         item {
             SettingsToggleRow(
                 "Search Suggestions",
                 suggestions,
-                leading = { SettingsIconBadge(ArdiaSymbols.sparkles, SettingsBadgeTints.sky) },
+                leading = { SettingsIconBadge(ArdiaSymbols.sparkles) },
             ) {
                 browser.store.setFlag(SettingKey.SEARCH_SUGGESTIONS, it)
             }
@@ -337,8 +336,8 @@ internal fun SearchPane(browser: Browser, open: (SettingsPane) -> Unit) {
             SettingsToggleRow(
                 "Auto Open Search",
                 opensOnLaunch,
-                detail = "Start typing in a new tab as soon as Ardia opens",
-                leading = { SettingsIconBadge(ArdiaSymbols.keyboardFill, SettingsBadgeTints.sky) },
+                detail = "Start typing in a new tab as soon as Ventus opens",
+                leading = { SettingsIconBadge(ArdiaSymbols.keyboardFill) },
             ) {
                 browser.store.setFlag(SettingKey.AUTO_OPEN_KEYBOARD, it)
             }
@@ -402,21 +401,21 @@ private fun ContentBlockingGroups(blocking: AndroidBlocking, openFilterLists: ()
                 SettingsToggleRow(
                     BlockingWords.ads,
                     overview.blocksAds,
-                    leading = { SettingsIconBadge(ArdiaSymbols.handRaisedFill, SettingsBadgeTints.teal) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.handRaisedFill) },
                 ) { blocking.setCategory(BlockingCategory.ADS, it) }
             }
             item {
                 SettingsToggleRow(
                     BlockingWords.trackers,
                     overview.blocksTrackers,
-                    leading = { SettingsIconBadge(ArdiaSymbols.checkmarkShieldFill, SettingsBadgeTints.teal) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.checkmarkShieldFill) },
                 ) { blocking.setCategory(BlockingCategory.TRACKERS, it) }
             }
             item {
                 SettingsToggleRow(
                     BlockingWords.cookieBanners,
                     overview.hidesCookieBanners,
-                    leading = { SettingsIconBadge(ArdiaSymbols.eraserFill, SettingsBadgeTints.teal) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.eraserFill) },
                 ) { blocking.setCategory(BlockingCategory.COOKIE_BANNERS, it) }
             }
             item { FilterListsRow(blocking, open = openFilterLists) }
@@ -447,14 +446,14 @@ internal fun SiteSettingsPane(browser: Browser, open: (SettingsPane) -> Unit) {
                 "Swipe to Navigate",
                 swipeChoices,
                 swipe,
-                leading = { SettingsIconBadge(ArdiaSymbols.handDrawFill, SettingsBadgeTints.blue) },
+                leading = { SettingsIconBadge(ArdiaSymbols.handDrawFill) },
             ) { browser.store.setText(SettingKey.SWIPE_NAVIGATION, it) }
         }
         item {
             SettingsToggleRow(
                 "Collapse Bottom Bar",
                 collapses,
-                leading = { SettingsIconBadge(ArdiaSymbols.platterFilledBottomAndArrowDownIphone, SettingsBadgeTints.teal) },
+                leading = { SettingsIconBadge(ArdiaSymbols.platterFilledBottomAndArrowDownIphone) },
             ) { browser.store.setFlag(SettingKey.COLLAPSE_BOTTOM_BAR, it) }
         }
     }
@@ -468,14 +467,14 @@ internal fun ExperimentalPane(browser: Browser, open: (SettingsPane) -> Unit) {
             SettingsNavRow(
                 "Browse for Me",
                 value = com.ardia.android.reading.browseForMeRowValue(browser.reading),
-                leading = { SettingsIconBadge(ArdiaSymbols.sparkles, SettingsBadgeTints.purple) },
+                leading = { SettingsIconBadge(ArdiaSymbols.sparkles) },
             ) { open(SettingsPane.BrowseForMe) }
         }
         item {
             SettingsNavRow(
                 PinchWords.title,
                 value = pinchRowValue(browser),
-                leading = { SettingsIconBadge(ArdiaSymbols.docPlaintext, SettingsBadgeTints.purple) },
+                leading = { SettingsIconBadge(ArdiaSymbols.docPlaintext) },
             ) { open(SettingsPane.PinchToSummarize) }
         }
     }
@@ -615,10 +614,10 @@ private fun clearTitle(choice: ClearChoice, range: ClearRange): String {
 private fun clearMessage(choice: ClearChoice) =
     if (choice.cookies) "You’ll be signed out of websites. Open tabs stay open." else "Open tabs stay open, and you stay signed in to websites."
 
-private fun clearFooter(choice: ClearChoice, range: ClearRange, syncOffered: Boolean): String {
+private fun clearFooter(choice: ClearChoice, range: ClearRange, syncsHistory: Boolean): String {
     if (choice.isEmpty) return "Choose what to clear."
     val lines = mutableListOf<String>()
-    if (choice.history) lines += if (syncOffered) "History clears from this phone. Your Mac’s history stays on your Mac." else "History clears from this phone."
+    if (choice.history) lines += if (syncsHistory) "History clears from every device signed in to your Ventus account." else "History clears from this phone."
     lines += if (choice.cookies) "Clearing cookies signs you out of websites." else "You’ll stay signed in to websites."
     if (websiteDataIgnoresRange(choice, range)) {
         val names = listOfNotNull(if (choice.cache) "the cache" else null, if (choice.cookies) "cookies and site data" else null)
@@ -628,7 +627,9 @@ private fun clearFooter(choice: ClearChoice, range: ClearRange, syncOffered: Boo
 }
 
 @Composable
-internal fun ClearDataPane(browser: Browser, syncOffered: Boolean, done: () -> Unit) {
+internal fun ClearDataPane(browser: Browser, done: () -> Unit) {
+    val account by browser.account.state.collectAsState()
+    val syncsHistory = account.signedIn && SyncKind.History in account.on
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(ClearRange.Today) }
@@ -642,7 +643,7 @@ internal fun ClearDataPane(browser: Browser, syncOffered: Boolean, done: () -> U
     SettingsGroup {
         item { SettingsPickerRow("Time Range", ClearRange.entries.map { it to it.title }, range) { range = it } }
     }
-    SettingsGroup(header = "Clear", footer = clearFooter(choice, range, syncOffered)) {
+    SettingsGroup(header = "Clear", footer = clearFooter(choice, range, syncsHistory)) {
         item { SettingsToggleRow("History", history) { history = it } }
         item { SettingsToggleRow("Cache", cache) { cache = it } }
         item { SettingsToggleRow("Cookies and Site Data", cookies) { cookies = it } }
@@ -676,29 +677,28 @@ internal fun ClearDataPane(browser: Browser, syncOffered: Boolean, done: () -> U
 }
 
 private val aboutLinks = listOf(
-    Triple("ardia.dev", "https://ardia.dev", ArdiaSymbols.globe to SettingsBadgeTints.teal),
-    Triple("Release Notes", "https://ardia.dev/release-notes", ArdiaSymbols.sparkles to SettingsBadgeTints.purple),
-    Triple("Source Code", "https://github.com/ardia-browser/ardia", ArdiaSymbols.chevronLeftForwardslashChevronRight to SettingsBadgeTints.blue),
+    Triple("neuraspheres.com", "https://neuraspheres.com", ArdiaSymbols.globe),
+    Triple("Release Notes", "https://github.com/neura-spheres/ventus_mobile/releases", ArdiaSymbols.sparkles),
+    Triple("Source Code", "https://github.com/neura-spheres/ventus_mobile", ArdiaSymbols.chevronLeftForwardslashChevronRight),
 )
 
 @Composable
-internal fun AboutPane(browser: Browser, syncOffered: Boolean, open: (SettingsPane) -> Unit) {
+internal fun AboutPane(browser: Browser, open: (SettingsPane) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ArdiaLogoMark(Modifier.size(88.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Ardia", modifier = Modifier.semantics { heading() }, style = MaterialType.headlineMedium, color = scheme.onSurface)
+            Text("Ventus", modifier = Modifier.semantics { heading() }, style = MaterialType.headlineMedium, color = scheme.onSurface)
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant)
         }
     }
     if (AppUpdates.offered) AppUpdateGroup()
-    SettingsGroup(footer = if (syncOffered) "No accounts. Your data stays on your devices and in the sync folder you choose." else "No accounts. Your data stays on this phone.") {
-        aboutLinks.forEach { (title, url, badge) ->
-            val (vector, tint) = badge
+    SettingsGroup(footer = if (browser.account.available) "Without an account, your data stays on this phone. When you sign in, only what you choose to sync is saved to your Ventus account." else "Your data stays on this phone.") {
+        aboutLinks.forEach { (title, url, vector) ->
             item {
                 SettingsNavRow(
                     title,
-                    leading = { SettingsIconBadge(vector, tint) },
+                    leading = { SettingsIconBadge(vector) },
                     opensOutside = true,
                 ) {
                     browser.closeSettings()
@@ -709,7 +709,7 @@ internal fun AboutPane(browser: Browser, syncOffered: Boolean, open: (SettingsPa
         item {
             SettingsNavRow(
                 SettingsPane.Licenses.title,
-                leading = { SettingsIconBadge(ArdiaSymbols.docText, SettingsBadgeTints.amber) },
+                leading = { SettingsIconBadge(ArdiaSymbols.docText) },
             ) { open(SettingsPane.Licenses) }
         }
     }
@@ -720,6 +720,7 @@ private val openSourceLibraries = listOf(
     Triple("Kotlin & Coroutines", "Apache-2.0", "https://kotlinlang.org"),
     Triple("Rust Standard Library", "MIT / Apache-2.0", "https://www.rust-lang.org"),
     Triple("UniFFI", "MPL-2.0", "https://mozilla.github.io/uniffi-rs"),
+    Triple("Ardia Browser", "Apache-2.0", "https://github.com/ardia-browser/ardia"),
     Triple("SQLite", "Public Domain", "https://www.sqlite.org"),
     Triple("OkHttp", "Apache-2.0", "https://square.github.io/okhttp"),
     Triple("RE2J", "BSD-3-Clause", "https://github.com/google/re2j"),
@@ -728,7 +729,7 @@ private val openSourceLibraries = listOf(
 
 @Composable
 internal fun LicensesPane(browser: Browser) {
-    SettingsGroup(footer = "Ardia is built with these open source projects. Tap any entry to view its project page.") {
+    SettingsGroup(footer = "Ventus is built with these open source projects. Tap any entry to view its project page.") {
         openSourceLibraries.forEach { (name, license, url) ->
             item {
                 SettingsNavRow(name, value = license, opensOutside = true) {

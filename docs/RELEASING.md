@@ -1,21 +1,17 @@
 # Releasing
 
-Ventus Mobile has not had a public release. The scripts in `apps/android/scripts` can build, sign and check one, but they still use the identity of the project they came from.
+Ventus Mobile has not had a public release. The scripts in `apps/android/scripts` can build, sign and check one.
 
 ## Before the first release
 
-Change these first. The application ID can't be changed once people have installed the app.
+The app is `com.neuraspheres.ventus`. That ID can't be changed once people have installed it. Debug builds use `com.neuraspheres.ventus.debug`, so both can be installed side by side.
+
+These are still open:
 
 | What | Where |
 | --- | --- |
-| Application IDs | `apps/android/app/build.gradle.kts`, `NativeTelemetry.kt` and the scripts below |
-| App name and icons | `apps/android/app/src/main/res`, `packages/phone/android/res-launcher` |
-| Update source | `update/ReleaseCheck.kt` |
-| Usage reporting address and key | `telemetry/TelemetryFields.kt` |
-| Voice download | `packages/phone/android/src/main/java/com/ardia/talk/TalkVoicePack.kt` |
-| Links in About | `ui/SettingsPanes.kt` |
-| Link scheme, `ardia://` | `apps/android/app/src/main/AndroidManifest.xml` |
-| Store icon, banner and screenshots | `apps/android/store` |
+| Voice download, which still comes from Ardia's release | `packages/phone/android/src/main/java/com/ardia/talk/TalkVoicePack.kt` |
+| Account settings | `cloud.env`, described in [BUILDING.md](BUILDING.md#ventus-account) |
 | Google Drive client ID | `ARDIA_GOOGLE_DRIVE_ANDROID_CLIENT_ID` environment variable |
 
 Create a new signing key and back it up somewhere safe. Android only accepts updates signed with the same key, so losing it means existing users can't update. Never commit it.

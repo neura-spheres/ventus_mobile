@@ -4,9 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 object BrandPalette {
-    val iconCream = Color(0xFFF8F3E1)
-    val plumTop = Color(0xFFC687A2)
-    val plumBottom = Color(0xFFB67490)
+    val gradient = listOf(Color(0xFF3B82F6), Color(0xFF6366F1), Color(0xFF8B5CF6))
     val scrim = Color(0x40000000)
 }
 

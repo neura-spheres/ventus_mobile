@@ -26,6 +26,7 @@ These areas handle untrusted input or private data:
 - Links and files received from other apps
 - Site permissions for camera, microphone and location
 - Downloads and in-app updates
+- Ventus account sign-in, and what is saved to the account
 - Saved passwords, sync keys and the recovery phrase
 - Anything that could leave traces of an incognito tab
 

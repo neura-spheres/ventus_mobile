@@ -97,7 +97,6 @@ import com.ardia.android.browse.TabGroupLayout
 import com.ardia.android.browse.TabGroupWords
 import com.ardia.android.browse.parseTone
 import com.ardia.android.theme.LocalAppDark
-import com.ardia.android.theme.LocalMaterialDesign
 import com.ardia.android.theme.LocalShownTheme
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.theme.materialYouOn
@@ -308,7 +307,7 @@ fun TabDeck(
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
-        if (!LocalMaterialDesign.current && !incognito) ClassicDeckBackdrop(LocalProfileLook.current, LocalAppDark.current, LocalShownTheme.current, Modifier.fillMaxSize())
+        if (!incognito) ClassicDeckBackdrop(LocalProfileLook.current, LocalAppDark.current, LocalShownTheme.current, Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = cardsAlpha }) {
             val width = with(density) { maxWidth.toPx() }
             val height = with(density) { maxHeight.toPx() }
@@ -559,7 +558,6 @@ private fun TabGrid(
         state.scrollBy(placed.offset.y - (viewport - with(density) { g.rowHeight.dp.toPx() }) / 2f)
     }
     val surfaceColor = MaterialTheme.colorScheme.surface
-    val flatBackdrop = LocalMaterialDesign.current || incognito
     Box(Modifier.fillMaxSize().padding(top = top)) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(g.columns),
@@ -605,7 +603,7 @@ private fun TabGrid(
                 }
             }
         }
-        if (flatBackdrop) {
+        if (incognito) {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -618,6 +616,8 @@ private fun TabGrid(
 }
 
 private const val GRID_NEW_TAB = "grid-new-tab"
+
+internal val DeckShadow = Color.Black.copy(alpha = 0.35f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -855,6 +855,8 @@ private fun DeckCard(
                     .size(cardWidth, cardHeight)
                     .graphicsLayer {
                         shadowElevation = 10.dp.toPx()
+                        ambientShadowColor = DeckShadow
+                        spotShadowColor = DeckShadow
                         shape = Corners.field
                         clip = true
                     }

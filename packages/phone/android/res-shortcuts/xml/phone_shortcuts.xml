@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_search">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="ardia://search"
+            android:data="ventus://search"
             android:targetClass="com.ardia.browser.android.system.ShortcutActivity"
             android:targetPackage="com.ardia.browser.android">
             <extra
@@ -24,7 +24,7 @@
         android:shortcutLongLabel="@string/shortcut_voice_search">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="ardia://voice"
+            android:data="ventus://voice"
             android:targetClass="com.ardia.browser.android.system.ShortcutActivity"
             android:targetPackage="com.ardia.browser.android">
             <extra
@@ -40,7 +40,7 @@
         android:shortcutLongLabel="@string/shortcut_incognito">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="ardia://incognito"
+            android:data="ventus://incognito"
             android:targetClass="com.ardia.browser.android.system.ShortcutActivity"
             android:targetPackage="com.ardia.browser.android">
             <extra
@@ -56,7 +56,7 @@
         android:shortcutLongLabel="@string/shortcut_mac_tabs">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="ardia://mac-tabs"
+            android:data="ventus://mac-tabs"
             android:targetClass="com.ardia.browser.android.system.ShortcutActivity"
             android:targetPackage="com.ardia.browser.android">
             <extra

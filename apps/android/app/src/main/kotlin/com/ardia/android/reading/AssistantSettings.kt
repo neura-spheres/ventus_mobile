@@ -223,7 +223,7 @@ private fun TalkToMeGroups(host: TalkToMeHost) {
 
 private fun SettingsGroupScope.downloadRows(talk: TalkToMe, download: TalkToMeVoice.State) {
     when (download) {
-        TalkToMeVoice.State.Checking -> custom {
+        TalkToMeVoice.State.Checking -> item {
             val scheme = MaterialTheme.colorScheme
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = SettingsLayout.rowInset).semantics { contentDescription = "Checking for the voice" },
@@ -236,7 +236,7 @@ private fun SettingsGroupScope.downloadRows(talk: TalkToMe, download: TalkToMeVo
         }
         is TalkToMeVoice.State.Absent -> item { SettingsButtonRow("Download Voice (${TalkToMeCopy.size(download.bytes)})") { talk.startDownload() } }
         is TalkToMeVoice.State.Downloading -> {
-            custom {
+            item {
                 val scheme = MaterialTheme.colorScheme
                 val percent = "${Math.round(download.fraction * 100)}%"
                 Column(
@@ -255,7 +255,7 @@ private fun SettingsGroupScope.downloadRows(talk: TalkToMe, download: TalkToMeVo
             item { SettingsButtonRow("Cancel Download") { talk.cancelDownload() } }
         }
         is TalkToMeVoice.State.Failed -> {
-            custom {
+            item {
                 val scheme = MaterialTheme.colorScheme
                 Text(
                     download.message,

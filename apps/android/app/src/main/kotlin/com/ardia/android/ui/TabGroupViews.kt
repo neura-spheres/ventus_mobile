@@ -148,7 +148,7 @@ internal fun GroupBadge(name: String, modifier: Modifier = Modifier) {
 internal fun TabGroupsSheet(browser: Browser, groups: List<TabGroup>, onRename: (TabGroup) -> Unit, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, shape = Corners.top(Radius.panel), containerColor = scheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, shape = Corners.top(Radius.panel), containerColor = scheme.surface) {
         Text(
             TabGroupWords.tabGroups,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),

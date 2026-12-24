@@ -39,7 +39,6 @@ object StartLayout {
     const val GLYPH_PRESSED_ALPHA = 0.35f
     const val CONTENT_SCALE = 0.96f
     const val REDUCED_MS = 200
-    val logoFill = BrandPalette.iconCream
     private val restingGap = 21.5.dp
     private val buttonNavigationInset = 32.dp
     private val buttonNavigationGap = 8.dp
@@ -65,6 +64,8 @@ private const val PLATE_SATURATION_GAIN = 1.65
 private const val PLATE_LIGHT_LIGHTNESS = 0.77
 private const val PLATE_DARK_WHITE = 0.12f
 private const val PLATE_UNDER_SHARE = 0.7f
+private const val CARD_DARK_WHITE = 0.09f
+private const val CARD_LIGHT_WHITE = 0.68f
 
 private val incognitoStops = IncognitoPalette.startStops
 
@@ -104,6 +105,8 @@ fun startPlate(stops: List<Color>, dark: Boolean, incognito: Boolean): Color {
     val hsl = hslOf(under)
     return LookRgb.fromHsl(hsl.hue, min(1.0, hsl.saturation * PLATE_SATURATION_GAIN), max(hsl.lightness, PLATE_LIGHT_LIGHTNESS)).color
 }
+
+fun startCard(dark: Boolean): Color = Color.White.copy(alpha = if (dark) CARD_DARK_WHITE else CARD_LIGHT_WHITE)
 
 fun startInk(dark: Boolean, incognito: Boolean): Color = if (dark || incognito) Color.White else Color.Black
 

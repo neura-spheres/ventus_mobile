@@ -9,7 +9,7 @@ import org.junit.Test
 class ExternalLinksTest {
     @Test
     fun webSchemesStayInThePage() {
-        for (url in listOf("https://example.com", "http://example.com/a", "about:blank", "data:text/html,hi", "blob:https://x/1", "ardia://start")) {
+        for (url in listOf("https://example.com", "http://example.com/a", "about:blank", "data:text/html,hi", "blob:https://x/1", "ventus://start")) {
             assertEquals(url, LinkRoute.Web, ExternalLinks.route(url))
         }
     }

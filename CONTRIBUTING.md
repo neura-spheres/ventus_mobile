@@ -10,13 +10,14 @@ Follow [docs/BUILDING.md](docs/BUILDING.md) until you have a debug build running
 
 - Keep a pull request to one subject.
 - Follow the patterns in the code around your change.
-- Put rules about tabs, history, search or sync in Rust, and interface code in Kotlin.
+- Put rules about tabs, history and search in Rust, and interface code in Kotlin. The Ventus account is Kotlin too, with its merge rules in `CloudMerge.kt`.
+- Before you change a format in `CloudMerge.kt`, make sure Ventus on the desktop can read it.
 - Edit shared Kotlin in `packages/phone`, not the copies in Gradle's build folders.
 - Add a test when you fix a bug or change how something behaves.
 - Keep `Cargo.lock` changes limited to the dependency you meant to change.
 - Leave the names that start with `ardia` alone unless renaming is the point of the pull request.
 
-Don't commit signing keys, API keys, `local.properties`, build output, or databases that contain real browsing data.
+Don't commit signing keys, API keys, `cloud.env`, `local.properties`, build output, or databases that contain real browsing data.
 
 ## Before you open a pull request
 

@@ -143,7 +143,7 @@ class ArdiaRustApp : Application(), SyncOwner {
         browser.blocking.startBackgroundWork()
         browser.reading.warmUp(this, store)
         if (store.expoUpgrade.expoDataLeftBehind) {
-            browser.notice("Ardia couldn’t import your previous browser data. The original files are still on this phone.")
+            browser.notice("Ventus couldn’t import your previous browser data. The original files are still on this phone.")
         }
         val deviceName = withContext(Dispatchers.IO) {
             Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
@@ -152,6 +152,7 @@ class ArdiaRustApp : Application(), SyncOwner {
         syncState.value = sync
         SyncProcessWatch(sync).attach()
         SystemEntryPoints.watch(this, store, sync, scope)
+        browser.account.start()
         scope.launch(Dispatchers.Default) { dropUnlistedIcons(browser, sync) }
         scope.launch {
             sync.received.collect { notices -> browser.notice(if (notices.size == 1) "Tab from ${notices[0].device}" else "${notices.size} tabs from your devices") }

@@ -1,6 +1,6 @@
 # Ventus Mobile
 
-Ventus Mobile is the Android version of [Ventus](https://github.com/neura-spheres/Ventus), the browser made by Neuraspheres. It is a native app: the interface is written in Kotlin with Jetpack Compose, pages load in Android System WebView, and tabs, history, search and sync run in a shared Rust library.
+Ventus Mobile is the Android version of [Ventus](https://github.com/neura-spheres/Ventus), the browser made by Neuraspheres. It is a native app: the interface is written in Kotlin with Jetpack Compose, pages load in Android System WebView, and tabs, history and search run in a shared Rust library. Sign in with your Ventus account and your bookmarks, history, settings and open tabs follow you between devices.
 
 The project is in early development. There is no public release yet, so for now you build it yourself.
 
@@ -14,6 +14,13 @@ Browsing
 - Address bar search with a choice of engines, `!bang` shortcuts and your own site searches
 - Reader view, page translation, find in page and dark mode for sites that lack one
 - Picture in Picture and background media controls
+
+Ventus account
+
+- The same account as Ventus on the desktop
+- Syncs bookmarks and their folders, history, your profile, and the settings both apps share
+- Saves your open tabs, so you can pick them up on another device
+- A switch for each kind of data. Incognito tabs are never saved.
 
 Blocking
 
@@ -37,10 +44,9 @@ Assistant features
 
 The browser builds and its Rust tests pass. These parts are not finished:
 
-- The app still installs as "Ardia Rust" and shows that name and icon. Rebranding the interface is the next step.
-- Sync cannot connect to Ventus on the desktop yet. The sync code works with a different desktop browser, and has to be adapted to the Ventus account.
-- Filling saved passwords depends on sync, so it is not usable yet either.
-- The in-app updater and the usage reporting only run in store builds. Both need Ventus addresses before the first release.
+- Ventus on the desktop doesn't save or show open tabs yet. Phones and tablets share theirs already.
+- Passwords are not part of the Ventus account. Filling them in still needs the older folder sync, which works with Ardia for Mac.
+- The app looks for updates only in release builds, and there is no release to find yet.
 
 ## Building
 
@@ -54,7 +60,9 @@ cd ventus_mobile/apps/android
 
 The APK is written to `apps/android/app/build/outputs/apk/debug/`.
 
-Windows needs a few more steps, because the script that builds the Rust library only runs on macOS and Linux. They are in [docs/BUILDING.md](docs/BUILDING.md), along with emulator builds, tests and common errors.
+Sign-in needs a small settings file that is not in the repository. Without it the app builds and works, but has no accounts. [docs/BUILDING.md](docs/BUILDING.md#ventus-account) says where it goes.
+
+Windows needs a few more steps, because the script that builds the Rust library only runs on macOS and Linux. They are in the same guide, along with emulator builds, tests and common errors.
 
 ## Repository layout
 
@@ -74,7 +82,7 @@ docs/                   Building, architecture and releases
 
 ## Privacy
 
-Tabs, history, bookmarks and settings are stored on the phone. Android backup is turned off for the app, so they are not copied to your Google account.
+Tabs, history, bookmarks and settings are stored on the phone. If you sign in to a Ventus account, the kinds of data you leave switched on are also saved to the Ventus database, where only your account is meant to reach them. They are encrypted on the way there but, unlike in folder sync, not end to end. Android backup is turned off for the app, so they are not copied to your Google account.
 
 Some features send data to other companies when you use them:
 
@@ -83,7 +91,7 @@ Some features send data to other companies when you use them:
 - Browse for Me searches with DuckDuckGo.
 - Gemini Nano runs on the phone. If you connect a ChatGPT plan instead, your question and the text of the pages are sent straight to OpenAI.
 
-Usage reporting is off unless you turn it on, and the builds you make from this repository don't send any.
+Ventus does not send usage reports.
 
 ## Contributing
 

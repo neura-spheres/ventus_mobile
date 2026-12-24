@@ -55,7 +55,7 @@ class HostVisibilityTest {
 
         recreatingNow = true
         host.reach(Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP)
-        assertEquals("a rotation or theme change stops the activity but is not the person leaving Ardia", listOf("shown", "recreating"), reports)
+        assertEquals("a rotation or theme change stops the activity but is not the person leaving Ventus", listOf("shown", "recreating"), reports)
 
         recreatingNow = false
         host.reach(Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME, Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP)
@@ -70,7 +70,7 @@ class HostVisibilityTest {
         watching.watch(host)
         try {
             HostTrips.forResult { host.reach(Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP) }
-            assertEquals("a folder picker or a sign-in Ardia opened is not the person leaving", listOf(false), reports)
+            assertEquals("a folder picker or a sign-in Ventus opened is not the person leaving", listOf(false), reports)
 
             HostTrips.returned()
             host.reach(Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME, Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP)

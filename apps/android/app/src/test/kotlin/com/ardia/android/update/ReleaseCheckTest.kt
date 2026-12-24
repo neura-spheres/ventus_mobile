@@ -20,11 +20,11 @@ class ReleaseCheckTest {
 
     private fun tags(vararg versions: String) = JSONArray(versions.map { JSONObject().put("ref", "refs/tags/android-v$it").put("object", JSONObject().put("type", "commit")) })
 
-    private fun apkUrl(version: String) = "https://github.com/ardia-browser/ardia/releases/download/android-v$version/Ardia-$version.apk"
+    private fun apkUrl(version: String) = "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v$version/Ventus-$version.apk"
 
-    private fun apk(version: String) = JSONObject().put("name", "Ardia-$version.apk").put("state", "uploaded").put("browser_download_url", apkUrl(version))
+    private fun apk(version: String) = JSONObject().put("name", "Ventus-$version.apk").put("state", "uploaded").put("browser_download_url", apkUrl(version))
 
-    private fun checksumAsset(version: String) = JSONObject().put("name", "Ardia-$version.apk.sha256").put("state", "uploaded").put("browser_download_url", "${apkUrl(version)}.sha256")
+    private fun checksumAsset(version: String) = JSONObject().put("name", "Ventus-$version.apk.sha256").put("state", "uploaded").put("browser_download_url", "${apkUrl(version)}.sha256")
 
     private fun release(version: String, change: JSONObject.() -> Unit = {}) = JSONObject()
         .put("tag_name", "android-v$version")
@@ -90,7 +90,7 @@ class ReleaseCheckTest {
         assertEquals(OfferedRelease("1.0.3", apkUrl("1.0.3"), "${apkUrl("1.0.3")}.sha256", null), ReleaseCheck.publishedRelease(release("1.0.3"), version))
         val refused = listOf<JSONObject.() -> Unit>(
             { put("assets", JSONArray(listOf(apk("1.0.3")))) },
-            { put("assets", JSONArray(listOf(apk("1.0.3"), checksumAsset("1.0.3").put("browser_download_url", "https://example.com/Ardia-1.0.3.apk.sha256")))) },
+            { put("assets", JSONArray(listOf(apk("1.0.3"), checksumAsset("1.0.3").put("browser_download_url", "https://example.com/Ventus-1.0.3.apk.sha256")))) },
             { put("assets", JSONArray(listOf(apk("1.0.3"), checksumAsset("1.0.3").put("state", "new")))) },
             { put("assets", JSONArray(listOf(apk("1.0.3").apply { remove("state") }, checksumAsset("1.0.3")))) },
             { put("draft", true) },
@@ -99,10 +99,10 @@ class ReleaseCheckTest {
             { put("published_at", JSONObject.NULL) },
             { put("tag_name", "android-v1.0.4") },
             { put("assets", JSONArray()) },
-            { put("assets", "Ardia-1.0.3.apk") },
+            { put("assets", "Ventus-1.0.3.apk") },
         )
         for ((index, change) in refused.withIndex()) assertNull("case $index", ReleaseCheck.publishedRelease(release("1.0.3", change), version))
-        for (url in listOf("http://github.com/ardia-browser/ardia/releases/download/android-v1.0.3/Ardia-1.0.3.apk", "https://evil.example/ardia-browser/ardia/releases/download/android-v1.0.3/Ardia-1.0.3.apk", "https://objects.githubusercontent.com/Ardia-1.0.3.apk")) {
+        for (url in listOf("http://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk", "https://evil.example/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk", "https://objects.githubusercontent.com/Ventus-1.0.3.apk")) {
             assertNull(url, ReleaseCheck.publishedRelease(release("1.0.3") { put("assets", JSONArray(listOf(apk("1.0.3").put("browser_download_url", url), checksumAsset("1.0.3")))) }, version))
         }
         assertNull(ReleaseCheck.publishedRelease(JSONArray(listOf(release("1.0.3"))), version))
@@ -120,18 +120,18 @@ class ReleaseCheckTest {
     fun onlyThisReposExactApkDownloadOpensAndTheSharedInstallerAgrees() {
         val good = apkUrl("1.0.3-nightly.2")
         assertEquals("1.0.3-nightly.2", ReleaseCheck.releaseOfDownloadUrl(good)?.text)
-        assertEquals("Ardia-1.0.3-nightly.2.apk", AppUpdateHandoff.releaseApkName(good))
+        assertEquals("Ventus-1.0.3-nightly.2.apk", AppUpdateHandoff.releaseApkName(good))
         val refused = listOf(
-            "https://github.com/ardia-browser/ardia/releases/download/android-v1.0.3/Ardia-1.0.4.apk",
+            "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.4.apk",
             "${apkUrl("1.0.3")}?x=1",
             "${apkUrl("1.0.3")}#x",
-            "https://user@github.com/ardia-browser/ardia/releases/download/android-v1.0.3/Ardia-1.0.3.apk",
-            "https://github.com:444/ardia-browser/ardia/releases/download/android-v1.0.3/Ardia-1.0.3.apk",
-            "https://GITHUB.com/ardia-browser/ardia/releases/download/android-v1.0.3/Ardia-1.0.3.apk",
-            "https://github.com/ardia-browser/ardia/releases/download/android-v1.0.3/../android-v1.0.3/Ardia-1.0.3.apk",
-            "https://github.com.evil.example/ardia-browser/ardia/releases/download/android-v1.0.3/Ardia-1.0.3.apk",
-            "https://github.com/ardia-browser/ardia/releases/download/android-v1.0.03/Ardia-1.0.03.apk",
-            "https://github.com/someone/ardia/releases/download/android-v1.0.3/Ardia-1.0.3.apk",
+            "https://user@github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com:444/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
+            "https://GITHUB.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/../android-v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com.evil.example/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.03/Ventus-1.0.03.apk",
+            "https://github.com/someone/ardia/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
             "${apkUrl("1.0.3")}\n",
         ) + hostile + hostile.map { apkUrl("1.0.3") + it }.filter { it != apkUrl("1.0.3") }
         for (url in refused) {
@@ -145,8 +145,8 @@ class ReleaseCheckTest {
         val request = ReleaseCheck.updateDownloadRequest(offerOf("1.0.4"))
         assertEquals(apkUrl("1.0.4"), request?.url)
         assertEquals("${apkUrl("1.0.4")}.sha256", request?.checksumUrl)
-        assertEquals("Ardia-1.0.4.apk", request?.fileName)
-        assertEquals("Ardia 1.0.4", request?.title)
+        assertEquals("Ventus-1.0.4.apk", request?.fileName)
+        assertEquals("Ventus 1.0.4", request?.title)
         assertNull(ReleaseCheck.updateDownloadRequest(null))
         assertNull(ReleaseCheck.updateDownloadRequest(offerOf("1.0.4").copy(version = "1.0.5")))
         assertNull(ReleaseCheck.updateDownloadRequest(offerOf("1.0.4").copy(checksumUrl = "https://example.com/x.sha256")))
@@ -161,10 +161,10 @@ class ReleaseCheckTest {
     @Test
     fun theChecksumFileIsReadOnlyInSha256sumFormForThisApk() {
         val version = v("1.0.4")
-        assertEquals(sha, ReleaseCheck.parseReleaseChecksum("$sha  Ardia-1.0.4.apk\n", version))
-        assertEquals(sha, ReleaseCheck.parseReleaseChecksum("$sha *Ardia-1.0.4.apk", version))
-        assertEquals(sha, ReleaseCheck.parseReleaseChecksum("$sha  Ardia-1.0.4.apk\r\n", version))
-        for (text in listOf("$sha  Ardia-1.0.5.apk\n", "${sha.uppercase()}  Ardia-1.0.4.apk\n", "${sha.drop(1)}  Ardia-1.0.4.apk\n", "$sha  Ardia-1.0.4.apk\n$sha  Ardia-1.0.4.apk\n", "${sha}Ardia-1.0.4.apk", "$sha  ../Ardia-1.0.4.apk", "", "<html>Not Found</html>", "$sha  Ardia-1.0.4.apk\n".repeat(20))) {
+        assertEquals(sha, ReleaseCheck.parseReleaseChecksum("$sha  Ventus-1.0.4.apk\n", version))
+        assertEquals(sha, ReleaseCheck.parseReleaseChecksum("$sha *Ventus-1.0.4.apk", version))
+        assertEquals(sha, ReleaseCheck.parseReleaseChecksum("$sha  Ventus-1.0.4.apk\r\n", version))
+        for (text in listOf("$sha  Ventus-1.0.5.apk\n", "${sha.uppercase()}  Ventus-1.0.4.apk\n", "${sha.drop(1)}  Ventus-1.0.4.apk\n", "$sha  Ventus-1.0.4.apk\n$sha  Ventus-1.0.4.apk\n", "${sha}Ventus-1.0.4.apk", "$sha  ../Ventus-1.0.4.apk", "", "<html>Not Found</html>", "$sha  Ventus-1.0.4.apk\n".repeat(20))) {
             assertNull(text, ReleaseCheck.parseReleaseChecksum(text, version))
         }
     }
@@ -172,7 +172,7 @@ class ReleaseCheckTest {
     @Test
     fun theChecksumFileDecidesAndGitHubsDigestMustAgree() {
         val version = v("1.0.4")
-        val file = ChecksumAnswer.Text("$sha  Ardia-1.0.4.apk\n")
+        val file = ChecksumAnswer.Text("$sha  Ventus-1.0.4.apk\n")
         val other = "0".repeat(64)
         assertEquals(ChecksumVerdict.Verified(sha), ReleaseCheck.checksumVerdict(file, version, null))
         assertEquals(ChecksumVerdict.Verified(sha), ReleaseCheck.checksumVerdict(file, version, sha))
@@ -302,17 +302,17 @@ class ReleaseCheckTest {
         fun row(status: UpdateStatus, handoff: UpdateHandoff?) = ReleaseCheck.updateRow(status, if (status == UpdateStatus.Idle || status == UpdateStatus.Checking) null else offer, handoff).let { Triple(it.title, it.actionLabel, it.action) }
         assertEquals(Triple("Check for updates", null, UpdateRowAction.Check), row(UpdateStatus.Idle, null))
         assertEquals(Triple("Checking for updates…", null, UpdateRowAction.None), row(UpdateStatus.Checking, null))
-        assertEquals(Triple("Ardia is up to date", "Check", UpdateRowAction.Check), row(UpdateStatus.Current, UpdateHandoff.Ready))
+        assertEquals(Triple("Ventus is up to date", "Check", UpdateRowAction.Check), row(UpdateStatus.Current, UpdateHandoff.Ready))
         assertEquals("Couldn’t check for updates", ReleaseCheck.updateRow(UpdateStatus.Failed, null, null).title)
         assertEquals(UpdateRowAction.Check, ReleaseCheck.updateRow(UpdateStatus.Incomplete, null, null).action)
-        assertEquals(Triple("Ardia 1.0.4 is available", "Download", UpdateRowAction.Download), row(UpdateStatus.Available, null))
-        assertEquals(Triple("Ardia 1.0.4 is available", "Download", UpdateRowAction.Download), row(UpdateStatus.Failed, null))
-        assertEquals(Triple("Downloading Ardia 1.0.4…", null, UpdateRowAction.None), row(UpdateStatus.Available, UpdateHandoff.Downloading))
+        assertEquals(Triple("Ventus 1.0.4 is available", "Download", UpdateRowAction.Download), row(UpdateStatus.Available, null))
+        assertEquals(Triple("Ventus 1.0.4 is available", "Download", UpdateRowAction.Download), row(UpdateStatus.Failed, null))
+        assertEquals(Triple("Downloading Ventus 1.0.4…", null, UpdateRowAction.None), row(UpdateStatus.Available, UpdateHandoff.Downloading))
         assertEquals("42%", ReleaseCheck.updateRow(UpdateStatus.Available, offer, UpdateHandoff.Downloading, 0.426).detail)
-        assertEquals(Triple("Checking Ardia 1.0.4…", null, UpdateRowAction.None), row(UpdateStatus.Available, UpdateHandoff.Verifying))
-        assertEquals(Triple("Ardia 1.0.4 is ready to install", "Install", UpdateRowAction.Install), row(UpdateStatus.Available, UpdateHandoff.Ready))
+        assertEquals(Triple("Checking Ventus 1.0.4…", null, UpdateRowAction.None), row(UpdateStatus.Available, UpdateHandoff.Verifying))
+        assertEquals(Triple("Ventus 1.0.4 is ready to install", "Install", UpdateRowAction.Install), row(UpdateStatus.Available, UpdateHandoff.Ready))
         assertEquals("Confirm in Android’s installer.", ReleaseCheck.updateRow(UpdateStatus.Available, offer, UpdateHandoff.Installing).detail)
-        assertEquals(Triple("Allow Ardia to install apps", "Open settings", UpdateRowAction.Permission), row(UpdateStatus.Available, UpdateHandoff.NeedsPermission))
+        assertEquals(Triple("Allow Ventus to install apps", "Open settings", UpdateRowAction.Permission), row(UpdateStatus.Available, UpdateHandoff.NeedsPermission))
         assertEquals(Triple("The download didn’t finish", "Try again", UpdateRowAction.Download), row(UpdateStatus.Available, UpdateHandoff.Failed))
         assertEquals(Triple("The download didn’t match the release", "Try again", UpdateRowAction.Download), row(UpdateStatus.Available, UpdateHandoff.Refused))
         assertEquals(Triple("Couldn’t check the download", "Try again", UpdateRowAction.Install), row(UpdateStatus.Available, UpdateHandoff.Unchecked))
@@ -365,7 +365,7 @@ class ReleaseCheckTest {
         val kept = ReleaseCheck.downloadRecordText(offerOf("1.0.4").copy(sha256 = sha), "41")
         assertEquals(UpdateDownloadRecord("1.0.4", "41", offerOf("1.0.4").copy(sha256 = sha)), ReleaseCheck.parseDownloadRecord(kept))
         val offer = JSONObject().put("version", "1.0.4").put("downloadUrl", apkUrl("1.0.4")).put("checksumUrl", "${apkUrl("1.0.4")}.sha256")
-        for (text in listOf("", "{}", """{"version":"1.0.4","id":"41"}""", JSONObject().put("id", 41).put("offer", offer).toString(), JSONObject().put("id", "0").put("offer", offer).toString(), JSONObject().put("id", "41").put("offer", JSONObject(offer.toString()).put("downloadUrl", "https://example.com/Ardia-1.0.4.apk")).toString())) {
+        for (text in listOf("", "{}", """{"version":"1.0.4","id":"41"}""", JSONObject().put("id", 41).put("offer", offer).toString(), JSONObject().put("id", "0").put("offer", offer).toString(), JSONObject().put("id", "41").put("offer", JSONObject(offer.toString()).put("downloadUrl", "https://example.com/Ventus-1.0.4.apk")).toString())) {
             assertNull(text, ReleaseCheck.parseDownloadRecord(text))
         }
         assertNull(ReleaseCheck.parseDownloadRecord(JSONObject().put("id", "41").put("offer", JSONObject(offer.toString()).put("sha256", "<script>")).toString())?.offer?.sha256)

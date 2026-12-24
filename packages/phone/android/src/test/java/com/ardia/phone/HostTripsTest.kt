@@ -8,7 +8,7 @@ class HostTripsTest {
     @Test
     fun onlyALaunchThatAsksForAResultWaits() {
         try {
-            HostTrips.forRequest(-1) { assertFalse("startActivity passes -1: another app opened, Ardia is left", HostTrips.awaitingResult) }
+            HostTrips.forRequest(-1) { assertFalse("startActivity passes -1: another app opened, Ventus is left", HostTrips.awaitingResult) }
             assertFalse(HostTrips.awaitingResult)
             HostTrips.forRequest(0) { assertTrue(HostTrips.awaitingResult) }
             assertTrue(HostTrips.awaitingResult)

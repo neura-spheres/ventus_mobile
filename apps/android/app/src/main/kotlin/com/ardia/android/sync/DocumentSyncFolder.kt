@@ -414,7 +414,7 @@ class DocumentSyncFolder(
     private class TooLarge : IOException("that file is larger than sync reads")
     private class NotDownloaded : IOException("that file isn't on this phone yet")
     private class Refused : IOException("that path can't be changed")
-    private class AccessLost(cause: Throwable) : IOException("Ardia can't open the sync folder any more", cause)
+    private class AccessLost(cause: Throwable) : IOException("Ventus can't open the sync folder any more", cause)
 
     companion object {
         const val DEFAULT_TIMEOUT_MS = 20_000L

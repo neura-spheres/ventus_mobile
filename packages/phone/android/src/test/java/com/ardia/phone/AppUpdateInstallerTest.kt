@@ -73,7 +73,7 @@ class AppUpdateInstallerTest {
     fun theNotificationOpensAnInstallOnlyWithTheTokenItWasGivenAndOnlyOnce() {
         val extra = "com.ardia.phone.INSTALL_UPDATE"
         val token = AppUpdateHandoff.issueInstallToken(context)
-        AppUpdateHandoff.noteInstallRequest(context, android.content.Intent().putExtra(extra, "Ardia-1.0.2.apk"))
+        AppUpdateHandoff.noteInstallRequest(context, android.content.Intent().putExtra(extra, "Ventus-1.0.2.apk"))
         assertFalse(AppUpdateHandoff.noteInstallRequest(context, android.content.Intent().putExtra(extra, "not-$token")))
         assertEquals(false, AppUpdateHandoff.takeInstallRequest(context, null))
         assertTrue(AppUpdateHandoff.noteInstallRequest(context, android.content.Intent().putExtra(extra, token)))

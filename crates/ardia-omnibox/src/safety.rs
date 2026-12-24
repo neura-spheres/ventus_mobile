@@ -112,7 +112,7 @@ const EXTERNAL_APP_SCHEMES: [&str; 8] = [
     "maps",
     "imessage",
 ];
-const INTERNAL_SCHEMES: [&str; 2] = ["ardia", "about"];
+const INTERNAL_SCHEMES: [&str; 2] = ["ventus", "about"];
 
 #[must_use]
 pub fn is_control(c: char) -> bool {
@@ -333,7 +333,7 @@ fn internal_url(
         new_tab::NEW_TAB_ADDRESS.to_owned()
     } else if candidate
         .get(..8)
-        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("ardia://"))
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("ventus://"))
     {
         crate::url::to_app_url(candidate)
     } else {

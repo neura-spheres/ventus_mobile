@@ -70,8 +70,8 @@ class ReaderLookTest {
     fun signInReturnsToThisAppNotExpo() {
         val finished = String(ChatGPTLoopback.response(LoopbackRequest.Reply.Finish(LoopbackRequest.Outcome.Incomplete), ChatGPTLoopback.RETURN_URL))
         assertTrue(finished.startsWith("HTTP/1.1 302 Found\r\n"))
-        assertTrue(finished.contains("Location: ardiarust-chatgpt://signed-in\r\n"))
-        assertFalse(finished.contains("ardia-chatgpt://"))
+        assertTrue(finished.contains("Location: ventus-chatgpt://signed-in\r\n"))
+        assertFalse(finished.contains("ardia"))
         assertTrue(String(ChatGPTLoopback.response(LoopbackRequest.Reply.NotFound, ChatGPTLoopback.RETURN_URL)).startsWith("HTTP/1.1 404"))
     }
 

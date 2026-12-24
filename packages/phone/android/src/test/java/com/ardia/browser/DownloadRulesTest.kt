@@ -304,7 +304,7 @@ class DownloadRulesTest {
         assertNull(DownloadRules.referer("https://a.example/page", "http://a.example/file"))
         assertEquals("http://a.example/", DownloadRules.referer("http://a.example/page", "https://b.example/file"))
         assertNull(DownloadRules.referer(null, "https://b.example/file"))
-        assertNull(DownloadRules.referer("ardia://start", "https://b.example/file"))
+        assertNull(DownloadRules.referer("ventus://start", "https://b.example/file"))
     }
 
     @Test

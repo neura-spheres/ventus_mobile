@@ -6,7 +6,7 @@ This is the Gradle project for Ventus Mobile. Open this folder in Android Studio
 
 | Module | Folder | Contents |
 | --- | --- | --- |
-| `:app` | `app` | Interface, settings, sync, widgets and tiles |
+| `:app` | `app` | Interface, settings, account, sync, widgets and tiles |
 | `:engine` | `engine` | WebViews, downloads, blocking, passwords and media |
 | `:design` | `design` | Theme, icons and shared controls |
 | `:ardia-mobile` | `../../packages/mobile-core/android` | The Rust library and its Kotlin bindings |
@@ -33,11 +33,13 @@ Robolectric runs offline with the Android images named in `build.gradle.kts`. If
 
 **Shared links.** Copying or sharing a link removes known tracking parameters. If the Rust library can't be loaded, the link is shared unchanged.
 
-**Links that control the app.** An `ardia://` link runs directly only when it is signed with the key stored on the phone. Any other `ardia://` link does no more than open the search field, so a web page can't control the browser.
+**Links that control the app.** A `ventus://` link runs directly only when it is signed with the key stored on the phone. Any other `ventus://` link does no more than open the search field, so a web page can't control the browser.
 
 **Sync keys.** The app asks for the recovery phrase again only when the key is missing or damaged. A key that can't be read for the moment is retried.
 
 ## Optional configuration
+
+Ventus accounts need `cloud.env` in the root of the repository. See [docs/BUILDING.md](../../docs/BUILDING.md#ventus-account).
 
 Google Drive sync needs an OAuth client ID for Android, registered with the app's package name and signing certificate. Set it in `ARDIA_RUST_GOOGLE_DRIVE_ANDROID_CLIENT_ID` for development builds and `ARDIA_GOOGLE_DRIVE_ANDROID_CLIENT_ID` for release builds.
 

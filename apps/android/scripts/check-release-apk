@@ -19,7 +19,7 @@ update and keeps their data:
 - the signature verifies with APK Signature Scheme v2 or v3, and the signer's certificate SHA-256 is --signer;
 - the package is com.ardia.browser.android, with the versionName and versionCode android-version.ts gives for
   --version, and minSdkVersion 29, the published app's;
-- no debuggable or testOnly flag, no profiling by the shell, the label Ardia, and POST_NOTIFICATIONS asked for;
+- no debuggable or testOnly flag, no profiling by the shell, the label Ventus, and POST_NOTIFICATIONS asked for;
 - CREDENTIAL_MANAGER_SET_ORIGIN so WebView can request passkeys on behalf of websites
 - one enabled launcher entry, named com.ardia.browser.android.MainActivity like every published Expo release's, so
   home screen icons and pinned shortcuts keep pointing at the app, and a browsable http and https link filter, so
@@ -37,9 +37,9 @@ update and keeps their data:
   reports it without failing, for a dry run.
 Uses ANDROID_HOME's newest build-tools (apksigner, aapt2, zipalign, dexdump), android-version.ts and phonon-check.py."""
 
-PACKAGE = "com.ardia.browser.android"
+PACKAGE = "com.neuraspheres.ventus"
 PUBLISHED_MIN_SDK = "29"
-LABEL = "Ardia"
+LABEL = "Ventus"
 PUBLISHED_LAUNCHER = "com.ardia.browser.android.MainActivity"
 CORE_LIBRARY = "libardia_mobile.so"
 REGISTRAR_INTERFACE = "com.google.firebase.components.ComponentRegistrar"

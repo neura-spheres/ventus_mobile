@@ -23,7 +23,7 @@ object TalkVoiceHttp : TalkVoiceDownload.Transport {
             connection.useCaches = false
             connection.setRequestProperty("Accept-Encoding", "identity")
             connection.setRequestProperty("Connection", "close")
-            connection.setRequestProperty("User-Agent", "Ardia")
+            connection.setRequestProperty("User-Agent", "Ventus")
             val status = connection.responseCode
             if (status < 0) throw IOException("invalid HTTP response")
             val length = connection.contentLengthLong.takeIf { it >= 0 }

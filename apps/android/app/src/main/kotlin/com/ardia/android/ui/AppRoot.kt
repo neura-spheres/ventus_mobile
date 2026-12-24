@@ -53,6 +53,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -106,7 +107,7 @@ private fun Opening() {
 private fun OpenFailed(reason: String, retry: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(scheme.surface).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Ardia couldn’t open its data", style = MaterialType.titleLarge, color = scheme.onSurface, textAlign = TextAlign.Center)
+        Text("Ventus couldn’t open its data", style = MaterialType.titleLarge, color = scheme.onSurface, textAlign = TextAlign.Center)
         Text(reason, style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Button(onClick = retry) { Text("Try Again") }
     }
@@ -401,7 +402,8 @@ private fun RootSystemBarInk(
 @Composable
 private fun SystemBarInk(lightIcons: Boolean, lightNavigationIcons: Boolean) {
     val view = LocalView.current
-    var applied by remember(view) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
+    // Android picks its own icon color when the phone switches between light and dark, so set it again.
+    var applied by remember(view, LocalConfiguration.current.uiMode) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
     SideEffect {
         if (applied == (lightIcons to lightNavigationIcons)) return@SideEffect
         val window = (view.context as? Activity)?.window ?: return@SideEffect

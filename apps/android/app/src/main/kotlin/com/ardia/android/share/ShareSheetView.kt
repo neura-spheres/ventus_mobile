@@ -158,7 +158,7 @@ fun ShareSheetView(model: ShareSheetModel) {
 @Composable
 private fun ShareHeader(model: ShareSheetModel) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        ArdiaLogoMark(Modifier.size(width = 40.dp, height = 32.dp))
+        ArdiaLogoMark(Modifier.size(32.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 model.page.displayTitle.ifEmpty { stringResource(R.string.app_name) },

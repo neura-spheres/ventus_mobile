@@ -19,7 +19,7 @@ class PageTranslationTest {
 
     @Test
     fun refusesPagesAndLanguagesItCannotTranslate() {
-        assertNull(PageTranslation.url("ardia://settings", "fr"))
+        assertNull(PageTranslation.url("ventus://settings", "fr"))
         assertNull(PageTranslation.url("file:///tmp/a.html", "fr"))
         assertNull(PageTranslation.url("https:///nohost", "fr"))
         assertNull(PageTranslation.url("https://example.com/", "auto"))

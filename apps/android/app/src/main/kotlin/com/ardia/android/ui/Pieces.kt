@@ -1,5 +1,9 @@
 package com.ardia.android.ui
 
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.padding
+import com.ardia.android.theme.LocalAppDark
 import android.content.ComponentCallbacks2
 import android.util.Log
 import android.util.LruCache
@@ -293,10 +297,26 @@ fun Favicon(iconUrl: String?, pageUrl: String?, size: Dp = 16.dp, live: ImageBit
     }
     val shown = live ?: image
     if (shown != null) {
-        Image(bitmap = shown, contentDescription = null, modifier = Modifier.size(size).clip(Corners.of(size / 5)))
+        val plate = LocalAppDark.current && remember(shown) { isDarkMark(shown) }
+        val shape = Modifier.size(size).clip(Corners.of(size / 5))
+        Image(bitmap = shown, contentDescription = null, modifier = if (plate) shape.background(Color.White).padding(size / 10) else shape)
     } else {
         Monogram(pageUrl, size)
     }
+}
+
+/** A dark mark on a clear background, like GitHub's, which would vanish on a dark screen. */
+internal fun isDarkMark(icon: ImageBitmap): Boolean {
+    val pixels = icon.toPixelMap()
+    var solid = 0
+    var light = 0f
+    for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+        val pixel = pixels[x, y]
+        if (pixel.alpha < 0.5f) continue
+        solid++
+        light += pixel.luminance()
+    }
+    return solid in 1..pixels.width * pixels.height * 9 / 10 && light / solid < 0.05f
 }
 
 @Composable

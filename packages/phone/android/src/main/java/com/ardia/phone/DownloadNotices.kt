@@ -49,8 +49,8 @@ object DownloadNotices {
         DownloadFailure.Server to "The site didn’t send the file.",
         DownloadFailure.InsecureRedirect to "The site moved it to an insecure address.",
         DownloadFailure.TooManyRedirects to "The site kept redirecting.",
-        DownloadFailure.Unsupported to "Ardia can’t save this kind of link.",
-        DownloadFailure.Storage to "Ardia couldn’t write it to Downloads.",
+        DownloadFailure.Unsupported to "Ventus can’t save this kind of link.",
+        DownloadFailure.Storage to "Ventus couldn’t write it to Downloads.",
         DownloadFailure.NoSpace to "Your phone is out of space.",
     )
 

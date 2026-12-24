@@ -70,7 +70,7 @@ object TelemetrySchema {
     fun context(device: DeviceFacts, sessionId: String): Map<String, FieldValue> = linkedMapOf(
         "\$lib" to FieldValue.Text(PHONE_LIB),
         "\$lib_version" to FieldValue.Text("1"),
-        "\$app_name" to FieldValue.Text("Ardia"),
+        "\$app_name" to FieldValue.Text("Ventus"),
         "app" to FieldValue.Text("phone"),
         "platform" to FieldValue.Text("android"),
         "\$app_version" to FieldValue.Text(device.appVersion),

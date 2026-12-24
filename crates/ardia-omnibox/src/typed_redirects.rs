@@ -350,7 +350,7 @@ mod tests {
         );
         assert_eq!(normalized_url("HTTP://a.test#top"), "HTTP://a.test/#top");
         assert_eq!(normalized_url("https://a.test/path"), "https://a.test/path");
-        assert_eq!(normalized_url("ardia://settings"), "ardia://settings");
+        assert_eq!(normalized_url("ventus://settings"), "ventus://settings");
     }
 
     #[test]
@@ -364,7 +364,7 @@ mod tests {
             "https://example.com/",
             "https://example.com/next"
         ));
-        assert!(!leaves_the_site("https://a.test/", "ardia://settings"));
+        assert!(!leaves_the_site("https://a.test/", "ventus://settings"));
         assert!(!leaves_the_site("javascript:alert(1)", INBOX));
         assert!(!leaves_the_site("file://a.test/x", INBOX));
         assert!(!leaves_the_site(GMAIL, "file://mail.google.com/x"));
@@ -406,7 +406,7 @@ mod tests {
             &engines
         ));
         assert!(!starts_a_typed_watch("file:///etc/hosts", &engines));
-        assert!(!starts_a_typed_watch("ardia://settings", &engines));
+        assert!(!starts_a_typed_watch("ventus://settings", &engines));
         assert!(
             starts_a_typed_watch("https://search.example/", &engines),
             "the engine's own home page is an address, not a search"

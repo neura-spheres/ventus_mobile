@@ -72,14 +72,14 @@ class PagePrintingTest {
     fun onlyWebPagesPrintAsOnIPhone() {
         assertTrue(PagePrinting.printable("https://example.com"))
         assertTrue(PagePrinting.printable("HTTP://example.com"))
-        assertFalse(PagePrinting.printable("ardia://start"))
+        assertFalse(PagePrinting.printable("ventus://start"))
         assertFalse(PagePrinting.printable("file:///sdcard/a.html"))
         assertFalse(PagePrinting.printable(null))
     }
 
     @Test
     fun theStartPageAndAPageWithoutAWebViewAreRefused() {
-        assertFalse(PagePrinting.print(activity, StillPage("ardia://start", "", WebView(activity))))
+        assertFalse(PagePrinting.print(activity, StillPage("ventus://start", "", WebView(activity))))
         assertFalse(PagePrinting.print(activity, StillPage("https://example.com", "Example", null)))
         assertFalse(PagePrinting.print(activity, StillPage("https://example.com", "Example", FrameLayout(activity))))
     }

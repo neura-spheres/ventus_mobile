@@ -1,4 +1,4 @@
-Ventus is a web browser for Android that blocks ads and trackers, keeps your tabs in order and doesn't ask you to create an account.
+Ventus is a web browser for Android that blocks ads and trackers, keeps your tabs in order and works with or without an account.
 
 TABS YOU CAN FIND AGAIN
 Swipe up from the bottom bar to see your open tabs as cards. Flick one up to close it, put related tabs in a group, or search through all of them. Tabs you haven't used for a while can move to an archive, on a schedule you choose.
@@ -18,8 +18,11 @@ MADE FOR ANDROID
 • Incognito tabs that aren't saved to your history
 • Themes, app icons and a layout for tablets
 
-YOUR DATA STAYS WITH YOU
-Tabs, history and settings are stored on your phone. Usage statistics are off unless you turn them on, and never include addresses, page titles or searches.
+THE SAME BROWSER ON EVERY DEVICE
+Sign in with your Ventus account to sync bookmarks, history and settings with Ventus on your computer, and to share open tabs between your phones and tablets. Each has its own switch.
+
+YOUR DATA, YOUR CHOICE
+Without an account, your tabs, history and settings stay on your phone. Incognito tabs are never synced, and Ventus doesn't collect usage statistics.
 
 Ventus is made by Neuraspheres. The source code is public:
 https://github.com/neura-spheres/ventus_mobile

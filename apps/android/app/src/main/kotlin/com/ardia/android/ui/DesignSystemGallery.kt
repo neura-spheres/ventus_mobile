@@ -18,7 +18,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -144,7 +143,7 @@ private fun GallerySection(title: String) {
 @Composable
 private fun GalleryCard(header: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     SettingsGroup(header = header, footer = footer) {
-        custom {
+        item {
             Column(Modifier.fillMaxWidth().padding(Spacing.page), verticalArrangement = Arrangement.spacedBy(Spacing.small), content = content)
         }
     }
@@ -317,10 +316,10 @@ private fun SwitchesGroup() {
     var off by rememberSaveable { mutableStateOf(false) }
     GalleryCard("Switches") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = on, onCheckedChange = { on = it })
-            Switch(checked = off, onCheckedChange = { off = it })
-            Switch(checked = true, onCheckedChange = null, enabled = false)
-            Switch(checked = false, onCheckedChange = null, enabled = false)
+            VentusSwitch(on, onChange = { on = it })
+            VentusSwitch(off, onChange = { off = it })
+            VentusSwitch(true, enabled = false)
+            VentusSwitch(false, enabled = false)
         }
     }
 }
@@ -355,10 +354,10 @@ private fun BadgesGroup() {
     )
     GalleryCard("Badges") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BadgePalette.all.zip(symbols).take(4).forEach { (tone, symbol) -> SettingsIconBadge(symbol, tone.second) }
+            BadgePalette.all.zip(symbols).take(4).forEach { (tone, symbol) -> SettingsIconBadge(symbol) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BadgePalette.all.zip(symbols).drop(4).forEach { (tone, symbol) -> SettingsIconBadge(symbol, tone.second) }
+            BadgePalette.all.zip(symbols).drop(4).forEach { (tone, symbol) -> SettingsIconBadge(symbol) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
             NoticeDot()
@@ -371,9 +370,9 @@ private fun BadgesGroup() {
 private fun SettingsPattern() {
     var sync by rememberSaveable { mutableStateOf(true) }
     SettingsGroup(header = "Settings rows") {
-        item { SettingsNavRow("General", leading = { SettingsIconBadge(ArdiaSymbols.gear, BadgePalette.blue) }, dot = true) {} }
-        item { SettingsNavRow("Passwords", leading = { SettingsIconBadge(ArdiaSymbols.lockFill, BadgePalette.green) }) {} }
-        item { SettingsToggleRow("Sync Tabs", on = sync, leading = { SettingsIconBadge(ArdiaSymbols.squareOnSquare, BadgePalette.amber) }) { sync = it } }
+        item { SettingsNavRow("General", leading = { SettingsIconBadge(ArdiaSymbols.gear) }, dot = true) {} }
+        item { SettingsNavRow("Passwords", leading = { SettingsIconBadge(ArdiaSymbols.lockFill) }) {} }
+        item { SettingsToggleRow("Sync Tabs", on = sync, leading = { SettingsIconBadge(ArdiaSymbols.squareOnSquare) }) { sync = it } }
     }
 }
 
@@ -382,7 +381,7 @@ private fun PageMenuPattern() {
     var zoom by remember { mutableDoubleStateOf(1.0) }
     var desktop by rememberSaveable { mutableStateOf(false) }
     SettingsGroup(header = "Page Menu controls") {
-        custom {
+        item {
             Column(Modifier.fillMaxWidth().padding(vertical = Spacing.tight)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.page, vertical = Spacing.hairline), horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
                     TonalAction(ArdiaSymbols.docOnDoc, "Copy Link", Modifier.weight(1f)) {}

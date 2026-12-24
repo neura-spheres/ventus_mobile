@@ -1,5 +1,17 @@
 package com.ardia.android.ui
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -61,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ardia.android.account.SyncKind
 import com.ardia.android.browse.Browser
 import com.ardia.android.browse.LibrarySection
 import com.ardia.android.browse.rememberDownloadOpener
@@ -91,6 +104,7 @@ private val sectionNames = mapOf(
     LibrarySection.Bookmarks to "Bookmarks",
     LibrarySection.ReadingList to "Reading List",
     LibrarySection.Downloads to "Downloads",
+    LibrarySection.Devices to "Devices",
 )
 
 fun dayTitle(dayStartMs: Long, now: Long = System.currentTimeMillis()): String {
@@ -131,7 +145,8 @@ fun LibraryScreen(browser: Browser, section: LibrarySection) {
         confirmDeleteAll = false
         browser.openLibrary(next)
     }
-    LibraryLayout(section, pick) { rail ->
+    val sections = LibrarySection.entries.filter { it != LibrarySection.Devices || browser.account.available }
+    LibraryLayout(section, sections, pick) { rail ->
         if (searching) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
@@ -150,7 +165,7 @@ fun LibraryScreen(browser: Browser, section: LibrarySection) {
                     if (section == LibrarySection.Bookmarks && folders.isNotEmpty()) folders = folders.dropLast(1) else browser.closeLibrary()
                 }, flipped = true, tint = scheme.onSurface)
                 Text(title, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialType.titleLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (section != LibrarySection.Downloads) BarIconButton(ArdiaSymbols.magnifyingglass, "Search", { searching = true })
+                if (section != LibrarySection.Downloads && section != LibrarySection.Devices) BarIconButton(ArdiaSymbols.magnifyingglass, "Search", { searching = true })
                 if (section == LibrarySection.Downloads) {
                     Box {
                         var menu by remember { mutableStateOf(false) }
@@ -162,13 +177,14 @@ fun LibraryScreen(browser: Browser, section: LibrarySection) {
                 }
             }
         }
-        if (!rail) LibraryTabs(section, pick)
+        if (!rail) LibraryTabs(section, sections, pick)
         Box(Modifier.weight(1f)) {
             when (section) {
                 LibrarySection.History -> HistoryList(browser, query)
                 LibrarySection.Bookmarks -> BookmarkList(browser, query, folders.lastOrNull()) { folders = folders + it }
                 LibrarySection.ReadingList -> ReadingListPane(browser, query)
                 LibrarySection.Downloads -> DownloadList(browser, confirmDeleteAll) { confirmDeleteAll = false }
+                LibrarySection.Devices -> DeviceTabsList(browser)
             }
         }
     }
@@ -177,6 +193,7 @@ fun LibraryScreen(browser: Browser, section: LibrarySection) {
 @Composable
 private fun LibraryLayout(
     section: LibrarySection,
+    sections: List<LibrarySection>,
     pick: (LibrarySection) -> Unit,
     content: @Composable ColumnScope.(Boolean) -> Unit,
 ) {
@@ -184,7 +201,7 @@ private fun LibraryLayout(
     BoxWithConstraints(Modifier.fillMaxSize().background(scheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
         val rail = useLibraryRail(maxWidth, maxHeight)
         Row(Modifier.fillMaxSize()) {
-            if (rail) LibraryRail(section, pick)
+            if (rail) LibraryRail(section, sections, pick)
             Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 840.dp).fillMaxSize()) { content(rail) }
             }
@@ -196,14 +213,15 @@ internal fun useLibraryRail(width: Dp, height: Dp) =
     width >= 840.dp && height >= 480.dp
 
 @Composable
-private fun LibraryRail(section: LibrarySection, pick: (LibrarySection) -> Unit) {
+private fun LibraryRail(section: LibrarySection, sections: List<LibrarySection>, pick: (LibrarySection) -> Unit) {
     NavigationRail {
-        LibrarySection.entries.forEach { item ->
+        sections.forEach { item ->
             val icon = when (item) {
                 LibrarySection.History -> ArdiaSymbols.clockArrowCirclepath
                 LibrarySection.Bookmarks -> ArdiaSymbols.star
                 LibrarySection.ReadingList -> ArdiaSymbols.eyeglasses
                 LibrarySection.Downloads -> ArdiaSymbols.arrowDownCircleFill
+                LibrarySection.Devices -> ArdiaSymbols.laptopcomputer
             }
             NavigationRailItem(
                 selected = section == item,
@@ -216,18 +234,21 @@ private fun LibraryRail(section: LibrarySection, pick: (LibrarySection) -> Unit)
 }
 
 @Composable
-private fun LibraryTabs(section: LibrarySection, onPick: (LibrarySection) -> Unit) {
+private fun LibraryTabs(section: LibrarySection, sections: List<LibrarySection>, onPick: (LibrarySection) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column {
-        Row(Modifier.fillMaxWidth().height(48.dp)) {
-            LibrarySection.entries.forEach { item ->
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            sections.forEach { item ->
                 val active = item == section
+                val place = remember { BringIntoViewRequester() }
+                LaunchedEffect(active) { if (active) place.bringIntoView() }
+                val fill = if (active) scheme.primary.copy(alpha = 0.14f) else Color.Transparent
+                val edge = if (active) scheme.primary.copy(alpha = 0.35f) else scheme.outlineVariant
                 Box(
-                    Modifier.weight(1f).fillMaxSize().combinedClickableCompat(onClick = { onPick(item) }),
+                    Modifier.bringIntoViewRequester(place).heightIn(min = 40.dp).clip(Corners.pill).background(fill).border(1.dp, edge, Corners.pill).selectable(active, role = Role.Tab) { onPick(item) }.padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(sectionNames.getValue(item), style = MaterialType.titleSmall, color = if (active) scheme.primary else scheme.onSurfaceVariant)
-                    if (active) Box(Modifier.align(Alignment.BottomCenter).width(48.dp).height(3.dp).clip(Corners.top(Radius.control)).background(scheme.primary))
                 }
             }
         }
@@ -447,11 +468,11 @@ private fun HistoryList(browser: Browser, query: String) {
                         if (entry is HistoryEntry.Local) {
                             menuItem(text = { Text("Delete", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
                                 menu = null
-                                scope.launch { runCatching { browser.store.history.deleteVisits(listOf(entry.visit.id)) } }
+                                scope.launch { runCatching { browser.account.forgetVisits(listOf(entry.visit.visitedMs)); browser.store.history.deleteVisits(listOf(entry.visit.id)) } }
                             })
                             menuItem(text = { Text("Delete All Visits to This Site", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
                                 menu = null
-                                scope.launch { runCatching { browser.store.history.deleteUrls(listOf(entry.url), HistoryScope.Everywhere) } }
+                                scope.launch { runCatching { browser.account.forgetPage(entry.url); browser.store.history.deleteUrls(listOf(entry.url), HistoryScope.Everywhere) } }
                             })
                         }
                     }
@@ -481,6 +502,8 @@ private fun BookmarkList(browser: Browser, query: String, folder: BookmarkFolder
     val context = LocalContext.current
     val revision by browser.store.bookmarkRevision.collectAsState()
     val profile = rememberLibraryProfile(browser)
+    val scheme = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf<String?>(null) }
     val syncedRoots = profile?.bookmarks.orEmpty()
     val localFolder = (folder as? BookmarkFolderRef.Local)?.bookmark
     val needsLocal = folder !is BookmarkFolderRef.Synced
@@ -569,24 +592,85 @@ private fun BookmarkList(browser: Browser, query: String, folder: BookmarkFolder
                             onClick = { onFolder(BookmarkFolderRef.Local(item)) },
                         )
                     } else if (url != null) {
-                        ListItemRow(
-                            leading = { Favicon(null, url, 24.dp) },
-                            headline = item.title.ifBlank { url },
-                            supporting = shownHost(url),
-                            onClick = {
-                                browser.closeLibrary()
-                                browser.openTab(url, TabOrigin.TYPED, isPrivate = false)
-                            },
-                            onLongClick = {
-                                copyLink(context, url)
-                                browser.notice("Link Copied")
-                            },
-                        )
+                        Box {
+                            ListItemRow(
+                                leading = { Favicon(null, url, 24.dp) },
+                                headline = item.title.ifBlank { url },
+                                supporting = shownHost(url),
+                                onClick = {
+                                    browser.closeLibrary()
+                                    browser.openTab(url, TabOrigin.TYPED, isPrivate = false)
+                                },
+                                onLongClick = { menu = item.id },
+                            )
+                            ExpressiveMenu(expanded = menu == item.id, onDismissRequest = { menu = null }) {
+                                menuItem(text = { Text("Open in New Tab") }, leadingIcon = { Symbol(ArdiaSymbols.plus) }, onClick = {
+                                    menu = null
+                                    browser.openTab(url, TabOrigin.TYPED, isPrivate = false, select = false)
+                                    browser.notice("Opened in a new tab")
+                                })
+                                menuItem(text = { Text("Copy Link") }, leadingIcon = { Symbol(ArdiaSymbols.docOnDoc) }, onClick = {
+                                    menu = null
+                                    copyLink(context, url)
+                                })
+                                if (item.spaceId == null) {
+                                    menuItem(text = { Text("Delete", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
+                                        menu = null
+                                        browser.removeBookmark(item.id)
+                                    })
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
         if (loadFailed) item(key = "bookmarks-failed") { LoadFailedRow("Couldn’t load bookmarks on this phone.", retry) }
+    }
+}
+
+@Composable
+private fun DeviceTabsList(browser: Browser) {
+    val account by browser.account.state.collectAsState()
+    val openAccount: () -> Unit = {
+        browser.closeLibrary()
+        SettingsNav.request(SettingsPane.Account)
+        browser.openSettings()
+    }
+    if (account.devices.isEmpty()) {
+        when {
+            !account.signedIn -> EmptyState(ArdiaSymbols.laptopcomputer, "Your tabs, on every device", "Sign in to see the tabs that are open in Ventus on your other devices.") { FilledTonalButton(onClick = openAccount) { Text("Sign In") } }
+            SyncKind.Tabs !in account.on -> EmptyState(ArdiaSymbols.laptopcomputer, "Open tabs aren’t saved", "Turn on Open Tabs in your Ventus account to share them between your devices.") { FilledTonalButton(onClick = openAccount) { Text("Open Settings") } }
+            else -> EmptyState(ArdiaSymbols.laptopcomputer, "No other devices yet", "Tabs from your other devices show up here once you’re signed in there.")
+        }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
+        account.devices.forEach { device ->
+            item(key = "device-${device.id}") {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
+                        Text(device.name, style = MaterialType.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Updated ${DateUtils.getRelativeTimeSpanString(device.updatedAt)}", style = MaterialType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = {
+                        device.tabs.forEach { browser.openTab(it.url, TabOrigin.TYPED, isPrivate = false, select = false, title = it.title) }
+                        browser.notice(if (device.tabs.size == 1) "Opened 1 tab" else "Opened ${device.tabs.size} tabs")
+                    }) { Text("Open All") }
+                }
+            }
+            itemsIndexed(device.tabs, key = { index, _ -> "device-${device.id}-$index" }) { _, tab ->
+                ListItemRow(
+                    leading = { Favicon(tab.favicon, tab.url, 24.dp) },
+                    headline = tab.title.ifBlank { tab.url },
+                    supporting = shownHost(tab.url),
+                    onClick = {
+                        browser.closeLibrary()
+                        browser.openTab(tab.url, TabOrigin.TYPED, isPrivate = false)
+                    },
+                )
+            }
+        }
     }
 }
 

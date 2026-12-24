@@ -63,7 +63,7 @@ PASSKEY_ORIGIN = "android.permission.CREDENTIAL_MANAGER_SET_ORIGIN"
 REQUIRED_PERMISSIONS = (NOTIFICATIONS, PASSKEY_ORIGIN)
 
 
-def dump(package="com.ardia.browser.android", name="1.1.0", code=101000999, min_sdk=29, label="Ardia", debuggable=None, test_only=None, shell=None, permissions=REQUIRED_PERMISSIONS, components=None):
+def dump(package="com.neuraspheres.ventus", name="1.1.0", code=101000999, min_sdk=29, label="Ventus", debuggable=None, test_only=None, shell=None, permissions=REQUIRED_PERMISSIONS, components=None):
     lines = [
         f"N: android={NS} (line=1)",
         "  E: manifest (line=1)",
@@ -97,8 +97,8 @@ class ManifestRules(unittest.TestCase):
         self.assertEqual(failures(dump()), set())
 
     def test_a_dev_or_default_package_fails(self):
-        self.assertEqual(failures(dump(package="com.ardia.browser.android.dev")), {"the package"})
-        self.assertEqual(failures(dump(package="com.shivamhwp.ardiarust")), {"the package"})
+        self.assertEqual(failures(dump(package="com.neuraspheres.ventus.dev")), {"the package"})
+        self.assertEqual(failures(dump(package="com.neuraspheres.ventus.debug")), {"the package"})
 
     def test_a_version_other_than_the_plan_fails(self):
         self.assertEqual(failures(dump(name="0.2.51-nightly.6", code=2051006)), {"versionName", "versionCode"})
@@ -111,7 +111,7 @@ class ManifestRules(unittest.TestCase):
         self.assertEqual(failures(dump(debuggable=False, test_only=False, shell=False)), set())
 
     def test_the_development_label_fails(self):
-        self.assertEqual(failures(dump(label="Ardia Rust")), {"the label"})
+        self.assertEqual(failures(dump(label="Ventus Debug")), {"the label"})
 
     def test_missing_passkey_origin_permission_fails(self):
         self.assertEqual(failures(dump(permissions=(NOTIFICATIONS,))), {"CREDENTIAL_MANAGER_SET_ORIGIN asked for"})
@@ -322,14 +322,14 @@ class PlayBundleRules(unittest.TestCase):
             encode_node("category", (encode_attr("name", "android.intent.category.LAUNCHER"),)),
         ))
         manifest_bytes = encode_node("manifest", attrs=(
-            encode_attr("package", "com.ardia.browser.android"),
+            encode_attr("package", "com.neuraspheres.ventus"),
             encode_attr("versionName", "1.1.0"),
             encode_attr("versionCode", int_val=101000999),
         ), children=(
             encode_node("uses-sdk", (encode_attr("minSdkVersion", int_val=29),)),
             encode_node("uses-permission", (encode_attr("name", NOTIFICATIONS),)),
             encode_node("uses-permission", (encode_attr("name", PASSKEY_ORIGIN),)),
-            encode_node("application", (encode_attr("label", "Ardia"), encode_attr("debuggable", bool_val=False)), (
+            encode_node("application", (encode_attr("label", "Ventus"), encode_attr("debuggable", bool_val=False)), (
                 encode_node("activity", (encode_attr("name", "com.ardia.android.MainActivity"), encode_attr("exported", bool_val=True)), (web_filter,)),
                 encode_node("activity-alias", (encode_attr("name", PUBLISHED_LAUNCHER), encode_attr("exported", bool_val=True)), (launcher_filter,)),
             )),

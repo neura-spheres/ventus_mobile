@@ -68,7 +68,7 @@ class SearchDeckCoreTest {
         val core = core()
         val omnibox = core.omnibox()
         omnibox.configure(SearchConfig(engineId = "google", customEngines = emptyList(), websiteFirst = true, switchToOpenTab = true))
-        val saved = siteSearchOutcome { omnibox.saveSiteSearch(null, "Ardia Docs", "ad", "https://docs.example.org/search?q=%s", "") }
+        val saved = siteSearchOutcome { omnibox.saveSiteSearch(null, "Ventus Docs", "ad", "https://docs.example.org/search?q=%s", "") }
         val site = (saved as SiteSearchOutcome.Saved).site
         assertEquals("ad", site.keyword)
         assertEquals(listOf(site), omnibox.siteSearches())
@@ -79,13 +79,13 @@ class SearchDeckCoreTest {
 
         val keyword = checkNotNull(SearchScopeRules.keywordBeforeSpace("ad", "ad "))
         val scope = checkNotNull(omnibox.keywordSearchScope(keyword))
-        assertEquals("Ardia Docs", scope.name)
-        assertEquals("Search Ardia Docs", SearchScopeRules.placeholder(scope))
+        assertEquals("Ventus Docs", scope.name)
+        assertEquals("Search Ventus Docs", SearchScopeRules.placeholder(scope))
         val url = checkNotNull(omnibox.scopedSearchUrl(scope, "deck physics"))
         assertTrue(url, url.startsWith("https://docs.example.org/search?q=deck"))
         assertNotNull(omnibox.offeredSearchScope("ad", ""))
 
-        val edited = siteSearchOutcome { omnibox.saveSiteSearch(site.id, "Ardia Docs", "adocs", site.url, "") }
+        val edited = siteSearchOutcome { omnibox.saveSiteSearch(site.id, "Ventus Docs", "adocs", site.url, "") }
         assertTrue(edited is SiteSearchOutcome.Saved)
         assertNull(omnibox.keywordSearchScope("ad"))
         assertTrue(omnibox.removeSiteSearch(site.id))

@@ -45,7 +45,6 @@ import com.ardia.android.browse.Browser
 import com.ardia.android.telemetry.Counted
 import com.ardia.android.telemetry.NativeTelemetry
 import com.ardia.android.theme.MaterialType
-import com.ardia.design.BrandPalette
 import com.ardia.design.Corners
 import com.ardia.phone.AppIconAlias
 import com.ardia.phone.AppIconChoices
@@ -60,17 +59,9 @@ import kotlinx.coroutines.withContext
 internal object AppIconWords {
     const val title = "App Icon"
     const val failed = "Couldn’t Change the App Icon"
-    const val androidFooter = "The icon changes when you leave Ardia. If Ardia disappears from your home screen, add it again from the app list."
-    const val paint = "Paint"
-    const val minimal = "Minimal"
+    const val androidFooter = "The icon changes when you leave Ventus. If Ventus disappears from your home screen, add it again from the app list."
 }
 
-internal enum class AppIconStyle(val title: String) {
-    Paint(AppIconWords.paint),
-    Minimal(AppIconWords.minimal),
-}
-
-private const val PAINT_SUFFIX = "-flat"
 private const val TILE = 60
 private const val CORNER = 0.225f
 private const val RING_STROKE = 2
@@ -78,33 +69,10 @@ private const val RING_GAP = 3
 private const val PER_ROW = 4
 private const val ROOMY_PER_ROW = 2
 private const val ROOMY_FONT_SCALE = 1.5f
-private const val SEGMENT_HEIGHT = 36
-private const val SEGMENT_INSET = 2
 
-private val minimalIcons = listOf(
-    "default" to "Default",
-    "midnight" to "Midnight",
-    "daylight" to "Daylight",
-    "plum" to "Plum",
-    "ocean" to "Ocean",
-    "mono" to "Mono",
-    "noir" to "Noir",
-)
+private val allIcons = listOf("default" to "Light", "midnight" to "Dark")
 
-private val allIcons = minimalIcons + minimalIcons.map { (id, name) -> "$id$PAINT_SUFFIX" to name }
-
-internal fun styleOf(id: String): AppIconStyle = if (id.endsWith(PAINT_SUFFIX)) AppIconStyle.Paint else AppIconStyle.Minimal
-
-internal fun activeAppIconStyle(current: String, picked: AppIconStyle?, styles: List<AppIconStyle>): AppIconStyle {
-    val preferred = if (current == AppIconChoices.DEFAULT) AppIconStyle.Paint else styleOf(current)
-    return picked?.takeIf { it in styles } ?: preferred.takeIf { it in styles } ?: styles.firstOrNull() ?: AppIconStyle.Paint
-}
-
-internal fun appIconName(id: String): String = allIcons.firstOrNull { it.first == id }?.second ?: minimalIcons.first().second
-
-internal fun appIconSummary(id: String): String = if (styleOf(id) == AppIconStyle.Minimal) "${appIconName(id)}, ${AppIconWords.minimal}" else appIconName(id)
-
-internal fun appIconSpokenName(id: String): String = if (styleOf(id) == AppIconStyle.Minimal) "${appIconName(id)}, ${AppIconWords.minimal.lowercase()}" else appIconName(id)
+internal fun appIconName(id: String): String = allIcons.firstOrNull { it.first == id }?.second ?: allIcons.first().second
 
 internal val LocalSettingsPush = compositionLocalOf<(SettingsPane) -> Unit> { {} }
 
@@ -132,7 +100,7 @@ internal fun AppIconGroup() {
     val push = LocalSettingsPush.current
     val current = offeredAppIcon() ?: return
     SettingsGroup {
-        item { SettingsNavRow(AppIconWords.title, value = appIconSummary(current)) { push(SettingsPane.AppIcon) } }
+        item { SettingsNavRow(AppIconWords.title, value = appIconName(current)) { push(SettingsPane.AppIcon) } }
     }
 }
 
@@ -140,15 +108,11 @@ internal fun AppIconGroup() {
 internal fun AppIconPane(browser: Browser) {
     val context = LocalContext.current
     var choices by remember { mutableStateOf<IconChoices?>(null) }
-    var picked by remember { mutableStateOf<AppIconStyle?>(null) }
     LaunchedEffect(Unit) { choices = loadChoices(context) }
     val shown = choices ?: return
-    val styles = AppIconStyle.entries.filter { style -> shown.offered.any { styleOf(it.id) == style } }
-    val activeStyle = activeAppIconStyle(shown.current, picked, styles)
     val perRow = if (LocalDensity.current.fontScale >= ROOMY_FONT_SCALE) ROOMY_PER_ROW else PER_ROW
     val choose: (String) -> Unit = { id ->
         if (id != shown.current) {
-            picked = activeStyle
             choices = IconChoices(shown.offered, id)
             val opened = NativeTelemetry.window()
             iconSaves.launch {
@@ -164,11 +128,10 @@ internal fun AppIconPane(browser: Browser) {
         }
     }
     SettingsGroup(footer = AppIconWords.androidFooter) {
-        custom {
+        item {
             Column(Modifier.fillMaxWidth()) {
-                if (styles.size > 1) StyleSwitch(styles, activeStyle) { picked = it }
                 Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    shown.offered.filter { styleOf(it.id) == activeStyle }.chunked(perRow).forEach { row ->
+                    shown.offered.chunked(perRow).forEach { row ->
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                             row.forEach { alias ->
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
@@ -185,41 +148,6 @@ internal fun AppIconPane(browser: Browser) {
 }
 
 @Composable
-private fun StyleSwitch(styles: List<AppIconStyle>, active: AppIconStyle, onShow: (AppIconStyle) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val track = Corners.pill
-    val thumb = Corners.pill
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = SettingsLayout.rowInset, end = SettingsLayout.rowInset, top = 12.dp)
-            .clip(track)
-            .background(scheme.surfaceContainerHighest)
-            .padding(SEGMENT_INSET.dp),
-    ) {
-        styles.forEach { style ->
-            val selected = style == active
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = (SEGMENT_HEIGHT - SEGMENT_INSET * 2).dp)
-                    .clip(thumb)
-                    .background(if (selected) scheme.primary else Color.Transparent)
-                    .selectable(selected, role = Role.Tab) { onShow(style) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    style.title,
-                    style = if (selected) MaterialType.labelLarge.copy(fontWeight = FontWeight.SemiBold) else MaterialType.labelLarge,
-                    color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun IconChoice(alias: AppIconAlias, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val ringInset = RING_GAP + RING_STROKE
@@ -229,7 +157,7 @@ private fun IconChoice(alias: AppIconAlias, selected: Boolean, onClick: () -> Un
             .heightIn(min = 56.dp)
             .clip(Corners.tile)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = appIconSpokenName(alias.id) }
+            .semantics { contentDescription = appIconName(alias.id) }
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -258,7 +186,7 @@ private fun IconPicture(resource: Int) {
     val context = LocalContext.current
     val side = with(LocalDensity.current) { TILE.dp.roundToPx() }
     val picture by produceState<ImageBitmap?>(null, resource, side) { value = withContext(Dispatchers.IO) { drawIcon(context, resource, side) } }
-    Box(Modifier.size(TILE.dp).clip(Corners.of((TILE * CORNER).dp)).background(BrandPalette.iconCream)) {
+    Box(Modifier.size(TILE.dp).clip(Corners.of((TILE * CORNER).dp))) {
         picture?.let { Image(it, contentDescription = null, modifier = Modifier.size(TILE.dp)) }
     }
 }

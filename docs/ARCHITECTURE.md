@@ -24,9 +24,10 @@ Each area has its own package under `com.ardia.android`. The main ones are:
 | `browse` | Tabs, link previews, site permissions, incognito, downloads |
 | `ui` | Address field, bottom bar, tab deck, library and settings |
 | `reading` | Reader view, page summaries and Browse for Me |
-| `sync` | Pairing, sync folders and Google Drive |
+| `account` | Ventus account: sign-in, profile and account sync |
+| `sync` | Folder sync: pairing, folders and Google Drive |
 | `system` | Widgets, Quick Settings tiles and incoming links |
-| `telemetry` | Optional usage reporting |
+| `telemetry` | Usage reporting from Ardia. It has no address to send to, so it stays off. |
 | `update` | Update checks in builds distributed outside Google Play |
 
 ## Engine
@@ -60,13 +61,33 @@ The library is compiled into `libardia_mobile.so`. UniFFI reads that file and ge
 
 ## Storage
 
-The Rust library keeps browsing data in an SQLite database, `browser.sqlite`, in the app's private storage. Sync keys and synced passwords are protected with Android Keystore.
+The Rust library keeps browsing data in an SQLite database, `browser.sqlite`, in the app's private storage. Sync keys, synced passwords and the account sign-in are protected with Android Keystore.
 
-## Sync
+## Account sync
 
-Sync has no server. Each device writes encrypted change logs to a shared folder or to the app's private area in Google Drive, and reads the logs of the others. [crates/ardia-sync-merge](../crates/ardia-sync-merge/README.md) describes how conflicts are settled and tested.
+The `account` package keeps the phone in step with the Ventus account. It uses the same database and the same formats as Ventus on the desktop.
 
-This is not the system Ventus uses on the desktop, which syncs through a Ventus account. Connecting the two is still to be done.
+| File | Purpose |
+| --- | --- |
+| `VentusCloud.kt` | Requests: sign-in, reading and saving records, photo uploads |
+| `VentusAccount.kt` | Decides when to sync, and applies the result to the phone |
+| `CloudMerge.kt` | Record formats and merge rules. No Android code, so it is easy to test. |
+| `GoogleSignIn.kt` | Sign-in with Google through the browser |
+| `AccountPane.kt` | The account screens |
+
+A sync reads the saved record, merges it with what is on the phone and writes the result back. The write is refused if another device saved in the meantime, and then the phone reads and merges again. Changes on the phone are sent a few seconds after they happen. While the app is open it also checks for changes every five minutes, and a sync that fails is tried again after 20 seconds.
+
+- **Bookmarks and history** merge item by item. Deletions are recorded, so an old copy on another device can't bring an item back.
+- **Settings** cover the theme, search engine and search suggestions. Other desktop settings in the same record are left as they were.
+- **Open tabs** are stored per device under `users/{id}/sync/tabs`. A device only changes its own entry, sends at most 200 web pages and never sends incognito tabs. An entry that hasn't changed for 90 days is removed.
+
+Desktop reads the same records, so a change to a format has to be made in both apps.
+
+## Folder sync
+
+This is the sync that came with Ardia. It has no server. Each device writes encrypted change logs to a shared folder or to the app's private area in Google Drive, and reads the logs of the others. [crates/ardia-sync-merge](../crates/ardia-sync-merge/README.md) describes how conflicts are settled and tested.
+
+It works with Ardia for Mac and is separate from the Ventus account.
 
 ## Where the code comes from
 

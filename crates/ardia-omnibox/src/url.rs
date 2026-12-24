@@ -22,7 +22,7 @@ const KNOWN_SCHEMES: [&str; 28] = [
     "facetime",
     "ftp",
     "view-source",
-    "ardia",
+    "ventus",
     "chrome",
     "chrome-extension",
     "devtools",
@@ -135,7 +135,7 @@ const HIDDEN_CHARS: [(char, char); 12] = [
     ('\u{e0000}', '\u{e007f}'),
     ('\u{e0100}', '\u{e01ef}'),
 ];
-pub const APP_SCHEME: &str = "ardia";
+pub const APP_SCHEME: &str = "ventus";
 
 const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -1074,15 +1074,18 @@ mod tests {
             Some("file:///Users/me/My%20File.pdf".into())
         );
         assert_eq!(fixup_url("about:blank"), Some("about:blank".into()));
-        assert_eq!(fixup_url("about:settings"), Some("ardia://settings".into()));
+        assert_eq!(
+            fixup_url("about:settings"),
+            Some("ventus://settings".into())
+        );
         assert_eq!(fixup_url("ABOUT:BLANK#x"), Some("ABOUT:BLANK#x".into()));
         assert_eq!(
-            fixup_url("ardia://settings/tabs"),
-            Some("ardia://settings/tabs".into())
+            fixup_url("ventus://settings/tabs"),
+            Some("ventus://settings/tabs".into())
         );
         assert_eq!(
             fixup_url("chrome://extensions"),
-            Some("ardia://extensions".into())
+            Some("ventus://extensions".into())
         );
         assert_eq!(
             fixup_url("mailto:me@example.com"),
@@ -1094,8 +1097,8 @@ mod tests {
             fixup_url("custom-app://do/thing"),
             Some("custom-app://do/thing".into())
         );
-        assert_eq!(to_app_url("about:version"), "ardia://version");
-        assert_eq!(to_engine_url("ardia://flags"), "chrome://flags");
+        assert_eq!(to_app_url("about:version"), "ventus://version");
+        assert_eq!(to_engine_url("ventus://flags"), "chrome://flags");
     }
 
     #[test]
@@ -1117,7 +1120,7 @@ mod tests {
             "settings/content?search=cookie#item",
         ] {
             let chrome = format!("chrome://{tail}");
-            let ardia = format!("ardia://{tail}");
+            let ardia = format!("ventus://{tail}");
             for input in [&chrome, &ardia] {
                 let fixed = fixup_url(input).unwrap();
                 assert_eq!(fixed, ardia);
@@ -1144,21 +1147,21 @@ mod tests {
         );
         for input in [
             "view-source:chrome://version/",
-            "view-source:ardia://version",
+            "view-source:ventus://version",
         ] {
-            assert_eq!(url_for_display(input), "view-source:ardia://version");
-            assert_eq!(breadcrumb_host(input), "view-source:ardia://version");
-            assert!(same_page(input, "view-source:ardia://version#here"));
+            assert_eq!(url_for_display(input), "view-source:ventus://version");
+            assert_eq!(breadcrumb_host(input), "view-source:ventus://version");
+            assert!(same_page(input, "view-source:ventus://version#here"));
         }
         assert_eq!(
             to_engine_url(&fixup_url("view-source:chrome://version").unwrap()),
             "view-source:chrome://version"
         );
-        assert!(same_page("chrome://flags/#experiments", "ardia://flags"));
-        assert!(!same_page("chrome://settings/cookies", "ardia://settings"));
+        assert!(same_page("chrome://flags/#experiments", "ventus://flags"));
+        assert!(!same_page("chrome://settings/cookies", "ventus://settings"));
         assert!(!same_page(
             "chrome://version",
-            "view-source:ardia://version"
+            "view-source:ventus://version"
         ));
         assert!(!same_page("https://version/", "http://version/"));
         for input in [
@@ -1278,24 +1281,24 @@ mod tests {
     #[test]
     fn app_routes_and_display_forms() {
         assert_eq!(
-            app_url_route("ardia://history"),
+            app_url_route("ventus://history"),
             Some(AppRoute::Page("history"))
         );
         assert_eq!(
-            app_url_route("ardia://plugin/reading/progress"),
+            app_url_route("ventus://plugin/reading/progress"),
             Some(AppRoute::Page("plugin"))
         );
         assert_eq!(
-            app_url_route("ardia://settings/appearance?x=1"),
+            app_url_route("ventus://settings/appearance?x=1"),
             Some(AppRoute::Settings(Some("appearance".into())))
         );
-        assert_eq!(app_url_route("ardia://newtab"), Some(AppRoute::NewTab));
+        assert_eq!(app_url_route("ventus://newtab"), Some(AppRoute::NewTab));
         for typed in [
             "chrome://newtab",
             "chrome://newtab/",
             "CHROME://NEWTAB",
             "chrome-native://newtab/",
-            "ardia://newtab/",
+            "ventus://newtab/",
         ] {
             let url = fixup_url(typed).expect("a URL");
             assert_eq!(url, crate::new_tab::NEW_TAB_ADDRESS, "{typed}");
@@ -1308,23 +1311,23 @@ mod tests {
         }
         assert_eq!(
             fixup_url("chrome://newtab-page/").as_deref(),
-            Some("ardia://newtab-page/")
+            Some("ventus://newtab-page/")
         );
         for routed in [
             "chrome://newtab/",
             "chrome-native://newtab/",
-            "ARDIA://NEWTAB/",
+            "VENTUS://NEWTAB/",
         ] {
             assert_eq!(app_url_route(routed), Some(AppRoute::NewTab), "{routed}");
         }
         assert_eq!(
-            app_url_route("ardia://gpu"),
+            app_url_route("ventus://gpu"),
             Some(AppRoute::Engine("chrome://gpu".into()))
         );
         assert_eq!(app_url_route("https://x.com"), None);
         assert_eq!(
             app_url_origin("chrome://settings/x"),
-            Some("ardia://settings".into())
+            Some("ventus://settings".into())
         );
         assert_eq!(
             host_of("https://user@WWW.Example.com:8080/x"),
@@ -1335,7 +1338,7 @@ mod tests {
             url_for_display("https://user:pw@www.example.com/a?b"),
             "example.com/a?b"
         );
-        assert_eq!(display_url("ardia://settings/"), "ardia://settings");
+        assert_eq!(display_url("ventus://settings/"), "ventus://settings");
         assert_eq!(breadcrumb_host("https://www.github.com/x"), "github.com");
         assert_eq!(breadcrumb_host("http://localhost:3000/"), "localhost:3000");
     }

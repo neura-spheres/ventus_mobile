@@ -80,7 +80,7 @@ sealed class FilterListError(val message: String) {
 
     class Unreachable(reason: String) : FilterListError(reason)
 
-    data object TooLarge : FilterListError("This list is too large for Ardia to use.")
+    data object TooLarge : FilterListError("This list is too large for Ventus to use.")
 
     data object NotAFilterList : FilterListError("This doesn’t look like a filter list. Check the address and try again.")
 }
@@ -539,14 +539,14 @@ class FilterLists(
             if (id in output.tooLarge) {
                 states[id] = FilterListState.TooLarge
             } else if (id in output.failed) {
-                states[id] = FilterListState.Failed("Ardia couldn’t use this list’s rules. It keeps the last version that worked.")
+                states[id] = FilterListState.Failed("Ventus couldn’t use this list’s rules. It keeps the last version that worked.")
             } else {
                 downloadStates[id]?.let { states[id] = it }
             }
         }
         buildError = when {
-            output.tooLarge.isNotEmpty() -> "Some lists are too large for Ardia to use. Ardia keeps the last version that worked."
-            output.failed.isNotEmpty() -> "Some lists couldn’t be applied. Ardia keeps the last version that worked."
+            output.tooLarge.isNotEmpty() -> "Some lists are too large for Ventus to use. Ventus keeps the last version that worked."
+            output.failed.isNotEmpty() -> "Some lists couldn’t be applied. Ventus keeps the last version that worked."
             else -> null
         }
         lastBuildStats = BuildStats(output.reused, output.parsed, (System.nanoTime() - started) / 1_000_000)
@@ -853,7 +853,7 @@ class FilterLists(
         const val MAX_LIST_BYTES = 16_000_000
         const val MAX_BUILD_RETRIES = 2
         const val BUILD_RETRY_COOLDOWN_MILLIS = 86_400_000L
-        internal const val ENGINE_BUILD_ERROR = "Ardia couldn’t apply your filter lists. It keeps the last version that worked."
+        internal const val ENGINE_BUILD_ERROR = "Ventus couldn’t apply your filter lists. It keeps the last version that worked."
         private const val DAY_MILLIS = 86_400_000L
 
         private val offlineDownloader = object : FilterListDownloader {

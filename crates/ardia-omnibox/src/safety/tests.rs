@@ -58,7 +58,7 @@ fn typed_addresses_are_fixed_up() {
 #[test]
 fn typed_internal_pages_are_allowed_but_never_from_outside() {
     assert_eq!(
-        ok("ardia://newtab", UrlSource::Typed).kind,
+        ok("ventus://newtab", UrlSource::Typed).kind,
         UrlKind::Internal
     );
     assert_eq!(ok("about:blank", UrlSource::Typed).url, "about:blank");
@@ -68,7 +68,7 @@ fn typed_internal_pages_are_allowed_but_never_from_outside() {
         UrlSource::Sync,
     ] {
         assert_eq!(
-            refused("ardia://settings", source),
+            refused("ventus://settings", source),
             UrlRefusal::InternalPageFromOutside
         );
     }
@@ -87,8 +87,8 @@ fn pages_open_only_web_addresses_and_an_opener_less_blank() {
     for text in [
         "about:srcdoc",
         "about:blank#frag",
-        "ardia://settings",
-        "ardia://newtab",
+        "ventus://settings",
+        "ventus://newtab",
     ] {
         assert!(
             matches!(

@@ -150,7 +150,7 @@ class ChatGPTAccount(context: Context, private val secrets: ChatGPTSecrets = Cha
                 val current = connection ?: original
                 forget()
                 val revoked = revoke(current)
-                if (!revoked) noteProblem("Disconnected on this phone, but OpenAI didn’t confirm it. You can also remove Ardia in ChatGPT’s settings.")
+                if (!revoked) noteProblem("Disconnected on this phone, but OpenAI didn’t confirm it. You can also remove Ventus in ChatGPT’s settings.")
                 report(DISCONNECT_EVENT, mapOf("revoked" to revoked))
             } finally {
                 disconnecting = false
@@ -228,7 +228,7 @@ class ChatGPTAccount(context: Context, private val secrets: ChatGPTSecrets = Cha
             server.expect(authorization.state, savedClientId)
             val returned = BrowserReturn(activity)
             try {
-                openBrowser(activity, authorization.url(endpoints.authorization))
+                if (!openBrowser(activity, authorization.url(endpoints.authorization), "Sign in to ChatGPT with")) throw ChatGPTFailure.SignInIncomplete
                 val raced = withTimeoutOrNull(SIGN_IN_TIMEOUT_MS) {
                     select<LoopbackRequest.Outcome?> {
                         server.outcome.onAwait { it }
@@ -259,23 +259,6 @@ class ChatGPTAccount(context: Context, private val secrets: ChatGPTSecrets = Cha
             if (previousSubject != null && identity.subject != previousSubject) throw ChatGPTFailure.AccountMismatch
             ChatGPTConnection(outcome.clientId, identity, tokens, endpoints, chosenModel = connection?.chosenModel)
         }
-    }
-
-    private fun openBrowser(activity: Activity, url: String) {
-        val uri = Uri.parse(url)
-        val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-        val tab = Intent(view)
-            .putExtras(Bundle().apply { putBinder(CUSTOM_TABS_SESSION, null) })
-            .putExtra(CUSTOM_TABS_SHARE_STATE, CUSTOM_TABS_SHARE_STATE_OFF)
-            .putExtra(CUSTOM_TABS_TITLE_VISIBILITY, CUSTOM_TABS_SHOW_PAGE_TITLE)
-        val packages = activity.packageManager
-        val own = activity.packageName
-        val tabProviders = runCatching { packages.queryIntentServices(Intent(CUSTOM_TABS_SERVICE), 0).map { it.serviceInfo.packageName } }.getOrDefault(emptyList()).filter { it != own }
-        val browsers = runCatching { packages.queryIntentActivities(view, PackageManager.MATCH_ALL).map { it.activityInfo.packageName } }.getOrDefault(emptyList()).filter { it != own }.distinct()
-        val preferred = tabProviders.firstOrNull { it in browsers } ?: browsers.firstOrNull()
-        if (preferred != null && runCatching { activity.startActivity(Intent(tab).setPackage(preferred)) }.isSuccess) return
-        val chooser = Intent.createChooser(tab, "Sign in to ChatGPT with").putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(activity, activity.javaClass)))
-        runCatching { activity.startActivity(chooser) }.onFailure { throw ChatGPTFailure.SignInIncomplete }
     }
 
     private suspend fun discover(): ChatGPTEndpoints {
@@ -431,7 +414,7 @@ class ChatGPTAccount(context: Context, private val secrets: ChatGPTSecrets = Cha
         }
     }
 
-    private class BrowserReturn(private val activity: Activity) : Application.ActivityLifecycleCallbacks {
+    internal class BrowserReturn(private val activity: Activity) : Application.ActivityLifecycleCallbacks {
         val cameBackEmpty = CompletableDeferred<Unit>()
         private var left = false
         private var waiting: Job? = null
@@ -504,6 +487,23 @@ class ChatGPTAccount(context: Context, private val secrets: ChatGPTSecrets = Cha
             ChatGPTFailure.Unavailable -> "unavailable"
             ChatGPTFailure.Network -> "network"
             ChatGPTFailure.StreamInterrupted -> "stream_interrupted"
+        }
+
+        internal fun openBrowser(activity: Activity, url: String, title: String): Boolean {
+            val uri = Uri.parse(url)
+            val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+            val tab = Intent(view)
+                .putExtras(Bundle().apply { putBinder(CUSTOM_TABS_SESSION, null) })
+                .putExtra(CUSTOM_TABS_SHARE_STATE, CUSTOM_TABS_SHARE_STATE_OFF)
+                .putExtra(CUSTOM_TABS_TITLE_VISIBILITY, CUSTOM_TABS_SHOW_PAGE_TITLE)
+            val packages = activity.packageManager
+            val own = activity.packageName
+            val tabProviders = runCatching { packages.queryIntentServices(Intent(CUSTOM_TABS_SERVICE), 0).map { it.serviceInfo.packageName } }.getOrDefault(emptyList()).filter { it != own }
+            val browsers = runCatching { packages.queryIntentActivities(view, PackageManager.MATCH_ALL).map { it.activityInfo.packageName } }.getOrDefault(emptyList()).filter { it != own }.distinct()
+            val preferred = tabProviders.firstOrNull { it in browsers } ?: browsers.firstOrNull()
+            if (preferred != null && runCatching { activity.startActivity(Intent(tab).setPackage(preferred)) }.isSuccess) return true
+            val chooser = Intent.createChooser(tab, title).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(activity, activity.javaClass)))
+            return runCatching { activity.startActivity(chooser) }.isSuccess
         }
     }
 }

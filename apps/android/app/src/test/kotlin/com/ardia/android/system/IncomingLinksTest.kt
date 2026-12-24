@@ -46,7 +46,7 @@ class IncomingLinksTest {
 
     @Test
     fun unsignedArdiaLinksOnlyOpenTheSearchField() {
-        val source = IncomingLinks.sourceOf("ardia", signed = false, declared = "shortcut", fromShortcut = false)
+        val source = IncomingLinks.sourceOf("ventus", signed = false, declared = "shortcut", fromShortcut = false)
         assertEquals(LinkSource.System, source)
         assertEquals(LinkAction.Tray("weather"), IncomingLinks.actionFor(SystemLink.Search("weather"), source, state))
         assertEquals(LinkAction.Tray(""), IncomingLinks.actionFor(SystemLink.VoiceSearch, source, state))
@@ -55,7 +55,7 @@ class IncomingLinksTest {
 
     @Test
     fun signedArdiaLinksActRightAway() {
-        val source = IncomingLinks.sourceOf("ardia", signed = true, declared = null, fromShortcut = false)
+        val source = IncomingLinks.sourceOf("ventus", signed = true, declared = null, fromShortcut = false)
         assertEquals(LinkSource.Extension, source)
         assertEquals(LinkAction.SearchNow("weather"), IncomingLinks.actionFor(SystemLink.Search(" weather "), source, state))
         assertEquals(LinkAction.Voice, IncomingLinks.actionFor(SystemLink.VoiceSearch, source, state))
@@ -65,8 +65,8 @@ class IncomingLinksTest {
 
     @Test
     fun launcherShortcutsAreTrusted() {
-        assertEquals(LinkSource.Shortcut, IncomingLinks.sourceOf("ardia", signed = false, declared = null, fromShortcut = true))
-        assertEquals(LinkSource.Shortcut, IncomingLinks.sourceOf("ardia", signed = true, declared = "shortcut", fromShortcut = false))
+        assertEquals(LinkSource.Shortcut, IncomingLinks.sourceOf("ventus", signed = false, declared = null, fromShortcut = true))
+        assertEquals(LinkSource.Shortcut, IncomingLinks.sourceOf("ventus", signed = true, declared = "shortcut", fromShortcut = false))
     }
 
     @Test

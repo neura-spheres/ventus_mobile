@@ -71,7 +71,7 @@ class ExecutorScheduler : TelemetryScheduler {
 }
 
 object NativeTelemetry {
-    private const val STORE_APPLICATION_ID = "com.ardia.browser.android"
+    private const val STORE_APPLICATION_ID = "com.neuraspheres.ventus"
     private const val DAILY_CHECK_MS = 60 * 60_000L
     private const val POST_TIMEOUT_S = 30L
 
@@ -111,7 +111,7 @@ object NativeTelemetry {
             store = saved,
             poster = HttpPoster(POST_TIMEOUT_S),
             scheduler = ExecutorScheduler(),
-            canPost = { !BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == STORE_APPLICATION_ID },
+            canPost = { LOGS_URL.isNotEmpty() && !BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == STORE_APPLICATION_ID },
             newId = { UUID.randomUUID().toString() },
             device = ::device,
             now = System::currentTimeMillis,

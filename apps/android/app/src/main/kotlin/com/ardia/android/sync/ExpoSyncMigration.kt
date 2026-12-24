@@ -192,21 +192,21 @@ class ExpoSyncMigration(
         val SUBFOLDERS = setOf("Ardia Sync", "Netnyahoo Sync")
 
         const val CHANGED_PROBLEM =
-            "Sync is paused because the previous version of Ardia changed its sync data after this version took over. Ardia won’t pick one copy over the other on its own. Browsing works as usual."
+            "Sync is paused because the previous version of Ventus changed its sync data after this version took over. Ventus won’t pick one copy over the other on its own. Browsing works as usual."
         const val CONFLICT_PROBLEM =
-            "Sync is paused because this phone has sync data from both the previous version of Ardia and this one, and Ardia won’t pick one on its own. Browsing works as usual."
+            "Sync is paused because this phone has sync data from both the previous version of Ventus and this one, and Ventus won’t pick one on its own. Browsing works as usual."
         const val IMPORT_PENDING_PROBLEM =
-            "Sync will resume after Ardia finishes bringing over your tabs and history from the previous version. Reopen Ardia to finish."
+            "Sync will resume after Ventus finishes bringing over your tabs and history from the previous version. Reopen Ventus to finish."
         const val IMPORT_FAILED_PROBLEM =
-            "Sync is paused because Ardia couldn’t bring over your tabs and history from the previous version, and syncing now would remove them from your other devices. Browsing works as usual."
+            "Sync is paused because Ventus couldn’t bring over your tabs and history from the previous version, and syncing now would remove them from your other devices. Browsing works as usual."
         const val IMPORT_MISSING_PROBLEM =
-            "Sync is paused because the tabs and history from the previous version of Ardia aren’t on this phone, and syncing now would remove them from your other devices. Browsing works as usual."
+            "Sync is paused because the tabs and history from the previous version of Ventus aren’t on this phone, and syncing now would remove them from your other devices. Browsing works as usual."
         const val KEY_UNAVAILABLE_PROBLEM =
-            "This phone’s secure storage isn’t ready, so sync from the previous version of Ardia can’t continue yet. Unlock your phone and reopen Ardia."
+            "This phone’s secure storage isn’t ready, so sync from the previous version of Ventus can’t continue yet. Unlock your phone and reopen Ventus."
         const val SAVE_PROBLEM =
-            "Ardia couldn’t finish moving sync over from the previous version. Nothing was lost. Reopen Ardia to try again."
+            "Ventus couldn’t finish moving sync over from the previous version. Nothing was lost. Reopen Ventus to try again."
         const val LOST_PROBLEM =
-            "Sync from the previous version of Ardia couldn’t carry over to this phone. Connect again with your recovery phrase. Changes this phone hadn’t synced yet stay with the previous version’s files."
+            "Sync from the previous version of Ventus couldn’t carry over to this phone. Connect again with your recovery phrase. Changes this phone hadn’t synced yet stay with the previous version’s files."
 
         fun plan(meta: ExpoSyncMeta, defaultName: String, isDriveAccount: (String) -> Boolean): ExpoSyncPlan {
             if (!meta.enabled) {

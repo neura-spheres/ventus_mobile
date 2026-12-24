@@ -1,7 +1,7 @@
 package com.ardia.browser
 
 object BrowserUrl {
-    const val BROWSE_SCHEME = "ardia"
+    const val BROWSE_SCHEME = "ventus"
 
     fun scheme(url: String): String? {
         val end = url.indexOf(':')

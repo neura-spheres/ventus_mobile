@@ -81,6 +81,7 @@ internal fun DeckTopBar(browser: Browser, incognito: Boolean, groups: List<TabGr
     val scope = rememberCoroutineScope()
     val undo = remember { SnackbarHostState() }
     val snapshot by browser.snapshot.collectAsState()
+    val account by browser.account.state.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var closedSheet by remember { mutableStateOf(false) }
     var groupsSheet by remember { mutableStateOf(false) }
@@ -147,6 +148,7 @@ internal fun DeckTopBar(browser: Browser, incognito: Boolean, groups: List<TabGr
                     menuItem(text = { Text("History") }, leadingIcon = { Symbol(ArdiaSymbols.clockArrowCirclepath) }, onClick = { menu = false; browser.openLibrary(LibrarySection.History) })
                     menuItem(text = { Text("Bookmarks") }, leadingIcon = { Symbol(ArdiaSymbols.folderFill) }, onClick = { menu = false; browser.openLibrary(LibrarySection.Bookmarks) })
                     menuItem(text = { Text("Downloads") }, leadingIcon = { Symbol(ArdiaSymbols.arrowDownCircleFill) }, onClick = { menu = false; browser.openLibrary(LibrarySection.Downloads) })
+                    if (account.signedIn) menuItem(text = { Text("Other Devices") }, leadingIcon = { Symbol(ArdiaSymbols.laptopcomputer) }, onClick = { menu = false; browser.openLibrary(LibrarySection.Devices) })
                     nextGroup()
                     menuItem(text = { Text("Settings") }, leadingIcon = { Symbol(ArdiaSymbols.gearshape) }, onClick = { menu = false; browser.openSettings() })
                 }
@@ -178,7 +180,7 @@ private fun RecentlyClosedSheet(browser: Browser, onDismiss: () -> Unit) {
             browser.reopenClosedTab(tab.id)
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, shape = Corners.top(Radius.panel), containerColor = scheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, shape = Corners.top(Radius.panel), containerColor = scheme.surface) {
         Text(
             DeckMenuWords.recentlyClosed,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
@@ -238,9 +240,9 @@ internal fun DeckEmpty(searching: Boolean, hasGroups: Boolean, incognito: Boolea
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (searching) "No Results" else if (hasGroups) "All Groups Collapsed" else if (incognito) "No Incognito Tabs" else "No Open Tabs", style = MaterialType.titleLarge, color = scheme.onSurface, textAlign = TextAlign.Center)
         if (!searching && hasGroups) {
-            Text("Open Tab Groups to expand a group.", style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text("Open Tab Groups to expand a group.", style = MaterialType.bodyMedium, color = scheme.onSurface.copy(alpha = 0.72f), textAlign = TextAlign.Center)
         } else if (!searching) {
-            Text("Tabs you open appear here. Inactive tabs move to the Archive.", style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text("Tabs you open appear here. Inactive tabs move to the Archive.", style = MaterialType.bodyMedium, color = scheme.onSurface.copy(alpha = 0.72f), textAlign = TextAlign.Center)
             if (!incognito) TextButton(onClick = onArchive) { Text("Open Archive", style = MaterialType.labelLarge, color = scheme.primary) }
         }
     }

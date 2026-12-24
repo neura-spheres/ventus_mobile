@@ -54,11 +54,11 @@ sealed interface LegacyExpoSync {
     }
 
     companion object {
-        const val INBOX_PROBLEM = "Sync is paused because the previous version of Ardia still has changes to apply. You can keep browsing."
+        const val INBOX_PROBLEM = "Sync is paused because the previous version of Ventus still has changes to apply. You can keep browsing."
         const val UNREADABLE_PROBLEM =
-            "Ardia can’t read the sync settings left by the previous version of the app, so sync can’t be set up on this phone yet. Browsing works as usual."
+            "Ventus can’t read the sync settings left by the previous version of the app, so sync can’t be set up on this phone yet. Browsing works as usual."
         const val HELD_PROBLEM =
-            "Sync is paused to protect changes from the previous version of Ardia. You can keep browsing."
+            "Sync is paused to protect changes from the previous version of Ventus. You can keep browsing."
 
         const val SYNC_DIRECTORY = "Sync"
         private const val PICKS_DIRECTORY = "PhoneSync"

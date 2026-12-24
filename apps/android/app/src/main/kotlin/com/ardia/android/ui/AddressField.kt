@@ -143,7 +143,7 @@ internal fun AddressField(address: AddressText, onEdit: (TextFieldValue) -> Unit
         value = address.field,
         onValueChange = onEdit,
         singleLine = true,
-        textStyle = MaterialType.bodyLarge.copy(color = scheme.onSurface),
+        textStyle = MaterialType.address.copy(color = scheme.onSurface),
         cursorBrush = SolidColor(if (address.drawn.isEmpty()) scheme.secondary else Color.Transparent),
         onTextLayout = { actions.layout = it },
         visualTransformation = AddressLook(address.hidden.length, address.drawn, LocalTextSelectionColors.current.backgroundColor),

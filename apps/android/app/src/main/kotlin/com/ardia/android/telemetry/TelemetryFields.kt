@@ -3,9 +3,9 @@ package com.ardia.android.telemetry
 const val PHONE_LIB = "ardia-phone-telemetry"
 const val PHONE_SERVICE = "ardia-phone"
 const val EVENTS_SCOPE = "ardia.analytics"
-const val LOGS_URL = "https://ardia.dev/otel/v1/logs"
-const val INGEST_KEY_HEADER = "X-Ardia-Key"
-const val APP_INGEST_KEY = "ak_app_41b5d0762fd8ade6949ac2ac"
+const val LOGS_URL = ""
+const val INGEST_KEY_HEADER = "X-Ventus-Key"
+const val APP_INGEST_KEY = ""
 
 enum class SharingSource(val wire: String) {
     Settings("settings"),

@@ -20,7 +20,7 @@ pub enum AppRoute {
 pub fn app_url_route(url: &str) -> Option<AppRoute> {
     let url = &crate::new_tab::app_new_tab_address(url.to_owned());
     let rest = url
-        .strip_prefix("ardia://")
+        .strip_prefix("ventus://")
         .filter(|r| !r.is_empty() && !r.starts_with(['/', '?', '#']))?;
     let (host, path) = super::split_authority(rest);
     let host = host.to_lowercase();
@@ -46,10 +46,10 @@ mod tests {
     #[test]
     fn component_gallery_is_a_debug_page_only() {
         assert_eq!(
-            app_url_route("ardia://components"),
+            app_url_route("ventus://components"),
             Some(AppRoute::Engine("chrome://components".into()))
         );
-        let gallery = app_url_route("ardia://design-system");
+        let gallery = app_url_route("ventus://design-system");
         if cfg!(debug_assertions) {
             assert_eq!(gallery, Some(AppRoute::Page("design-system")));
         } else {

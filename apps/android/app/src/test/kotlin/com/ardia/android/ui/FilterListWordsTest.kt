@@ -36,7 +36,7 @@ class FilterListWordsTest {
         assertEquals(ListFacts("1 rule · Updated 2 minutes ago", false), FilterListWords.facts(list(), now, relative))
         assertEquals(ListFacts("Downloads when you turn it on", false), FilterListWords.facts(list(enabled = false, updatedAt = null), now, relative))
         assertEquals(ListFacts("Couldn’t update", true), FilterListWords.facts(list(FilterListState.Failed("no")), now, relative))
-        assertEquals(ListFacts("Too large for Ardia to use", true), FilterListWords.facts(list(FilterListState.TooLarge), now, relative))
+        assertEquals(ListFacts("Too large for Ventus to use", true), FilterListWords.facts(list(FilterListState.TooLarge), now, relative))
         assertEquals(ListFacts("1,200 rules · Waiting for a connection", false), FilterListWords.facts(list(FilterListState.Offline, rules = 1200), now, relative))
         assertEquals(ListFacts("1 rule · Updated just now", false), FilterListWords.facts(list(updatedAt = now - 10_000), now, relative))
     }
@@ -72,6 +72,6 @@ class FilterListWordsTest {
         assertEquals("No rules yet", FilterListWords.myFiltersSummary(0, 0, isTooLarge = false, hasChanges = false))
         assertEquals("3 rules · 1 skipped", FilterListWords.myFiltersSummary(3, 1, isTooLarge = false, hasChanges = false))
         assertEquals("Changes aren’t applied yet", FilterListWords.myFiltersSummary(3, 1, isTooLarge = false, hasChanges = true))
-        assertEquals("Too large for Ardia to use", FilterListWords.myFiltersSummary(0, 0, isTooLarge = true, hasChanges = false))
+        assertEquals("Too large for Ventus to use", FilterListWords.myFiltersSummary(0, 0, isTooLarge = true, hasChanges = false))
     }
 }

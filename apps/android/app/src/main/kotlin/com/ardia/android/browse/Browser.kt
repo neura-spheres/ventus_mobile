@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.util.Log
+import com.ardia.android.account.CloudProblem
+import com.ardia.android.account.VentusAccount
 import com.ardia.android.core.CoreStore
 import com.ardia.android.filtering.AndroidBlocking
 import com.ardia.android.media.NowPlaying
@@ -65,7 +67,7 @@ enum class SearchOrigin { Start, Page, Deck }
 
 data class SearchSession(val origin: SearchOrigin, val text: String, val editsTabId: String?, val serial: Long)
 
-enum class LibrarySection { History, Bookmarks, ReadingList, Downloads }
+enum class LibrarySection { History, Bookmarks, ReadingList, Downloads, Devices }
 
 data class LinkMenu(val tabId: String, val target: PressTarget, val isPrivate: Boolean = false, val inPeek: Boolean = false)
 
@@ -132,6 +134,8 @@ class Browser(
     val nowPlaying: NowPlaying = NowPlaying(engine, scope, ::showTab)
 
     val airTraffic: AirTrafficStore = AirTrafficStore.live(context)
+
+    val account: VentusAccount = VentusAccount(context, store, scope)
 
     private val barCollapsedState = MutableStateFlow(false)
     val barCollapsed: StateFlow<Boolean> = barCollapsedState.asStateFlow()
@@ -774,16 +778,27 @@ class Browser(
     fun addBookmark(tab: Tab) {
         scope.launch {
             try {
-                val added = store.bookmarks.add(tab.url, tab.title.ifBlank { tab.url }, tab.spaceId)
-                val delivered = (added.report?.delivered ?: 0u) > 0u
-                notice(if (delivered) "Added to Bookmarks" else "Saved for your Mac’s Bookmarks. It’s added when Sync is on.")
+                val title = tab.title.ifBlank { tab.url }
+                account.addBookmark(tab.url, title, tab.faviconUrl)
+                notice("Added to Bookmarks")
+                store.bookmarks.add(tab.url, title, tab.spaceId)
             } catch (error: CoreException) {
                 notice("Couldn’t add the bookmark")
+            } catch (error: CloudProblem) {
+                notice(error.message)
             }
         }
     }
 
-    suspend fun clearBrowsingData(fromMs: Long?, history: Boolean, cookies: Boolean, cache: Boolean): Boolean {
+    fun removeBookmark(id: String) {
+        scope.launch {
+            val removed = runCatching { account.removeBookmark(id) }.isSuccess
+            notice(if (removed) "Bookmark removed" else "Couldn’t remove the bookmark")
+        }
+    }
+
+    suspend fun clearBrowsingData(fromMs: Long?, history: Boolean, cookies: Boolean, cache: Boolean, onlyHere: Boolean = false): Boolean {
+        if (history && !onlyHere) account.forgetRange(fromMs ?: 0, System.currentTimeMillis() + 1)
         val historyGone = !history || runCatching {
             if (fromMs == null) store.history.clear() else store.history.deleteRange(fromMs, System.currentTimeMillis())
         }.isSuccess
@@ -831,7 +846,7 @@ class Browser(
         settingsState.value = false
         archiveState.value = false
         val picturesGone = pictures.clear()
-        val dataGone = clearBrowsingData(null, history = true, cookies = true, cache = true)
+        val dataGone = clearBrowsingData(null, history = true, cookies = true, cache = true, onlyHere = true)
         return tabsGone && picturesGone && dataGone
     }
 

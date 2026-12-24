@@ -6,10 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -20,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -145,6 +147,9 @@ object StartShelfItems {
 private object StartShelfLayout {
     val tileWidth = 148.dp
     val favicon = 20.dp
+    val favoriteHeight = 56.dp
+    val favoriteIcon = 26.dp
+    const val FAVORITE_COLUMNS = 4
 }
 
 @Composable
@@ -169,14 +174,14 @@ fun StartShelf(browser: Browser, preferences: StartPreferences, profile: ViewPro
     val history = rememberShelfLinks(browser, preferences.history, LibrarySection.History)
     val sections = listOf(
         Triple("Reading List", LibrarySection.ReadingList, reading),
-        Triple("Bookmarks", LibrarySection.Bookmarks, bookmarks),
         Triple("Recent History", LibrarySection.History, history),
+        Triple("Bookmarks", LibrarySection.Bookmarks, bookmarks),
     ).filter { it.third.isNotEmpty() }
     val scope = rememberCoroutineScope()
     if (sections.isEmpty()) return
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.page)) {
         sections.forEach { (title, section, links) ->
-            ShelfSection(title, links, plate, ink, onSeeAll = { browser.openLibrary(section) }) { link ->
+            ShelfSection(title, links, section == LibrarySection.Bookmarks, plate, ink, onSeeAll = { browser.openLibrary(section) }) { link ->
                 if (!link.synced) {
                     browser.openTab(link.url, TabOrigin.LINK, isPrivate = false)
                 } else if (!openSynced(browser, link.url, link.title, profile?.syncId)) {
@@ -189,7 +194,7 @@ fun StartShelf(browser: Browser, preferences: StartPreferences, profile: ViewPro
 }
 
 @Composable
-private fun rememberShelfLinks(browser: Browser, enabled: Boolean, section: LibrarySection, synced: List<StartLink> = emptyList()): List<StartLink> {
+internal fun rememberShelfLinks(browser: Browser, enabled: Boolean, section: LibrarySection, synced: List<StartLink> = emptyList()): List<StartLink> {
     val revision by when (section) {
         LibrarySection.ReadingList -> browser.store.readingRevision
         LibrarySection.Bookmarks -> browser.store.bookmarkRevision
@@ -216,7 +221,7 @@ private fun rememberShelfLinks(browser: Browser, enabled: Boolean, section: Libr
 }
 
 @Composable
-private fun ShelfSection(title: String, links: List<StartLink>, plate: Color, ink: Color, onSeeAll: () -> Unit, onOpen: (StartLink) -> Unit) {
+private fun ShelfSection(title: String, links: List<StartLink>, favorites: Boolean, plate: Color, ink: Color, onSeeAll: () -> Unit, onOpen: (StartLink) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.large), verticalAlignment = Alignment.CenterVertically) {
             Text(title, modifier = Modifier.weight(1f), style = MaterialType.titleSmall, color = ink)
@@ -227,12 +232,42 @@ private fun ShelfSection(title: String, links: List<StartLink>, plate: Color, in
                 color = ink.copy(alpha = SECONDARY_INK),
             )
         }
+        if (favorites) {
+            FavoriteGrid(links, plate, ink, Modifier.padding(horizontal = Spacing.large), onOpen)
+            return@Column
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.large),
             horizontalArrangement = Arrangement.spacedBy(Spacing.tight),
         ) {
             links.forEach { link -> ShelfTile(link, plate, ink) { onOpen(link) } }
         }
+    }
+}
+
+@Composable
+internal fun FavoriteGrid(links: List<StartLink>, plate: Color, ink: Color, modifier: Modifier = Modifier, onOpen: (StartLink) -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        links.chunked(StartShelfLayout.FAVORITE_COLUMNS).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
+                line.forEach { link -> FavoriteTile(link, plate, ink, Modifier.weight(1f)) { onOpen(link) } }
+                repeat(StartShelfLayout.FAVORITE_COLUMNS - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteTile(link: StartLink, plate: Color, ink: Color, modifier: Modifier, onOpen: () -> Unit) {
+    Column(
+        modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.hairline),
+    ) {
+        Box(Modifier.fillMaxWidth().height(StartShelfLayout.favoriteHeight).clip(Corners.field).background(plate), contentAlignment = Alignment.Center) {
+            Favicon(null, link.url, StartShelfLayout.favoriteIcon)
+        }
+        Text(link.title.substringBefore(" - ").substringBefore(" | ").substringBefore(" · ").ifBlank { shownHost(link.url) }, modifier = Modifier.padding(horizontal = Spacing.hairline), style = MaterialType.labelSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -320,7 +355,7 @@ private fun ToggleRow(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, modifier = Modifier.weight(1f), style = MaterialType.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        Switch(checked = on, onCheckedChange = onChange)
+        VentusSwitch(on, onChange = onChange)
     }
 }
 

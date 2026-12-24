@@ -621,7 +621,7 @@ object AppUpdates {
 
     private fun copyLink(url: String) {
         val app = context ?: return
-        runCatching { app.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Ardia", url)) }
+        runCatching { app.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Ventus", url)) }
     }
 
     private fun takeInstallRequest(): Boolean {

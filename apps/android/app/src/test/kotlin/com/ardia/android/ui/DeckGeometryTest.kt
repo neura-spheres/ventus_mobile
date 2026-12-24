@@ -120,7 +120,7 @@ class DeckGeometryTest {
 
     @Test
     fun seededSchemesCarryEveryPresetAndTheFallback() {
-        val names = listOf("ardia", "plum", "blue", "purple", "pink", "red", "orange", "yellow", "green", "neutral")
+        val names = listOf("ventus", "plum", "blue", "purple", "pink", "red", "orange", "yellow", "green", "neutral")
         assertEquals(names, SeededSchemes.all.keys.toList())
         SeededSchemes.all.values.forEach { scheme ->
             assertTrue(scheme.light.size >= 30)
@@ -131,7 +131,7 @@ class DeckGeometryTest {
 
     @Test
     fun wallpaperColorsFollowThePhonesRule() {
-        assertTrue(ThemeChoice(color = null, wallpaperColors = null, scheme = "matchMac").usesWallpaper())
+        assertFalse(ThemeChoice(color = null, wallpaperColors = null, scheme = "matchMac").usesWallpaper())
         assertFalse(ThemeChoice(color = "blue", wallpaperColors = null, scheme = "system").usesWallpaper())
         assertTrue(ThemeChoice(color = "blue", wallpaperColors = true, scheme = "system").usesWallpaper())
         assertFalse(ThemeChoice(color = null, wallpaperColors = false, scheme = "system").usesWallpaper())

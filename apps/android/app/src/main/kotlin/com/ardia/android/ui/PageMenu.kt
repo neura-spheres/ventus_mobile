@@ -1,5 +1,9 @@
 package com.ardia.android.ui
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -34,12 +38,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ardia.mobile.cleanUrl
 import com.ardia.android.browse.Browser
 import com.ardia.android.browse.ElementZapController
 import com.ardia.android.browse.LinkMenu
@@ -80,7 +83,6 @@ import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
 import com.ardia.design.LocalReduceMotion
 import com.ardia.mobile.Tab
-import com.ardia.mobile.cleanUrl
 import com.ardia.mobile.markdownLink
 import kotlinx.coroutines.launch
 
@@ -139,7 +141,7 @@ fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
         onDismissRequest = browser::closePageMenu,
         sheetState = sheet,
         modifier = Modifier.statusBarsPadding(),
-        containerColor = scheme.surfaceContainerLow,
+        containerColor = scheme.surface,
         dragHandle = null,
     ) {
         BackHandler(enabled = pane == PageMenuPane.Site) { pane = PageMenuPane.Main }
@@ -170,7 +172,8 @@ fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
                         .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                         .height(Bar.field)
                         .clip(CircleShape)
-                        .background(scheme.surfaceContainerHigh)
+                        .background(scheme.settingsCard)
+                        .border(1.dp, scheme.outlineVariant, CircleShape)
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -320,11 +323,14 @@ private fun paneTransition(forward: Boolean, reduceMotion: Boolean): ContentTran
 
 @Composable
 internal fun TonalAction(vector: ImageVector, label: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    FilledTonalButton(
+    val scheme = MaterialTheme.colorScheme
+    OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 72.dp),
         shape = Corners.field,
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = scheme.settingsCard, contentColor = scheme.onSurface),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 10.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -345,24 +351,7 @@ class MenuGroupScope {
 fun MenuGroup(content: MenuGroupScope.() -> Unit) {
     val items = MenuGroupScope().apply(content).items
     if (items.isEmpty()) return
-    val fill = MaterialTheme.colorScheme.surfaceContainerHighest
-    Column(
-        Modifier
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        items.forEachIndexed { index, row ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(segmentShape(index, items.size))
-                    .background(fill),
-            ) {
-                row()
-            }
-        }
-    }
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { CardRows(items) }
 }
 
 @Composable
@@ -371,13 +360,13 @@ fun MenuRow(vector: ImageVector, title: String, tint: Color = MaterialTheme.colo
         Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 56.dp)
+            .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Symbol(vector, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
-        Text(title, style = MaterialType.bodyLarge, color = if (enabled) tint else tint.copy(alpha = 0.38f))
+        Text(title, style = MaterialType.rowTitle, color = if (enabled) tint else tint.copy(alpha = 0.38f))
     }
 }
 
@@ -387,14 +376,14 @@ internal fun MenuSwitchRow(vector: ImageVector, title: String, on: Boolean, onCh
         Modifier
             .fillMaxWidth()
             .clickable { onChange(!on) }
-            .heightIn(min = 56.dp)
+            .heightIn(min = 52.dp)
             .padding(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Symbol(vector, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, modifier = Modifier.weight(1f), style = MaterialType.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        Switch(checked = on, onCheckedChange = onChange)
+        Text(title, modifier = Modifier.weight(1f), style = MaterialType.rowTitle, color = MaterialTheme.colorScheme.onSurface)
+        VentusSwitch(on, onChange = onChange)
     }
 }
 
@@ -402,12 +391,12 @@ internal fun MenuSwitchRow(vector: ImageVector, title: String, on: Boolean, onCh
 internal fun ZoomRow(zoom: Double, onOut: () -> Unit, onIn: () -> Unit, onReset: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Symbol(ArdiaSymbols.textformatSize, tint = scheme.onSurfaceVariant)
-        Text("Zoom", modifier = Modifier.weight(1f).padding(start = 8.dp), style = MaterialType.bodyLarge, color = scheme.onSurface)
+        Text("Zoom", modifier = Modifier.weight(1f).padding(start = 8.dp), style = MaterialType.rowTitle, color = scheme.onSurface)
         Row(
             Modifier.clip(CircleShape).background(scheme.surfaceContainerHigh).padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -431,7 +420,7 @@ fun LinkMenuSheet(browser: Browser, menu: LinkMenu) {
     }
     val privately = menu.isPrivate
     val peekable = LinkPeek.peekableLink(target, menu.inPeek)
-    ModalBottomSheet(onDismissRequest = browser::dismissLinkMenu, containerColor = scheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = browser::dismissLinkMenu, containerColor = scheme.surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
                 (target as? PressTarget.Link)?.text?.takeIf { it.isNotBlank() } ?: link ?: target.url,

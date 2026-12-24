@@ -63,7 +63,7 @@ class TestPasskeyProvider : CredentialProviderService() {
             callback.onResult(BeginCreateCredentialResponse())
             return
         }
-        callback.onResult(BeginCreateCredentialResponse(createEntries = listOf(CreateEntry.Builder("Ardia test passkeys", pending(CREATE)).build())))
+        callback.onResult(BeginCreateCredentialResponse(createEntries = listOf(CreateEntry.Builder("Ventus test passkeys", pending(CREATE)).build())))
     }
 
     override fun onBeginGetCredentialRequest(
@@ -81,7 +81,7 @@ class TestPasskeyProvider : CredentialProviderService() {
             val rpId = runCatching { JSONObject(option.requestJson).optString("rpId") }.getOrNull().orEmpty()
             SoftwarePasskeys.all(this, rpId).map { stored ->
                 val extras = Bundle().apply { putString(CREDENTIAL_ID, SoftwarePasskeys.b64url(stored.id)) }
-                PublicKeyCredentialEntry.Builder(this, if (caller == null) "Ardia test passkey" else stored.userName.ifEmpty { "Ardia test passkey" }, pending(GET, extras), option).build()
+                PublicKeyCredentialEntry.Builder(this, if (caller == null) "Ventus test passkey" else stored.userName.ifEmpty { "Ventus test passkey" }, pending(GET, extras), option).build()
             }
         }
         callback.onResult(BeginGetCredentialResponse(credentialEntries = entries))

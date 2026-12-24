@@ -24,7 +24,7 @@ object TalkLab {
     const val BLOCK_SEPARATOR = " | "
     const val STORE = "talk-to-me"
     private const val TAG = "TALKTOME"
-    private const val SAMPLE = "Hello from Ardia. This is Talk to Me, reading on this phone."
+    private const val SAMPLE = "Hello from Ventus. This is Talk to Me, reading on this phone."
 
     private class Launch(
         val models: File,

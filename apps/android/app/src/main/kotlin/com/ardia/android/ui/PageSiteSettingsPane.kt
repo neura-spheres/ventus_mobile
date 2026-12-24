@@ -138,7 +138,7 @@ internal fun NavRow(vector: ImageVector, title: String, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.page),
     ) {
         Symbol(vector, tint = scheme.onSurfaceVariant)
-        Text(title, modifier = Modifier.weight(1f), style = MaterialType.bodyLarge, color = scheme.onSurface)
+        Text(title, modifier = Modifier.weight(1f), style = MaterialType.rowTitle, color = scheme.onSurface)
         Symbol(ArdiaSymbols.chevronRight, tint = scheme.onSurfaceVariant)
     }
 }
@@ -152,7 +152,7 @@ private fun RevokeRow(vector: ImageVector, title: String, revoke: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.page),
     ) {
         Symbol(vector, tint = scheme.onSurfaceVariant)
-        Text(title, modifier = Modifier.weight(1f), style = MaterialType.bodyLarge, color = scheme.onSurface)
+        Text(title, modifier = Modifier.weight(1f), style = MaterialType.rowTitle, color = scheme.onSurface)
         TextButton(onClick = revoke) { Text(PageMenuWords.REVOKE, color = scheme.error) }
     }
 }

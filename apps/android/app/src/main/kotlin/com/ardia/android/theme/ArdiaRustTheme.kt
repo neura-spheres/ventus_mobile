@@ -48,7 +48,9 @@ data class ThemeChoice(
     val tintsNewTabMenu: Boolean = false,
 )
 
-const val FALLBACK_SEED = "ardia"
+const val FALLBACK_SEED = "ventus"
+
+val brandLook: ProfileLook = ProfileLook.of("#6366F1")
 
 fun appearanceOf(values: Map<SettingKey, SettingValue>): ThemeChoice {
     fun text(key: SettingKey) = (values[key] as? SettingValue.Text)?.v1
@@ -90,92 +92,16 @@ fun ThemeChoice.appliedDark(synced: SyncedLook?, systemDark: Boolean): Boolean {
 
 fun lookOf(choice: ThemeChoice, theme: StoredTheme?, synced: SyncedLook? = null): ProfileLook {
     theme?.let { return ProfileLook.of(it.accent, it.palette, it.darkPalette) }
-    val space = synced?.space?.takeIf { choice.color == null } ?: return ProfileLook.forApp(choice.color, syncEnabled = false)
+    val space = synced?.space?.takeIf { choice.color == null } ?: return ProfileLook.Preset.fromKey(choice.color)?.let { ProfileLook.of(it) } ?: brandLook
     return ProfileLook.forApp(null, syncEnabled = true, profileColor = space.color, profileThemeColors = space.theme?.colors.orEmpty(), profileDarkThemeColors = space.theme?.darkColors)
 }
 
-fun ThemeChoice.usesWallpaper(): Boolean = wallpaperColors ?: (color == null || color !in SeededSchemes.all || color == FALLBACK_SEED)
-
-private val defaultLightScheme = lightColorScheme(
-    primary = Color(0xFF35693E),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFB7F1BA),
-    onPrimaryContainer = Color(0xFF1C5128),
-    secondary = Color(0xFF516351),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD4E8D1),
-    onSecondaryContainer = Color(0xFF3A4B3A),
-    tertiary = Color(0xFF39656D),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFBDEAF3),
-    onTertiaryContainer = Color(0xFF1F4D54),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF93000A),
-    background = Color(0xFFF7FBF2),
-    onBackground = Color(0xFF181D18),
-    surface = Color(0xFFF7FBF2),
-    onSurface = Color(0xFF181D18),
-    surfaceVariant = Color(0xFFDDE5D9),
-    onSurfaceVariant = Color(0xFF424941),
-    outline = Color(0xFF727970),
-    outlineVariant = Color(0xFFC1C9BE),
-    scrim = Color(0xFF000000),
-    inverseSurface = Color(0xFF2D322C),
-    inverseOnSurface = Color(0xFFEEF2EA),
-    inversePrimary = Color(0xFF9CD49F),
-    surfaceDim = Color(0xFFD7DBD3),
-    surfaceBright = Color(0xFFF7FBF2),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF1F5EC),
-    surfaceContainer = Color(0xFFEBEFE7),
-    surfaceContainerHigh = Color(0xFFE5E9E1),
-    surfaceContainerHighest = Color(0xFFE0E4DB),
-)
-
-private val defaultDarkScheme = darkColorScheme(
-    primary = Color(0xFF9CD49F),
-    onPrimary = Color(0xFF003914),
-    primaryContainer = Color(0xFF1C5128),
-    onPrimaryContainer = Color(0xFFB7F1BA),
-    secondary = Color(0xFFB8CCB6),
-    onSecondary = Color(0xFF243425),
-    secondaryContainer = Color(0xFF3A4B3A),
-    onSecondaryContainer = Color(0xFFD4E8D1),
-    tertiary = Color(0xFFA1CED7),
-    onTertiary = Color(0xFF00363D),
-    tertiaryContainer = Color(0xFF1F4D54),
-    onTertiaryContainer = Color(0xFFBDEAF3),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF101510),
-    onBackground = Color(0xFFE0E4DB),
-    surface = Color(0xFF101510),
-    onSurface = Color(0xFFE0E4DB),
-    surfaceVariant = Color(0xFF424941),
-    onSurfaceVariant = Color(0xFFC1C9BE),
-    outline = Color(0xFF8B9389),
-    outlineVariant = Color(0xFF424941),
-    scrim = Color(0xFF000000),
-    inverseSurface = Color(0xFFE0E4DB),
-    inverseOnSurface = Color(0xFF2D322C),
-    inversePrimary = Color(0xFF35693E),
-    surfaceDim = Color(0xFF101510),
-    surfaceBright = Color(0xFF363A35),
-    surfaceContainerLowest = Color(0xFF0B0F0B),
-    surfaceContainerLow = Color(0xFF181D18),
-    surfaceContainer = Color(0xFF1C211C),
-    surfaceContainerHigh = Color(0xFF262B26),
-    surfaceContainerHighest = Color(0xFF313630),
-)
+fun ThemeChoice.usesWallpaper(): Boolean = wallpaperColors == true
 
 private fun Map<String, Long>.role(name: String, fallback: Color): Color = get(name)?.let { Color(it) } ?: fallback
 
 private fun seeded(roles: Map<String, Long>, dark: Boolean): ColorScheme {
-    val base = if (dark) defaultDarkScheme else defaultLightScheme
+    val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = roles.role("primary", base.primary),
         onPrimary = roles.role("onPrimary", base.onPrimary),
@@ -217,11 +143,8 @@ private fun seeded(roles: Map<String, Long>, dark: Boolean): ColorScheme {
 }
 
 fun schemeFor(context: Context, choice: ThemeChoice, dark: Boolean): ColorScheme {
-    if (choice.usesWallpaper()) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        return if (dark) defaultDarkScheme else defaultLightScheme
-    }
-    val preset = SeededSchemes.all[choice.color] ?: return if (dark) defaultDarkScheme else defaultLightScheme
+    if (choice.usesWallpaper() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val preset = SeededSchemes.all[choice.color] ?: SeededSchemes.all.getValue(FALLBACK_SEED)
     return seeded(if (dark) preset.dark else preset.light, dark)
 }
 
@@ -242,17 +165,23 @@ fun ColorScheme.incognito(): ColorScheme = copy(
 
 object MaterialType {
     val displaySmall = TextStyle(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Normal)
-    val headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Normal)
-    val headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Normal)
-    val titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal)
-    val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp)
-    val titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp)
-    val bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.5.sp)
-    val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.25.sp)
-    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.4.sp)
-    val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp)
-    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
-    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+    val headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+    val headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+    val titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
+    val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+    val titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+    /** The address field keeps the wider spacing its touch targets were made for. */
+    val address = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.5.sp)
+    val bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.1).sp)
+    val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
+    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
+    val labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp)
+    val labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp)
+
+    val barTitle = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+    val rowTitle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp)
+    val rowDetail = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)
 
     val typography = Typography(
         displaySmall = displaySmall,
@@ -401,7 +330,7 @@ fun ArdiaRustTheme(choice: ThemeChoice, synced: SyncedLook? = null, incognito: B
         LocalAppDark provides dark,
         LocalArdiaDarkTheme provides dark,
         LocalReduceMotion provides reduceMotion,
-        LocalProfileLook provides look,
+        LocalProfileLook provides if (choice.material && choice.usesWallpaper()) remember(scheme) { ProfileLook.of(scheme.primary.lookRgb().hexString) } else look,
         LocalMaterialDesign provides choice.material,
         LocalBarLook provides bar,
         LocalShownTheme provides own,

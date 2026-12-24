@@ -49,6 +49,7 @@ import com.ardia.design.ArdiaSpring
 import com.ardia.design.SwiftEasing
 import kotlinx.coroutines.launch
 import kotlin.math.tanh
+import com.ardia.design.ArdiaLogoMark
 import com.ardia.design.Corners
 
 private val settleSpring = ArdiaSpring(response = 0.55f, dampingFraction = 0.5f)
@@ -132,17 +133,7 @@ fun StartMark(incognito: Boolean, ink: Color, reduceMotion: Boolean, enabled: Bo
 
 @Composable
 private fun StartAppIcon(side: Dp) {
-    val shape = Corners.of(side * StartLayout.LOGO_CORNER)
-    Image(
-        painter = painterResource(R.drawable.start_app_icon),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(side)
-            .dropShadow(shape, Shadow(radius = 20.dp, color = Color.Black.copy(alpha = 0.12f), offset = DpOffset(0.dp, 4.dp)))
-            .clip(shape)
-            .background(StartLayout.logoFill),
-    )
+    ArdiaLogoMark(Modifier.size(side))
 }
 
 private object EyeShape {

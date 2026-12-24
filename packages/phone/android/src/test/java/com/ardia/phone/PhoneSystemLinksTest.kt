@@ -32,17 +32,17 @@ class PhoneSystemLinksTest {
 
     @Test
     fun ardiaLinksBecomeTheirKindsFromWidgetsAndShortcuts() {
-        assertEquals(mapOf("kind" to "search", "source" to "system"), PhoneSystemLinks.link(view("ardia://search")))
-        assertEquals(mapOf("kind" to "search", "query" to "red pandas", "source" to "system"), PhoneSystemLinks.link(view("ardia://search?q=red%20pandas")))
-        assertEquals(mapOf("kind" to "voiceSearch", "source" to "system"), PhoneSystemLinks.link(view("ardia://voice")))
-        assertEquals(mapOf("kind" to "incognito", "source" to "system"), PhoneSystemLinks.link(view("ardia://incognito")))
-        assertEquals(mapOf("kind" to "macTabs", "source" to "system"), PhoneSystemLinks.link(view("ardia://mac-tabs")))
-        assertEquals(mapOf("kind" to "tab", "id" to "t-1", "source" to "system"), PhoneSystemLinks.link(view("ardia://tab/t-1")))
-        assertEquals(mapOf("kind" to "open", "url" to "https://example.com/", "source" to "system"), PhoneSystemLinks.link(view("ardia://open?url=https%3A%2F%2Fexample.com%2F")))
-        assertEquals(mapOf("kind" to "inbox", "source" to "system"), PhoneSystemLinks.link(view("ardia://inbox")))
-        assertNull(PhoneSystemLinks.link(view("ardia://open?url=javascript%3Aalert(1)")))
-        assertNull(PhoneSystemLinks.link(view("ardia://nothing")))
-        val spoofed = view("ardia://incognito").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "web")
+        assertEquals(mapOf("kind" to "search", "source" to "system"), PhoneSystemLinks.link(view("ventus://search")))
+        assertEquals(mapOf("kind" to "search", "query" to "red pandas", "source" to "system"), PhoneSystemLinks.link(view("ventus://search?q=red%20pandas")))
+        assertEquals(mapOf("kind" to "voiceSearch", "source" to "system"), PhoneSystemLinks.link(view("ventus://voice")))
+        assertEquals(mapOf("kind" to "incognito", "source" to "system"), PhoneSystemLinks.link(view("ventus://incognito")))
+        assertEquals(mapOf("kind" to "macTabs", "source" to "system"), PhoneSystemLinks.link(view("ventus://mac-tabs")))
+        assertEquals(mapOf("kind" to "tab", "id" to "t-1", "source" to "system"), PhoneSystemLinks.link(view("ventus://tab/t-1")))
+        assertEquals(mapOf("kind" to "open", "url" to "https://example.com/", "source" to "system"), PhoneSystemLinks.link(view("ventus://open?url=https%3A%2F%2Fexample.com%2F")))
+        assertEquals(mapOf("kind" to "inbox", "source" to "system"), PhoneSystemLinks.link(view("ventus://inbox")))
+        assertNull(PhoneSystemLinks.link(view("ventus://open?url=javascript%3Aalert(1)")))
+        assertNull(PhoneSystemLinks.link(view("ventus://nothing")))
+        val spoofed = view("ventus://incognito").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "web")
         assertEquals("system", PhoneSystemLinks.link(spoofed)?.get("source"))
     }
 
@@ -50,12 +50,12 @@ class PhoneSystemLinksTest {
     fun onlyLinksCarryingThisInstallsKeyCountAsArdiasOwnWidgetsAndShortcuts() {
         val key = "ab".repeat(32)
         PhoneSystemLinks.trustLinksSignedWith(key)
-        val shortcut = view("ardia://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut").putExtra(LinkKey.EXTRA, key)
+        val shortcut = view("ventus://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut").putExtra(LinkKey.EXTRA, key)
         assertEquals(mapOf("kind" to "voiceSearch", "source" to "shortcut"), PhoneSystemLinks.link(shortcut))
-        assertEquals(mapOf("kind" to "voiceSearch", "source" to "extension"), PhoneSystemLinks.link(view("ardia://voice").putExtra(LinkKey.EXTRA, key)))
-        val forged = view("ardia://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut")
+        assertEquals(mapOf("kind" to "voiceSearch", "source" to "extension"), PhoneSystemLinks.link(view("ventus://voice").putExtra(LinkKey.EXTRA, key)))
+        val forged = view("ventus://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut")
         assertEquals("system", PhoneSystemLinks.link(forged)?.get("source"))
-        val guessed = view("ardia://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut").putExtra(LinkKey.EXTRA, "ab".repeat(31) + "ac")
+        val guessed = view("ventus://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut").putExtra(LinkKey.EXTRA, "ab".repeat(31) + "ac")
         assertEquals("system", PhoneSystemLinks.link(guessed)?.get("source"))
     }
 
@@ -90,9 +90,9 @@ class PhoneSystemLinksTest {
             PhoneSystemLinks.keepHeldIn(file)
             PhoneSystemLinks.trustLinksSignedWith(key)
             PhoneSystemLinks.holdWhile { true }
-            val signed = view("ardia://incognito").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut").putExtra(LinkKey.EXTRA, key)
+            val signed = view("ventus://incognito").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut").putExtra(LinkKey.EXTRA, key)
             PhoneSystemLinks.receive(signed)
-            val unsigned = view("ardia://incognito").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut")
+            val unsigned = view("ventus://incognito").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut")
             PhoneSystemLinks.receive(unsigned)
             assertNull(PhoneSystemLinks.takeInitial())
 
@@ -169,7 +169,7 @@ class PhoneSystemLinksTest {
 
     @Test
     fun aFreshActivityDropsLinksAnEarlierOneLeftUntakenButKeepsItsOwnAndLaterOnes() {
-        PhoneSystemLinks.receive(view("ardia://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut"))
+        PhoneSystemLinks.receive(view("ventus://voice").putExtra(PhoneSystemLinks.SOURCE_EXTRA, "shortcut"))
         PhoneSystemLinks.activityStarted(view("https://example.com/"), restored = false)
         PhoneSystemLinks.receive(view("https://example.org/"))
         assertEquals("https://example.com/", PhoneSystemLinks.takeInitial()?.get("url"))

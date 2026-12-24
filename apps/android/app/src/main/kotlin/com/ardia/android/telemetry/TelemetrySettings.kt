@@ -26,13 +26,13 @@ internal fun SettingsGroupScope.usageSharingRows(browser: Browser, openWhatsSent
         SettingsToggleRow(
             TelemetryWords.toggle,
             NativeTelemetry.sharingOf(values),
-            leading = { SettingsIconBadge(ArdiaSymbols.checkmarkShieldFill, SettingsBadgeTints.blue) },
+            leading = { SettingsIconBadge(ArdiaSymbols.checkmarkShieldFill) },
         ) { NativeTelemetry.setSharing(browser.store, it) }
     }
     item {
         SettingsNavRow(
             TelemetryWords.whatsSent,
-            leading = { SettingsIconBadge(ArdiaSymbols.info, SettingsBadgeTints.blue) },
+            leading = { SettingsIconBadge(ArdiaSymbols.info) },
             onClick = openWhatsSent,
         )
     }
@@ -50,7 +50,7 @@ internal fun WhatsSentPane() {
     TelemetryWords.sections.forEachIndexed { index, section ->
         SettingsGroup(header = section.title, footer = if (index == TelemetryWords.sections.lastIndex) TelemetryWords.footnote else null) {
             section.items.forEach { item ->
-                custom {
+                item {
                     Text(
                         item.text,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsLayout.rowInset, vertical = 12.dp),

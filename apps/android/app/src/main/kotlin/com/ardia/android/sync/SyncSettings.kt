@@ -130,7 +130,7 @@ fun SyncSettingsPage(sync: AndroidSync) {
         SettingsHero(
             title = "Sync With Mac",
             subtitle = legacySyncProblem,
-            leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone, SettingsBadgeTints.blue) },
+            leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone) },
         )
     } else if (state.pairing == null) {
         var stage by remember { mutableStateOf(if (state.phraseAdded) SyncSetupStage.Connect else SyncSetupStage.Overview) }
@@ -168,7 +168,7 @@ private fun SyncOverview(offersDrive: Boolean, onConnect: () -> Unit) {
     SettingsHero(
         title = "Sync With Mac",
         subtitle = "Keep your tabs, spaces, bookmarks, and history in sync across your Mac and phone.",
-        leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone, SettingsBadgeTints.blue) },
+        leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone) },
         action = {
             Button(
                 onClick = onConnect,
@@ -199,7 +199,7 @@ private fun SyncOverview(offersDrive: Boolean, onConnect: () -> Unit) {
 private fun BenefitRow(vector: ImageVector, title: String) {
     SettingsNavRow(
         title = title,
-        leading = { SettingsIconBadge(vector, SettingsBadgeTints.blue) },
+        leading = { SettingsIconBadge(vector) },
     )
 }
 
@@ -220,10 +220,10 @@ private fun SyncConnectSteps(
     SettingsHero(
         title = "Connect to Your Mac",
         subtitle = null,
-        leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone, SettingsBadgeTints.blue) },
+        leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone) },
     )
     SettingsGroup(footer = "Your recovery phrase stays in this phone’s secure storage.") {
-        custom {
+        item {
             Column(Modifier.fillMaxWidth().padding(Spacing.page), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 SetupStep(
                     number = 1,
@@ -403,7 +403,7 @@ private fun SyncPhraseEntry(sync: AndroidSync, onDone: () -> Unit) {
             phraseWords(count, expected, it.unknownWordIndexes.map { idx -> idx.toInt() })
         } ?: "Enter the 24 words from your Mac, separated by spaces.",
     ) {
-        custom {
+        item {
             Column(Modifier.fillMaxWidth().padding(Spacing.page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Recovery Phrase", modifier = Modifier.weight(1f), style = MaterialType.titleSmall, color = scheme.onSurface)
@@ -474,7 +474,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
     SettingsHero(
         title = "Sync With Mac",
         subtitle = syncStatusWords(state, now),
-        leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone, SettingsBadgeTints.blue) },
+        leading = { SettingsHeroTile(ArdiaSymbols.macbookAndIphone) },
         action = if (state.health is SyncHealth.Ok || state.health == SyncHealth.Offline || busy) {
             {
                 FilledTonalButton(
@@ -501,7 +501,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
                 SettingsNavRow(
                     title = "Waiting to send",
                     value = "${state.pending} change${if (state.pending == 1uL) "" else "s"}",
-                    leading = { SettingsIconBadge(ArdiaSymbols.clockArrowCirclepath, SettingsBadgeTints.blue) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.clockArrowCirclepath) },
                 )
             }
         }
@@ -523,7 +523,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
             SettingsNavRow(
                 title = pairing.deviceName.ifEmpty { sync.deviceName },
                 detail = "Name your Mac sees",
-                leading = { SettingsIconBadge(ArdiaSymbols.iphone, SettingsBadgeTints.blue) },
+                leading = { SettingsIconBadge(ArdiaSymbols.iphone) },
                 onClick = { naming = true },
             )
         }
@@ -533,7 +533,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
                 SettingsNavRow(
                     title = SyncLocation.Drive.NAME,
                     detail = if (reconnect) "Reconnect your Google account" else "Signed in to your Mac’s Google account",
-                    leading = { SettingsIconBadge(ArdiaSymbols.checkmarkIcloudFill, SettingsBadgeTints.blue) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.checkmarkIcloudFill) },
                     enabled = !state.connecting && useDrive != null,
                     onClick = useDrive,
                 )
@@ -541,7 +541,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
             item {
                 SettingsNavRow(
                     title = "Use a folder instead",
-                    leading = { SettingsIconBadge(ArdiaSymbols.folderFill, SettingsBadgeTints.blue) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.folderFill) },
                     enabled = !state.connecting,
                     onClick = choose,
                 )
@@ -551,7 +551,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
                 SettingsNavRow(
                     title = "Folder",
                     value = pairing.folderName.ifEmpty { "Sync folder" },
-                    leading = { SettingsIconBadge(ArdiaSymbols.folderFill, SettingsBadgeTints.blue) },
+                    leading = { SettingsIconBadge(ArdiaSymbols.folderFill) },
                     enabled = !state.connecting,
                     onClick = choose,
                 )
@@ -560,7 +560,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
                 item {
                     SettingsNavRow(
                         title = "Use Google Drive instead",
-                        leading = { SettingsIconBadge(ArdiaSymbols.checkmarkIcloudFill, SettingsBadgeTints.blue) },
+                        leading = { SettingsIconBadge(ArdiaSymbols.checkmarkIcloudFill) },
                         enabled = !state.connecting,
                         onClick = useDrive,
                     )
@@ -576,7 +576,7 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
                 destructive = true,
                 enabled = !state.stopping,
                 busy = state.stopping,
-                leading = { SettingsIconBadge(ArdiaSymbols.stopCircleFill, SettingsBadgeTints.pink) },
+                leading = { SettingsIconBadge(ArdiaSymbols.stopCircleFill) },
                 onClick = { confirmStop = true },
             )
         }
@@ -626,15 +626,15 @@ private fun DeviceRow(device: ViewDevice, now: Long) {
     SettingsNavRow(
         title = device.name.ifEmpty { if (device.kind == DeviceKind.MAC) "Mac" else "Phone" },
         value = seen,
-        leading = { SettingsIconBadge(vector, SettingsBadgeTints.blue) },
+        leading = { SettingsIconBadge(vector) },
     )
 }
 
 private fun healthAdvice(health: SyncHealth, drive: Boolean): String? = when (health) {
-    SyncHealth.FolderProblem -> if (drive) "Ardia can’t open Google Drive. Tap Google Drive below and choose your Mac’s Google account." else "Ardia can’t open the sync folder. Choose it again below."
+    SyncHealth.FolderProblem -> if (drive) "Ventus can’t open Google Drive. Tap Google Drive below and choose your Mac’s Google account." else "Ventus can’t open the sync folder. Choose it again below."
     SyncHealth.NeedsReset -> "This phone’s sync data can’t be read. Stop syncing, then connect again with your recovery phrase."
     SyncHealth.ChainMissing -> if (drive) "Your Mac’s sync data is gone from Google Drive. Turn sync back on on your Mac, or choose where it syncs now." else "Your Mac’s sync data is gone from this folder. Turn sync back on on your Mac, or choose the folder it uses now."
-    SyncHealth.Offline -> "Ardia will try again in a minute."
+    SyncHealth.Offline -> "Ventus will try again in a minute."
     else -> null
 }
 

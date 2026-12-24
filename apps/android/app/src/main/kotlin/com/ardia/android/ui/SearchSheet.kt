@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ardia.android.browse.Browser
+import com.ardia.android.browse.LibrarySection
 import com.ardia.android.browse.SearchSession
 import com.ardia.android.reading.BrowseForMeRow
 import com.ardia.android.theme.MaterialType
@@ -148,6 +149,7 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
     val syncState = syncStateOf(rememberAndroidSync())
     val pinnedProfile = remember(syncState, snapshot.spaces) { shownProfile(syncedView(syncState), snapshot.spaces) }
     val pinnedTiles = remember(pinnedProfile) { pinnedProfile?.pinned?.tiles.orEmpty() }
+    val favorites = rememberShelfLinks(browser, enabled = !incognito, LibrarySection.Bookmarks)
     var clipboardText by remember(session.serial) { mutableStateOf<String?>(null) }
     var clipboardIsUrl by remember(session.serial) { mutableStateOf(false) }
     LaunchedEffect(session.serial) {
@@ -321,6 +323,9 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
                         modifier = Modifier.padding(bottom = Spacing.tight),
                     )
                 }
+                if (!incognito && typed.isBlank() && searchScope == null && pinnedTiles.isEmpty() && favorites.isNotEmpty()) {
+                    FavoriteGrid(favorites, scheme.surfaceContainerHigh, scheme.onSurface, Modifier.padding(start = Spacing.page, end = Spacing.page, top = Spacing.tight, bottom = Spacing.tight)) { browser.go(it.url, TabOrigin.TYPED) }
+                }
                 if (typed.isNotBlank() && searchScope == null) {
                     BrowseForMeRow(
                         query = typed,
@@ -380,7 +385,7 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
                     }
                     searchScope?.let { SearchScopePill(it, onExit = ::leaveScope) }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (address.typed.isEmpty()) Text(SearchScopeRules.placeholder(searchScope), style = MaterialType.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 1)
+                        if (address.typed.isEmpty()) Text(SearchScopeRules.placeholder(searchScope), style = MaterialType.address, color = scheme.onSurfaceVariant, maxLines = 1)
                         AddressField(
                             address,
                             onEdit = { next ->

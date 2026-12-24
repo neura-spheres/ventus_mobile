@@ -113,10 +113,10 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
         }
     }
     val useBackdrop = !incognito && backdropLook != null
+    val washed = material && !incognito && !useBackdrop
     val gradientOf = { look: ProfileLook, theme: StoredTheme? ->
         when {
             useBackdrop -> startGradient(look, dark, false)
-            material -> listOf(scheme.surface, if (incognito) scheme.surface else scheme.surfaceContainerLow)
             theme != null -> theme.backdrop.mapNotNull { LookRgb.parse(it)?.color }.let { if (it.size == 1) it + it else it }.ifEmpty { startGradient(look, dark, incognito) }
             else -> startGradient(look, dark, incognito)
         }
@@ -155,12 +155,12 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
         val currentSpace = if (paged) spaces.getOrNull(pager.currentPage) else shownSpace
         val stops = gradientOf(lookOf(currentSpace), themeOf(currentSpace))
         if (paged) {
-            SpacePager(browser, spaces, shownSpace, pager, searching, themeOf) { gradientOf(lookOf(it), themeOf(it)) }
+            SpacePager(browser, spaces, shownSpace, pager, searching, themeOf, { if (washed) lookOf(it) else null }) { gradientOf(lookOf(it), themeOf(it)) }
         } else {
-            StartBackdrop(stops, themeOf(currentSpace), Modifier.fillMaxSize())
+            StartBackdrop(stops, themeOf(currentSpace), if (washed) lookOf(currentSpace) else null, Modifier.fillMaxSize())
         }
-        val plate = if (material && !useBackdrop) scheme.surfaceContainerHigh else startPlate(stops, dark, incognito)
-        val ink = if (material && !useBackdrop) scheme.onSurface else startInk(dark, incognito)
+        val plate = if (washed) startCard(dark) else startPlate(stops, dark, incognito)
+        val ink = if (washed) scheme.onSurface else startInk(dark, incognito)
         val obscured = searching || spacesOpen || airTrafficOpen
         val shelfMax = maxHeight * SHELF_SHARE
         Column(
@@ -250,6 +250,7 @@ private fun SpacePager(
     pager: PagerState,
     searching: Boolean,
     themeOf: (ViewProfile) -> StoredTheme?,
+    washOf: (ViewProfile) -> ProfileLook?,
     gradientOf: (ViewProfile) -> List<Color>,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -291,12 +292,16 @@ private fun SpacePager(
         userScrollEnabled = !searching,
         beyondViewportPageCount = 1,
     ) { page ->
-        StartBackdrop(gradientOf(spaces[page]), themeOf(spaces[page]), Modifier.fillMaxSize())
+        StartBackdrop(gradientOf(spaces[page]), themeOf(spaces[page]), washOf(spaces[page]), Modifier.fillMaxSize())
     }
 }
 
 @Composable
-private fun StartBackdrop(stops: List<Color>, theme: StoredTheme?, modifier: Modifier) {
+private fun StartBackdrop(stops: List<Color>, theme: StoredTheme?, wash: ProfileLook?, modifier: Modifier) {
+    if (wash != null) {
+        ClassicDeckBackdrop(wash, LocalAppDark.current, null, modifier)
+        return
+    }
     if (theme != null) {
         ThemeDrawingBackdrop(theme, modifier)
         return

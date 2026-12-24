@@ -76,7 +76,7 @@ class PageShortcutsTest {
         assertNull(build("https:///", "Shop"))
         assertNull(build("https://other.example/", "Shop"))
         assertNull(build("javascript:alert(1)", "Shop"))
-        assertNull(build("ardia://open?url=https://shop.example/", "Shop"))
+        assertNull(build("ventus://open?url=https://shop.example/", "Shop"))
         assertNull(build(page, "Shop", null))
         assertEquals("Shop", PageShortcuts.titleFrom("\"Shop\""))
         assertNull(PageShortcuts.titleFrom("null"))

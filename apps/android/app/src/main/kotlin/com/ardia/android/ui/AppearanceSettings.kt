@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ardia.android.browse.Browser
 import com.ardia.android.theme.LocalAppDark
+import com.ardia.android.theme.FALLBACK_SEED
 import com.ardia.android.theme.MaterialType
+import com.ardia.android.theme.brandLook
 import com.ardia.android.theme.ThemeChoice
 import com.ardia.android.theme.accentOf
 import com.ardia.android.theme.classicScheme
@@ -109,7 +112,7 @@ internal object AppearanceWords {
     const val barTint = "Bar Tint"
     const val barTintFooter = "Uses the current Space’s color for the bar or the new tab button. The start page already uses that color."
     const val tintMenu = "Tint New Tab Menu"
-    const val lightOrDark = "Light or dark"
+    const val lightOrDark = "Light or Dark"
     const val schemeFooterSync = "Match My Mac follows your Mac. System follows this device."
     const val schemeFooter = "System follows this device."
     const val followingMac = "Following your Mac's theme."
@@ -134,11 +137,12 @@ internal fun glassClarityOffer(material: Boolean, interfaceStyle: String, reduce
 
 internal fun offeredScheme(choice: String, offersSync: Boolean): String = if (offersSync || choice != "matchMac") choice else "system"
 
-private fun materialPresetFor(color: String?): String = color?.takeIf { it in presetColors } ?: "plum"
+private fun materialPresetFor(color: String?): String = color?.takeIf { it in presetColors } ?: FALLBACK_SEED
 
 internal fun selectedSwatch(choice: ThemeChoice, look: ProfileLook, editedPresets: Set<String>): String? = when {
     choice.material -> materialPresetFor(choice.color)
     choice.color != null -> choice.color
+    look == brandLook -> FALLBACK_SEED
     else -> look.preset?.key?.takeIf { it !in editedPresets }
 }
 
@@ -228,7 +232,7 @@ internal fun AppearancePreviewCard(choice: ThemeChoice, interfaceStyle: String, 
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Symbol(ArdiaSymbols.lockFill, size = 11.dp, tint = barInk.copy(alpha = 0.8f))
-                Text("ardia.dev", modifier = Modifier.weight(1f), style = MaterialType.bodySmall, color = barInk, maxLines = 1)
+                Text("neuraspheres.com", modifier = Modifier.weight(1f), style = MaterialType.bodySmall, color = barInk, maxLines = 1)
                 Symbol(ArdiaSymbols.ellipsis, size = 12.dp, tint = barInk.copy(alpha = 0.8f))
             }
             Box(
@@ -245,7 +249,7 @@ internal fun AppearancePreviewCard(choice: ThemeChoice, interfaceStyle: String, 
 internal fun InterfaceStyleGroup(browser: Browser, choice: ThemeChoice, interfaceStyle: String) {
     val selected = if (choice.material) "material" else "classic"
     SettingsGroup(header = AppearanceWords.interfaceStyle) {
-        custom {
+        item {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp).selectableGroup().semantics { contentDescription = AppearanceWords.interfaceStyle },
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -368,9 +372,10 @@ internal fun ColorGroup(browser: Browser, choice: ThemeChoice, syncEnabled: Bool
             item { SettingsToggleRow(AppearanceWords.dynamicColors, wallpaper) { browser.store.setFlag(SettingKey.DYNAMIC_COLORS, it) } }
         }
         if (!wallpaper) {
-            val items = presetColors + if (customAvailable) listOf(CUSTOM_CHOICE) else emptyList()
-            val rows = if (choice.material) listOf(items) else items.chunked(5)
-            custom {
+            // Without a colour of its own, Ventus follows the Mac when Ardia Sync is on.
+            val items = (if (syncEnabled) emptyList() else listOf(FALLBACK_SEED)) + presetColors + if (customAvailable) listOf(CUSTOM_CHOICE) else emptyList()
+            val rows = items.chunked(5)
+            item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp).selectableGroup()) {
                     rows.forEach { row ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -379,6 +384,7 @@ internal fun ColorGroup(browser: Browser, choice: ThemeChoice, syncEnabled: Bool
                                     SwatchFor(browser, choice, key, selected == key, if (choice.material) null else edited[key], saved, look, own, dark)
                                 }
                             }
+                            repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -418,6 +424,13 @@ private fun SwatchFor(browser: Browser, choice: ThemeChoice, key: String, select
         }
         return
     }
+    if (key == FALLBACK_SEED) {
+        ThemeSwatch(Brush.linearGradient(listOf(brandLook.swatchColor, brandLook.swatchColor)), brandLook.swatchColor, "Ventus", selected) {
+            browser.store.set(SettingKey.COLOR, SettingValue.Unset)
+            if (choice.material) browser.store.setFlag(SettingKey.DYNAMIC_COLORS, false)
+        }
+        return
+    }
     val preset = ProfileLook.Preset.fromKey(key) ?: return
     val swatch = ProfileLook.of(preset).swatchColor
     val name = key.replaceFirstChar { it.uppercase() }
@@ -449,7 +462,7 @@ private fun ThemeSwatch(fill: Brush, ring: Color, name: String, selected: Boolea
 @Composable
 internal fun GlassGroup(browser: Browser, clarity: Double, reduced: Boolean) {
     SettingsGroup(header = AppearanceWords.glass) {
-        custom {
+        item {
             var shown by remember(clarity) { mutableStateOf(clarity.toFloat()) }
             ThemeSliderRow(AppearanceWords.clarity, shown, glassClarityText(shown), enabled = !reduced, ends = "Frosted" to "Clear", onChange = { shown = it }) {
                 browser.store.setNumber(SettingKey.GLASS_CLARITY, shown.toDouble())
@@ -489,7 +502,7 @@ internal fun SchemeGroup(browser: Browser, choice: ThemeChoice, offersSync: Bool
                 AppearanceWords.lightOrDark,
                 shown,
                 scheme,
-                leading = { SettingsIconBadge(ArdiaSymbols.circleLefthalfFilled, SettingsBadgeTints.peach) },
+                leading = { SettingsIconBadge(ArdiaSymbols.circleLefthalfFilled) },
             ) { browser.store.setText(SettingKey.SCHEME_CHOICE, it) }
         }
     }
@@ -558,7 +571,7 @@ internal fun ThemePane(browser: Browser, choice: ThemeChoice, syncEnabled: Boole
     val settle: (ThemeEdit) -> Unit = { edit -> if (!locked) editTheme(theme.json, edit, dark)?.let(commit) }
     val settleDraft: () -> Unit = { draft?.let(commit) }
     SettingsGroup(header = "Preview", footer = if (locked) AppearanceWords.followingMac else null) {
-        custom { ThemePreview(theme) }
+        item { ThemePreview(theme) }
     }
     if (locked) {
         SettingsGroup {
@@ -572,7 +585,7 @@ internal fun ThemePane(browser: Browser, choice: ThemeChoice, syncEnabled: Boole
     Column(Modifier.alpha(if (locked) 0.38f else 1f)) {
         val editsDark = theme.editsDark
         SettingsGroup(header = "Colors", footer = editsDark?.let { "Separate light and dark looks. Editing keeps the ${if (it) "dark" else "light"} one." }) {
-            custom {
+            item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = SettingsLayout.rowInset, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ColorPad(theme, index, enabled = !locked, onSelect = { selected = it }, onMove = { x, y -> live(ThemeEdit.StopAt(index.toUInt(), x, y)) }, onSettle = settleDraft)
                     Text("Brightness", style = MaterialType.bodyLarge, color = scheme.onSurface)
@@ -590,7 +603,7 @@ internal fun ThemePane(browser: Browser, choice: ThemeChoice, syncEnabled: Boole
                     }
                 }
             }
-            custom {
+            item {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = SettingsLayout.rowInset, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -603,15 +616,15 @@ internal fun ThemePane(browser: Browser, choice: ThemeChoice, syncEnabled: Boole
             }
         }
         SettingsGroup(header = "Effects") {
-            custom {
+            item {
                 var intensity by remember(theme.intensity) { mutableStateOf(theme.intensity.toFloat()) }
                 ThemeSliderRow("Intensity", intensity, percentage(intensity.toDouble()), !locked, onChange = { intensity = it; live(ThemeEdit.Intensity(it.toDouble())) }, onSettle = settleDraft)
             }
-            custom {
+            item {
                 var blur by remember(theme.translucency) { mutableStateOf(theme.translucency.toFloat()) }
                 ThemeSliderRow("Pass-Through Blur", blur, percentage(blur.toDouble()), !locked, onChange = { blur = it; live(ThemeEdit.Translucency(it.toDouble())) }, onSettle = settleDraft)
             }
-            custom {
+            item {
                 var grain by remember(theme.grain) { mutableStateOf(theme.grain.toFloat()) }
                 ThemeSliderRow("Noise", grain, percentage(grain.toDouble()), !locked, onChange = { grain = it; live(ThemeEdit.Grain(it.toDouble())) }, onSettle = settleDraft)
             }

@@ -69,7 +69,7 @@ data class CommittedInstall(val version: String, val session: String)
 data class UpdateDownloadRecord(val version: String, val id: String, val offer: OfferedRelease)
 
 object ReleaseCheck {
-    const val RELEASE_REPO = "ardia-browser/ardia"
+    const val RELEASE_REPO = "neura-spheres/ventus_mobile"
     const val RELEASE_TAG_PREFIX = "android-v"
     const val UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
     const val UPDATE_RETRY_INCOMPLETE_MS = 10 * 60 * 1000L
@@ -91,7 +91,7 @@ object ReleaseCheck {
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
     private val TAG_REF = Regex("refs/tags/android-v([0-9A-Za-z.-]{1,40})")
     private val ISO_TIME = Regex("([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.[0-9]{1,3})?Z")
-    private val APK_URL = Regex("https://github\\.com/ardia-browser/ardia/releases/download/android-v([0-9A-Za-z.-]{1,40})/Ardia-([0-9A-Za-z.-]{1,40})\\.apk")
+    private val APK_URL = Regex("https://github\\.com/neura-spheres/ventus_mobile/releases/download/android-v([0-9A-Za-z.-]{1,40})/Ventus-([0-9A-Za-z.-]{1,40})\\.apk")
     private val SHA256 = Regex("[0-9a-f]{64}")
     private val ASSET_DIGEST = Regex("sha256:([0-9a-f]{64})")
     private val CHECKSUM_LINE = Regex("([0-9a-f]{64}) [ *]([0-9A-Za-z.-]{1,60})(?:\\r?\\n)?")
@@ -109,7 +109,7 @@ object ReleaseCheck {
 
     fun releaseTag(version: AndroidRelease) = "$RELEASE_TAG_PREFIX${version.text}"
 
-    fun apkName(version: AndroidRelease) = "Ardia-${version.text}.apk"
+    fun apkName(version: AndroidRelease) = "Ventus-${version.text}.apk"
 
     fun apkDownloadUrl(version: AndroidRelease) = "https://github.com/$RELEASE_REPO/releases/download/${releaseTag(version)}/${apkName(version)}"
 
@@ -164,7 +164,7 @@ object ReleaseCheck {
         val version = releaseOfDownloadUrl(offer.downloadUrl) ?: return null
         if (offer.version != version.text || offer.checksumUrl != apkChecksumUrl(version)) return null
         val sha256 = offer.sha256?.takeIf { SHA256.matches(it) }
-        return DownloadRequest(apkDownloadUrl(version), apkChecksumUrl(version), apkName(version), "Ardia ${version.text}", version, sha256)
+        return DownloadRequest(apkDownloadUrl(version), apkChecksumUrl(version), apkName(version), "Ventus ${version.text}", version, sha256)
     }
 
     fun assetDigest(value: Any?): String? = (value as? String)?.let { ASSET_DIGEST.matchEntire(it)?.groupValues?.get(1) }
@@ -297,7 +297,7 @@ object ReleaseCheck {
         return now >= nextAt
     }
 
-    fun updateReadyMessage(offer: OfferedRelease) = "Ardia ${offer.version} is ready to install"
+    fun updateReadyMessage(offer: OfferedRelease) = "Ventus ${offer.version} is ready to install"
 
     private const val TRY_AGAIN = "Try again"
 
@@ -307,23 +307,23 @@ object ReleaseCheck {
         if (offer != null && status != UpdateStatus.Current) {
             val v = offer.version
             return when (handoff) {
-                UpdateHandoff.Downloading -> UpdateRow("Downloading Ardia $v…", progressDetail(progress), null, UpdateRowAction.None)
-                UpdateHandoff.Verifying -> UpdateRow("Checking Ardia $v…", null, null, UpdateRowAction.None)
+                UpdateHandoff.Downloading -> UpdateRow("Downloading Ventus $v…", progressDetail(progress), null, UpdateRowAction.None)
+                UpdateHandoff.Verifying -> UpdateRow("Checking Ventus $v…", null, null, UpdateRowAction.None)
                 UpdateHandoff.Ready -> UpdateRow(updateReadyMessage(offer), null, "Install", UpdateRowAction.Install)
                 UpdateHandoff.Installing -> UpdateRow(updateReadyMessage(offer), "Confirm in Android’s installer.", null, UpdateRowAction.None)
-                UpdateHandoff.NeedsPermission -> UpdateRow("Allow Ardia to install apps", null, "Open settings", UpdateRowAction.Permission)
+                UpdateHandoff.NeedsPermission -> UpdateRow("Allow Ventus to install apps", null, "Open settings", UpdateRowAction.Permission)
                 UpdateHandoff.Failed -> UpdateRow("The download didn’t finish", null, TRY_AGAIN, UpdateRowAction.Download)
                 UpdateHandoff.Refused -> UpdateRow("The download didn’t match the release", null, TRY_AGAIN, UpdateRowAction.Download)
                 UpdateHandoff.Unchecked -> UpdateRow("Couldn’t check the download", null, TRY_AGAIN, UpdateRowAction.Install)
                 UpdateHandoff.Unprepared -> UpdateRow("Couldn’t prepare the update", null, TRY_AGAIN, UpdateRowAction.Install)
                 UpdateHandoff.InstallFailed -> UpdateRow("Couldn’t install the update", null, TRY_AGAIN, UpdateRowAction.Install)
                 UpdateHandoff.Unavailable -> UpdateRow("Couldn’t start the download", null, "Copy link", UpdateRowAction.Copy)
-                else -> UpdateRow("Ardia $v is available", null, "Download", UpdateRowAction.Download)
+                else -> UpdateRow("Ventus $v is available", null, "Download", UpdateRowAction.Download)
             }
         }
         return when (status) {
             UpdateStatus.Checking -> UpdateRow("Checking for updates…", null, null, UpdateRowAction.None)
-            UpdateStatus.Current -> UpdateRow("Ardia is up to date", null, "Check", UpdateRowAction.Check)
+            UpdateStatus.Current -> UpdateRow("Ventus is up to date", null, "Check", UpdateRowAction.Check)
             UpdateStatus.Incomplete, UpdateStatus.Failed -> UpdateRow("Couldn’t check for updates", null, TRY_AGAIN, UpdateRowAction.Check)
             else -> UpdateRow("Check for updates", null, null, UpdateRowAction.Check)
         }

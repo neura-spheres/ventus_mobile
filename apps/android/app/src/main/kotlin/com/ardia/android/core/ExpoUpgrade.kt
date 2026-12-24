@@ -33,8 +33,8 @@ data class ExpoUpgradeReport(val database: ExpoDatabase, val blockingCarried: In
 
 class ExpoUpgradeFailed(val newer: Boolean, cause: Throwable?) : IOException(if (newer) NEWER_COPY else FAILED_COPY, cause) {
     private companion object {
-        const val FAILED_COPY = "Ardia couldn’t finish bringing over your tabs, history and settings. Nothing was lost. Try again."
-        const val NEWER_COPY = "Your tabs, history and settings were saved by a newer version of Ardia. Update Ardia to open them."
+        const val FAILED_COPY = "Ventus couldn’t finish bringing over your tabs, history and settings. Nothing was lost. Try again."
+        const val NEWER_COPY = "Your tabs, history and settings were saved by a newer version of Ventus. Update Ventus to open them."
     }
 }
 

@@ -20,6 +20,21 @@ sdkmanager "platforms;android-37.0" "ndk;29.0.14206865"
 
 Allow about 10 GB of free space for a first build.
 
+## Ventus account
+
+Accounts need a file named `cloud.env` in the root of this repository. It is the file Ventus for the desktop is built with, so if you have that project, copy it from there. It has one `NAME=value` per line:
+
+```text
+FIREBASE_API_KEY=
+FIREBASE_PROJECT_ID=
+FIREBASE_AUTH_DOMAIN=
+FIREBASE_APP_ID=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_UPLOAD_PRESET=
+```
+
+Without the file, the app is built without accounts. The two `CLOUDINARY` values are only needed for profile photos. Git ignores `cloud.env`. Don't commit it.
+
 ## macOS and Linux
 
 ```sh
@@ -101,7 +116,21 @@ cd apps/android
 ./gradlew :app:testDebugUnitTest :engine:testDebugUnitTest :design:testDebugUnitTest :ardia-mobile:testDebugUnitTest
 ```
 
-Some Kotlin tests run the page scripts through Node, so it has to be on your `PATH`. These tests also load a build of the Rust library for your own machine, which the script can't produce on Windows yet.
+Some Kotlin tests run the page scripts through Node, so it has to be on your `PATH`. These tests also load a build of the Rust library for your own machine, which Gradle makes on macOS and Linux.
+
+On Windows, build that library yourself from the repository root and skip both Rust steps:
+
+```sh
+cargo rustc -p ardia-mobile --lib --crate-type cdylib
+mkdir -p packages/mobile-core/android/core/host
+cp target/debug/ardia_mobile.dll packages/mobile-core/android/core/host/
+
+cd apps/android
+./gradlew :app:testDebugUnitTest --continue -Pandroid.builder.sdkDownload=false \
+  -x :ardia-mobile:buildArdiaCore -x :ardia-mobile:buildArdiaHostCore
+```
+
+The `com.ardia.talk` tests fail on Windows, because they flush a folder to disk in a way Windows doesn't allow.
 
 ## Build options
 
