@@ -16,7 +16,7 @@ Give us a reasonable amount of time to release a fix before you publish anything
 
 ## Supported versions
 
-There is no stable release yet. Fixes go to the `main` branch.
+Fixes go to the `main` branch and into a new release. Only the latest release gets them, and Ventus offers it as an update.
 
 ## What to look at
 

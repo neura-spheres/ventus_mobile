@@ -14,13 +14,35 @@ class StartPreferencesTest {
     private val preferences = MemorySharedPreferences()
 
     @Test
-    fun aFreshInstallShowsEverySectionOnTheSpaceTheme() {
+    fun aFreshInstallShowsEverythingOverTheDailyPhoto() {
         val shown = StartPreferencesStore(preferences).current.value
         assertEquals(StartPreferences(), shown)
         assertTrue(shown.readingList && shown.bookmarks && shown.history)
         assertEquals(HomeBehavior.StartPage, shown.home)
         assertNull(shown.backdropPreset)
-        assertTrue(shown.showsAnySection)
+        assertEquals(Wallpapers.DAILY, shown.wallpaper)
+        assertTrue(shown.clock && shown.date && shown.greeting && shown.search)
+    }
+
+    @Test
+    fun aColorChosenBeforeWallpapersStays() {
+        preferences.edit().putString(StartPreferences.BACKDROP, ProfileLook.Preset.Green.key).apply()
+        assertEquals(Wallpapers.NONE, StartPreferences.read(preferences).wallpaper)
+        preferences.edit().putString(StartPreferences.WALLPAPER, "../secret").apply()
+        assertEquals("an unknown wallpaper is not used", Wallpapers.NONE, StartPreferences.read(preferences).wallpaper)
+    }
+
+    @Test
+    fun aPhotoIsTheOneTheDesktopShowsThatDay() {
+        val day = java.time.LocalDate.of(2026, 12, 25)
+        assertEquals(20, Wallpapers.nature.distinct().size)
+        assertEquals(Wallpapers.nature[(25 + 11 * 31) % 20], Wallpapers.photo(Wallpapers.DAILY, day))
+        assertNull(Wallpapers.photo(Wallpapers.NONE, day))
+        assertEquals(Wallpapers.nature[3], Wallpapers.photo(Wallpapers.nature[3], day))
+        assertTrue(Wallpapers.known("own-1766620800000"))
+        assertFalse(Wallpapers.known("own-../../databases/x"))
+        assertEquals(androidx.compose.ui.unit.IntSize(1080, 2400), Wallpapers.fitted(androidx.compose.ui.unit.IntSize(1440, 3200)))
+        assertEquals(listOf("Good morning", "Good afternoon", "Good evening"), listOf(8, 12, 17).map(::greeting))
     }
 
     @Test
@@ -47,10 +69,10 @@ class StartPreferencesTest {
     }
 
     @Test
-    fun turningEverySectionOffLeavesTheSereneStart() {
+    fun everythingOnTheHomeScreenCanBeTurnedOff() {
         val store = StartPreferencesStore(preferences)
-        store.update { it.copy(readingList = false, bookmarks = false, history = false) }
-        assertFalse(store.current.value.showsAnySection)
+        store.update { it.copy(readingList = false, bookmarks = false, history = false, clock = false, clockStyle = ClockStyle.Mono, date = false, greeting = false, search = false, wallpaper = Wallpapers.NONE) }
+        assertEquals(store.current.value, StartPreferencesStore(preferences).current.value)
     }
 
     @Test

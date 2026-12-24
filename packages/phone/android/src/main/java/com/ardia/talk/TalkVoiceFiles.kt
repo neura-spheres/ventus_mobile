@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 
 internal fun writeFully(channel: FileChannel, bytes: ByteArray, length: Int) {
     val buffer = ByteBuffer.wrap(bytes, 0, length)
@@ -14,6 +15,11 @@ internal fun writeFully(channel: FileChannel, bytes: ByteArray, length: Int) {
 internal fun isRealDirectory(dir: File): Boolean {
     val path = dir.toPath()
     return !Files.isSymbolicLink(path) && Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+}
+
+/** Makes sure the names in [dir] are on the disk. Windows, where some of the tests run, has no way to do that. */
+internal fun flushFolder(dir: File) {
+    if (File.separatorChar != '\\') FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
 }
 
 internal fun isContained(baseCanonical: File, target: File): Boolean {

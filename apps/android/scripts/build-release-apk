@@ -1,14 +1,15 @@
 #!/bin/bash
-# build-release-apk <out dir> --version RELEASE [--abi arm64-v8a[,x86_64]] [--phonon DIR] [--format apk|aab] [--prebuilt]
-# Builds the native Compose and Rust app as an unsigned release: package com.ardia.browser.android, the
-# versionName and versionCode android-version.ts gives for RELEASE (0.2.47 or 0.2.47-nightly.2), Talk to Me's engine
-# and the commit and release version stamped in its resources. --format apk (default) builds the direct GitHub APK
+# build-release-apk <out dir> --version RELEASE [--abi arm64-v8a[,x86_64]] [--phonon DIR] [--format apk|aab] [--prebuilt] [--allow-changes]
+# Builds the native Compose and Rust app as an unsigned release: package com.neuraspheres.ventus, the
+# versionName and versionCode android-version.ts gives for RELEASE (1.0.1 or 1.0.1-pre.2), and the commit and
+# release version stamped in its resources. --format apk (default) builds the direct GitHub APK
 # (-PardiaUpgradeTarget=store, with the in-app updater); --format aab builds the Google Play App Bundle
 # (-PardiaUpgradeTarget=play, without REQUEST_INSTALL_PACKAGES or the in-app updater). --prebuilt tells Gradle the
 # Android Rust core in packages/mobile-core/android/core is already built. It builds only from a clean checkout and
-# fails when the build changes a tracked or untracked file. Writes <out dir>/android-<RELEASE>.<ext> and
-# android-<RELEASE>.txt beside it. Talk to Me's engine comes from --phonon (a build-phonon-android folder) or is built
-# with scripts/phonon/build-phonon-android for the ABIs. Gradle's output goes to a private folder under TMPDIR that
+# fails when the build changes a tracked or untracked file; --allow-changes builds the checkout as it is and leaves
+# the commit stamp out. Writes <out dir>/android-<RELEASE>.<ext> and
+# android-<RELEASE>.txt beside it. Talk to Me is included with --phonon (a folder made by
+# scripts/phonon/build-phonon-android) and left out without it. Gradle's output goes to a private folder under TMPDIR that
 # is removed afterwards. ARDIA_GRADLE_WORKERS caps Gradle's workers (4). Uses ANDROID_HOME's newest build-tools.
 set -euo pipefail
 if [ $# -lt 1 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
@@ -17,7 +18,7 @@ if [ $# -lt 1 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
 fi
 out="$1"
 shift
-release="" abis="arm64-v8a" phonon="" format="apk" prebuilt=0
+release="" abis="arm64-v8a" phonon="" format="apk" prebuilt=0 allow_changes=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) release="$2"; shift ;;
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
     --phonon) phonon="$2"; shift ;;
     --format) format="$2"; shift ;;
     --prebuilt) prebuilt=1 ;;
+    --allow-changes) allow_changes=1 ;;
     *) echo "unknown option $1" >&2; exit 64 ;;
   esac
   shift
@@ -37,32 +39,44 @@ root="$(cd "$here/../../.." && pwd)"
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 tools="$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)"
 changes() { git -C "$root" status --porcelain --untracked-files=all; }
-[ -z "$(changes)" ] || { echo "build-release-apk: the checkout has changes, and a release builds only a commit:" >&2; changes | sed -n '1,20p' >&2; exit 1; }
+before="$(changes)"
+[ -z "$before" ] || [ "$allow_changes" = 1 ] || { echo "build-release-apk: the checkout has changes, and a release builds only a commit:" >&2; changes | sed -n '1,20p' >&2; exit 1; }
 commit="$(git -C "$root" rev-parse HEAD)"
 planned="$(node --no-warnings "$here/android-version.ts" "$release")"
 name="$(sed -n 's/^name=//p' <<<"$planned")"
 code="$(sed -n 's/^code=//p' <<<"$planned")"
-if [ -z "$phonon" ]; then
-  phonon="$(bash "$root/scripts/phonon/build-phonon-android" --abi "$abis" --print-dir)"
-fi
-[ -d "$phonon" ] || { echo "build-release-apk: no Talk to Me engine at $phonon" >&2; exit 1; }
+[ -z "$phonon" ] || [ -d "$phonon" ] || { echo "build-release-apk: no Talk to Me engine at $phonon" >&2; exit 1; }
 build="$(umask 077 && mktemp -d "${TMPDIR:-/tmp}/ardia-android-release.XXXXXX")"
 trap 'rm -rf "$build"' EXIT
+# Git Bash on Windows names this folder in a way Gradle can't read.
+# The Rust core is built by hand there (docs/BUILDING.md), so make sure it is there and up to date.
+gradle_extra=()
+if command -v cygpath >/dev/null; then
+  gradle_extra+=(-x :ardia-mobile:buildArdiaCore -Pandroid.builder.sdkDownload=false)
+  build="$(cygpath -m "$build")"
+  for abi in ${abis//,/ }; do
+    core="$root/packages/mobile-core/android/core/jniLibs/$abi/libardia_mobile.so"
+    [ -f "$core" ] || { echo "build-release-apk: no Rust core for $abi. Build it as docs/BUILDING.md describes" >&2; exit 1; }
+    newer="$(cd "$root" && find crates packages/core-rs packages/core/src Cargo.toml Cargo.lock \( -name target -o -name tests \) -prune -o -type f \( -name '*.rs' -o -name '*.toml' -o -name '*.lock' -o -name '*.json' \) -newer "$core" -print | head -3)"
+    [ -z "$newer" ] || { echo "build-release-apk: the Rust core for $abi is older than $newer" >&2; exit 1; }
+  done
+fi
 target="store" task=":app:assembleRelease"
 if [ "$format" = aab ]; then
   target="play"
   task=":app:bundleRelease"
 fi
-gradle_extra=()
+[ -z "$before" ] && gradle_extra+=(-PardiaCommit="$commit")
+[ -n "$phonon" ] && gradle_extra+=(-PardiaPhononDir="$phonon")
 if [ "$prebuilt" = 1 ]; then
   gradle_extra+=(-Pardia.core.prebuilt=true)
 fi
 echo "building $name (versionCode $code, $format/$target) for $abis from $commit"
 (cd "$root/apps/android" && ./gradlew --no-daemon --console=plain -q --build-cache --parallel --max-workers="${ARDIA_GRADLE_WORKERS:-4}" \
-  -PardiaBuildRoot="$build" -PardiaUpgradeTarget="$target" -PardiaCommit="$commit" \
-  -PardiaVersionName="$name" -PardiaVersionCode="$code" -PardiaPhononDir="$phonon" -Pardia.core.abis="$abis" \
+  -PardiaBuildRoot="$build" -PardiaUpgradeTarget="$target" \
+  -PardiaVersionName="$name" -PardiaVersionCode="$code" -Pardia.core.abis="$abis" \
   ${gradle_extra[@]+"${gradle_extra[@]}"} "$task")
-if [ -n "$(changes)" ] || [ "$(git -C "$root" rev-parse HEAD)" != "$commit" ]; then
+if [ "$(changes)" != "$before" ] || [ "$(git -C "$root" rev-parse HEAD)" != "$commit" ]; then
   echo "build-release-apk: the checkout changed during the build, so the artifact isn't $commit alone:" >&2
   changes | sed -n '1,20p' >&2
   exit 1
@@ -88,9 +102,9 @@ fi
   echo "app: native (apps/android)"
   echo "distribution: $target"
   echo "commit: $commit"
-  echo "dirty: no"
+  echo "dirty: $([ -z "$before" ] && echo no || echo yes)"
   echo "abis: $abis"
-  echo "talk to me engine: $(basename "$phonon")"
+  echo "talk to me engine: $([ -n "$phonon" ] && basename "$phonon" || echo none)"
   echo "versionCode: $reported_code"
   echo "versionName: $reported_name"
   echo "sha256: $(sha256sum "$artifact" | cut -d' ' -f1)"

@@ -70,7 +70,7 @@ data class UpdateDownloadRecord(val version: String, val id: String, val offer: 
 
 object ReleaseCheck {
     const val RELEASE_REPO = "neura-spheres/ventus_mobile"
-    const val RELEASE_TAG_PREFIX = "android-v"
+    const val RELEASE_TAG_PREFIX = "v"
     const val UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
     const val UPDATE_RETRY_INCOMPLETE_MS = 10 * 60 * 1000L
     const val UPDATE_RETRY_FAILED_MS = 30 * 60 * 1000L
@@ -89,9 +89,9 @@ object ReleaseCheck {
     private const val MAX_REMEMBERED = 50
     private const val MAX_OFFERED = 20
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
-    private val TAG_REF = Regex("refs/tags/android-v([0-9A-Za-z.-]{1,40})")
+    private val TAG_REF = Regex("refs/tags/v([0-9A-Za-z.-]{1,40})")
     private val ISO_TIME = Regex("([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.[0-9]{1,3})?Z")
-    private val APK_URL = Regex("https://github\\.com/neura-spheres/ventus_mobile/releases/download/android-v([0-9A-Za-z.-]{1,40})/Ventus-([0-9A-Za-z.-]{1,40})\\.apk")
+    private val APK_URL = Regex("https://github\\.com/neura-spheres/ventus_mobile/releases/download/v([0-9A-Za-z.-]{1,40})/Ventus-([0-9A-Za-z.-]{1,40})\\.apk")
     private val SHA256 = Regex("[0-9a-f]{64}")
     private val ASSET_DIGEST = Regex("sha256:([0-9a-f]{64})")
     private val CHECKSUM_LINE = Regex("([0-9a-f]{64}) [ *]([0-9A-Za-z.-]{1,60})(?:\\r?\\n)?")
@@ -102,7 +102,8 @@ object ReleaseCheck {
     private val SECONDS = Regex("[0-9]{1,6}")
     private val RESET = Regex("[0-9]{1,12}")
 
-    fun offeredOnChannel(installed: ReleaseChannel, candidate: AndroidRelease) = installed == ReleaseChannel.Nightly || candidate.channel == ReleaseChannel.Stable
+    /** Everyone gets stable versions. Pre-releases are only for those who asked for beta updates. */
+    fun offeredTo(beta: Boolean, candidate: AndroidRelease) = beta || candidate.channel == ReleaseChannel.Stable
 
     fun installedReleaseVersion(releaseVersion: String?, isDebug: Boolean, selfUpdateEnabled: Boolean = true): AndroidRelease? =
         if (isDebug || !selfUpdateEnabled) null else AndroidRelease.parse(releaseVersion)
@@ -137,14 +138,14 @@ object ReleaseCheck {
 
     private fun JSONObject.text(key: String): String? = opt(key) as? String
 
-    fun newerTaggedVersions(body: Any?, installed: AndroidRelease): List<AndroidRelease> {
+    fun newerTaggedVersions(body: Any?, installed: AndroidRelease, beta: Boolean = installed.channel == ReleaseChannel.PreRelease): List<AndroidRelease> {
         if (body !is JSONArray) return emptyList()
         val found = LinkedHashMap<Long, AndroidRelease>()
         for (entry in body.firstItems(MAX_TAG_REFS)) {
             if (entry !is JSONObject) continue
             val ref = entry.text("ref") ?: continue
             val version = TAG_REF.matchEntire(ref)?.let { AndroidRelease.parse(it.groupValues[1]) } ?: continue
-            if (!offeredOnChannel(installed.channel, version) || version <= installed) continue
+            if (!offeredTo(beta, version) || version <= installed) continue
             found[version.code] = version
         }
         return found.values.sortedDescending()
@@ -241,12 +242,12 @@ object ReleaseCheck {
 
     fun withOfferedVersion(offered: List<String>, version: String): List<String> = (offered.filter { it != version } + version).takeLast(MAX_OFFERED)
 
-    suspend fun findUpdate(installed: AndroidRelease, fetchJson: suspend (String) -> GitHubJsonAnswer, known: Map<String, Long> = emptyMap()): UpdateCheckResult {
+    suspend fun findUpdate(installed: AndroidRelease, fetchJson: suspend (String) -> GitHubJsonAnswer, known: Map<String, Long> = emptyMap(), beta: Boolean = installed.channel == ReleaseChannel.PreRelease): UpdateCheckResult {
         val unpublished = mutableListOf<String>()
         val tags = fetchJson(releaseTagsUrl())
         if (tags !is GitHubJsonAnswer.Json) return UpdateCheckResult.Failed(tags != GitHubJsonAnswer.Unreachable, (tags as? GitHubJsonAnswer.Refused)?.retryAt, unpublished)
         if (tags.body !is JSONArray) return UpdateCheckResult.Failed(true, null, unpublished)
-        val candidates = newerTaggedVersions(tags.body, installed).filter { !known.containsKey(it.text) }
+        val candidates = newerTaggedVersions(tags.body, installed, beta).filter { !known.containsKey(it.text) }
         var lookups = 0
         for (candidate in candidates) {
             if (lookups == MAX_RELEASE_LOOKUPS) return UpdateCheckResult.Incomplete(unpublished)
@@ -309,9 +310,9 @@ object ReleaseCheck {
             return when (handoff) {
                 UpdateHandoff.Downloading -> UpdateRow("Downloading Ventus $v…", progressDetail(progress), null, UpdateRowAction.None)
                 UpdateHandoff.Verifying -> UpdateRow("Checking Ventus $v…", null, null, UpdateRowAction.None)
-                UpdateHandoff.Ready -> UpdateRow(updateReadyMessage(offer), null, "Install", UpdateRowAction.Install)
-                UpdateHandoff.Installing -> UpdateRow(updateReadyMessage(offer), "Confirm in Android’s installer.", null, UpdateRowAction.None)
-                UpdateHandoff.NeedsPermission -> UpdateRow("Allow Ventus to install apps", null, "Open settings", UpdateRowAction.Permission)
+                UpdateHandoff.Ready -> UpdateRow("Ventus $v is ready", "Restart Ventus to update.", "Restart now", UpdateRowAction.Install)
+                UpdateHandoff.Installing -> UpdateRow("Updating to Ventus $v…", "Ventus will close for a moment.", null, UpdateRowAction.None)
+                UpdateHandoff.NeedsPermission -> UpdateRow("Allow Ventus to update itself", "Turn on “Allow from this source”, then come back.", "Open settings", UpdateRowAction.Permission)
                 UpdateHandoff.Failed -> UpdateRow("The download didn’t finish", null, TRY_AGAIN, UpdateRowAction.Download)
                 UpdateHandoff.Refused -> UpdateRow("The download didn’t match the release", null, TRY_AGAIN, UpdateRowAction.Download)
                 UpdateHandoff.Unchecked -> UpdateRow("Couldn’t check the download", null, TRY_AGAIN, UpdateRowAction.Install)

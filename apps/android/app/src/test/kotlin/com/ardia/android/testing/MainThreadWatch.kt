@@ -30,7 +30,7 @@ class MainThreadWatch private constructor(private val main: Thread, private val 
 
     private fun note(what: String, file: String) {
         if (Thread.currentThread() !== main || isOver) return
-        val path = File(file).absolutePath
+        val path = File(file).absolutePath.replace('\\', '/')
         val folder = ownFolders.firstOrNull { path.startsWith(it) } ?: return
         caller()?.let { found += "$it $what ${path.removePrefix(folder).trimStart('/').ifEmpty { "its data folder" }}" }
     }
@@ -54,7 +54,7 @@ class MainThreadWatch private constructor(private val main: Thread, private val 
     companion object {
         fun during(ownFolders: List<File>, work: (MainThreadWatch) -> Unit): Set<String> {
             val before = System.getSecurityManager()
-            val watch = MainThreadWatch(Thread.currentThread(), ownFolders.map { it.absolutePath })
+            val watch = MainThreadWatch(Thread.currentThread(), ownFolders.map { it.absolutePath.replace('\\', '/') })
             watch.loadItsOwnClasses()
             System.setSecurityManager(watch)
             try {

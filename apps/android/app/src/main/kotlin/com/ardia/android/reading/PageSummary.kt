@@ -64,6 +64,10 @@ class PageSummary(
         private set
     var writer: Writer? by mutableStateOf<Writer?>(null)
         private set
+    /** Who was asked to write this, or who would be. */
+    private var asked: String? by mutableStateOf<String?>(null)
+    val cloudName: String get() = asked ?: cloud?.name ?: "ChatGPT"
+
     var cloudConnected: Boolean by mutableStateOf(cloud?.isConnected?.value == true)
         private set
     var sentToCloud: Boolean by mutableStateOf(false)
@@ -120,7 +124,7 @@ class PageSummary(
         val extracted = content ?: return
         task?.cancel()
         writesWithCloud = false
-        task = scope.launch { write(extracted, SummaryWriterChoice.OnDevice, CLOUD_DISCONNECTED) }
+        task = scope.launch { write(extracted, SummaryWriterChoice.OnDevice, "Your AI provider was disconnected.") }
     }
 
     fun cancel() {
@@ -174,10 +178,11 @@ class PageSummary(
         if (using == SummaryWriterChoice.ChatGPT) {
             val connected = cloud
             if (connected == null || !connected.isConnected.value) {
-                problem = listOfNotNull(problem, CLOUD_NOT_CONNECTED).joinToString(" ")
+                problem = listOfNotNull(problem, "Your AI provider isn’t connected, so this summary stayed on your phone.").joinToString(" ")
             } else {
                 writesWithCloud = true
                 sentToCloud = true
+                asked = connected.name
                 try {
                     var streamed = ""
                     val modelName = connected.stream(PageSummaryDigest.INSTRUCTIONS, PageSummaryDigest.prompt(extracted, CLOUD_CHARACTER_BUDGET)) {
@@ -186,15 +191,15 @@ class PageSummary(
                     }
                     if (!isCurrent()) return
                     if (streamed.isNotBlank()) {
-                        finish(streamed, Writer.ChatGPT(modelName), "Written by ChatGPT ($modelName) on your plan from this page’s text. Check the page for anything important.")
+                        finish(streamed, Writer.ChatGPT(modelName), "Written by $cloudName ($modelName) from this page’s text. Check the page for anything important.")
                         return
                     }
-                    problem = CLOUD_EMPTY
+                    problem = "$cloudName didn’t write a summary."
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     currentCoroutineContext().ensureActive()
-                    problem = (error as? CloudFailure)?.message ?: CLOUD_FAILED
+                    problem = (error as? CloudFailure)?.message ?: "$cloudName couldn’t answer."
                 } finally {
                     writesWithCloud = false
                 }
@@ -259,7 +264,7 @@ class PageSummary(
     }
 
     private fun onDeviceNote(problem: String?): String = when {
-        isPrivate && sentToCloud -> "ChatGPT couldn’t finish, so ${model.name} wrote this on your phone."
+        isPrivate && sentToCloud -> "$cloudName couldn’t finish, so ${model.name} wrote this on your phone."
         isPrivate -> "This summary was written on your phone by ${model.name}."
         problem != null -> "$problem ${model.name} summarized the page on this phone instead."
         else -> "Written on this phone by ${model.name}. The page’s text didn’t leave the phone."
@@ -284,10 +289,6 @@ class PageSummary(
         const val CLOUD_CHARACTER_BUDGET = 24_000
         const val COULD_NOT_READ = "Couldn’t read this page."
         const val NOT_ENOUGH_TEXT = "There isn’t enough text on this page to summarize."
-        const val CLOUD_NOT_CONNECTED = "ChatGPT isn’t connected, so this summary stayed on your phone."
-        const val CLOUD_EMPTY = "ChatGPT didn’t write a summary."
-        const val CLOUD_FAILED = "ChatGPT couldn’t answer."
-        const val CLOUD_DISCONNECTED = "ChatGPT was disconnected."
         const val INCOMPLETE = "Stopped before finishing, so this summary is incomplete."
     }
 }

@@ -4,7 +4,7 @@ import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 
-data class ResearchLink(val url: String, val title: String) {
+data class ResearchLink(val url: String, val title: String, val snippet: String = "") {
     val host: String get() = ResearchSearch.bareHost(url) ?: url
 }
 
@@ -12,7 +12,7 @@ object ResearchSearch {
     const val RESULT_LIMIT = 5
     const val CANDIDATE_LIMIT = 10
 
-    data class RawResult(val href: String, val title: String)
+    data class RawResult(val href: String, val title: String, val snippet: String = "")
 
     private val unreadableHosts = setOf(
         "youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "x.com", "twitter.com",
@@ -41,7 +41,7 @@ object ResearchSearch {
             val bare = bareHost(url) ?: continue
             if (bare.endsWith("duckduckgo.com") || isUnreadable(bare) || !hosts.add(bare)) continue
             val title = result.title.trim().replace(whitespace, " ")
-            links += ResearchLink(url, title.ifEmpty { bare })
+            links += ResearchLink(url, title.ifEmpty { bare }, result.snippet)
             if (links.size == limit) break
         }
         return links

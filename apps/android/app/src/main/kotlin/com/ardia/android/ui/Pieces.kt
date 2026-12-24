@@ -3,6 +3,7 @@ package com.ardia.android.ui
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.padding
+import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.LocalAppDark
 import android.content.ComponentCallbacks2
 import android.util.Log
@@ -27,14 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,12 +68,16 @@ import java.util.concurrent.ConcurrentHashMap
 import com.ardia.design.Corners
 
 object Bar {
-    val height = 56.dp
+    val height = 50.dp
     val field = 42.dp
-    val inset = 6.dp
-    val pad = 6.dp
+    val inset = 8.dp
+    val topInset = 2.dp
+    val topEdge = 8.dp
+    val topHeight = 44.dp
+    val topFolded = 20.dp
+    val topFoldedGap = 4.dp
     val edge = 16.dp
-    val gap = 4.dp
+    val gap = 8.dp
     val pillHeight = 34.dp
     val pillMaxWidth = 240.dp
     val pillSideInset = 14.dp
@@ -85,25 +88,13 @@ object Bar {
     val topAppBar = 64.dp
 }
 
-private val incognitoEyesLidded: ImageVector by lazy {
-    ImageVector.Builder(name = "ardia.eyes", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-        .addPath(
-            pathData = addPathNodes(
-                "M2.8 12A4.2 6.2 0 1 1 11.2 12A4.2 6.2 0 1 1 2.8 12Z" +
-                    "M3.8 14Q7 18.6 10.2 14Q7 16.7 3.8 14Z" +
-                    "M12.8 12A4.2 6.2 0 1 1 21.2 12A4.2 6.2 0 1 1 12.8 12Z" +
-                    "M13.8 14Q17 18.6 20.2 14Q17 16.7 13.8 14Z",
-            ),
-            pathFillType = PathFillType.EvenOdd,
-            fill = SolidColor(Color.Black),
-        )
-        .build()
-}
-
 @Composable
 fun Symbol(vector: ImageVector, modifier: Modifier = Modifier, size: Dp = Bar.icon, tint: Color = LocalContentColor.current, flipped: Boolean = false) {
-    val resolved = if (vector.name == "eyes") incognitoEyesLidded else MaterialSymbols.resolve(vector)
-    Icon(imageVector = resolved, contentDescription = null, tint = tint, modifier = modifier.size(size).let { if (flipped) it.scale(-1f, 1f) else it })
+    val resolved = LineIcons.resolve(vector) ?: vector
+    // The mark of the AI has its own colors, and only fades where the others do.
+    val own = vector === AiMark
+    val shown = modifier.size(size).let { if (flipped) it.scale(-1f, 1f) else it }.let { if (own) it.alpha(tint.alpha) else it }
+    Icon(imageVector = resolved, contentDescription = null, tint = if (own) Color.Unspecified else tint, modifier = shown)
 }
 
 @Composable

@@ -30,6 +30,8 @@ data class PageState(
     val favicon: Bitmap? = null,
     val themeColor: Int? = null,
     val backgroundColor: Int? = null,
+    /** What the page shows at its very top, when that is a plain color. */
+    val topColor: Int? = null,
     val hasBottomBar: Boolean = false,
     val bottomBarColor: Int? = null,
     val security: PageSecurity = PageSecurity.None,

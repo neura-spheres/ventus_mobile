@@ -50,7 +50,10 @@ data class ThemeChoice(
 
 const val FALLBACK_SEED = "ventus"
 
-val brandLook: ProfileLook = ProfileLook.of("#6366F1")
+val brandLook: ProfileLook = ProfileLook.of("#0A84FF")
+
+/** The backdrop in glass until someone picks a color. */
+private val quietLook: ProfileLook = ProfileLook.of(ProfileLook.Preset.Neutral)
 
 fun appearanceOf(values: Map<SettingKey, SettingValue>): ThemeChoice {
     fun text(key: SettingKey) = (values[key] as? SettingValue.Text)?.v1
@@ -142,10 +145,14 @@ private fun seeded(roles: Map<String, Long>, dark: Boolean): ColorScheme {
     )
 }
 
+private val accentRoles = Regex("primary|secondary|tertiary|error|surfaceTint|scrim", RegexOption.IGNORE_CASE)
+
 fun schemeFor(context: Context, choice: ThemeChoice, dark: Boolean): ColorScheme {
     if (choice.usesWallpaper() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    val preset = SeededSchemes.all[choice.color] ?: SeededSchemes.all.getValue(FALLBACK_SEED)
-    return seeded(if (dark) preset.dark else preset.light, dark)
+    val brand = SeededSchemes.all.getValue(FALLBACK_SEED)
+    val preset = SeededSchemes.all[choice.color] ?: brand
+    // A chosen color tints buttons, links and icons. Glass itself stays neutral, so it only takes color from the page behind.
+    return seeded((if (dark) brand.dark else brand.light) + (if (dark) preset.dark else preset.light).filterKeys(accentRoles::containsMatchIn), dark)
 }
 
 object IncognitoInk {
@@ -330,7 +337,11 @@ fun ArdiaRustTheme(choice: ThemeChoice, synced: SyncedLook? = null, incognito: B
         LocalAppDark provides dark,
         LocalArdiaDarkTheme provides dark,
         LocalReduceMotion provides reduceMotion,
-        LocalProfileLook provides if (choice.material && choice.usesWallpaper()) remember(scheme) { ProfileLook.of(scheme.primary.lookRgb().hexString) } else look,
+        LocalProfileLook provides when {
+            choice.material && choice.usesWallpaper() -> remember(scheme) { ProfileLook.of(scheme.primary.lookRgb().hexString) }
+            choice.material && look == brandLook -> quietLook
+            else -> look
+        },
         LocalMaterialDesign provides choice.material,
         LocalBarLook provides bar,
         LocalShownTheme provides own,

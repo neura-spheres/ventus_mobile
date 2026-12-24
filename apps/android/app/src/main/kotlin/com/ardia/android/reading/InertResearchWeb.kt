@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.LocaleList
 import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -32,16 +33,39 @@ import org.json.JSONObject
 
 class ResearchUnreachable : IOException("unreachable")
 
-class InertResearchWeb(context: Context, private val filter: PageFilter?, private val fetch: ResearchFetch = ResearchFetch()) : ResearchWeb {
+class InertResearchWeb(
+    context: Context,
+    private val filter: PageFilter?,
+    private val isPrivate: Boolean = false,
+    private val duckDuckGoFirst: Boolean = false,
+    private val fetch: ResearchFetch = ResearchFetch(),
+) : ResearchWeb {
     private val app = context.applicationContext
     private val refused = AtomicBoolean(false)
+    private val resultsPage = SearchResultsPage(app)
     private val live = mutableSetOf<WebView>()
     private val reader: String by lazy { app.assets.open(READER_ASSET).bufferedReader().use { it.readText() } }
     private val userAgent: String by lazy { BrowserUserAgent.mobile(WebSettings.getDefaultUserAgent(app)) }
 
     override fun takeRefusedPrivateAddress(): Boolean = refused.getAndSet(false)
 
+    /** Some networks block one search engine or the other, so the second is there for when the first says nothing. */
     override suspend fun search(query: String): List<ResearchLink> {
+        val bing: suspend () -> List<ResearchLink> = { if (isPrivate && !resultsPage.staysApart) emptyList() else ResearchSearch.links(resultsPage.read(query)) }
+        val duckDuckGo: suspend () -> List<ResearchLink> = { searchDuckDuckGo(query) }
+        val order = if (duckDuckGoFirst) listOf(duckDuckGo, bing) else listOf(bing, duckDuckGo)
+        return orNothing(order[0]).ifEmpty { order[1]() }
+    }
+
+    private suspend fun orNothing(search: suspend () -> List<ResearchLink>): List<ResearchLink> = try {
+        search()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        emptyList()
+    }
+
+    private suspend fun searchDuckDuckGo(query: String): List<ResearchLink> {
         val request = Request.Builder()
             .url(ResearchSearch.resultsPage(query))
             .header("User-Agent", userAgent)
@@ -157,6 +181,11 @@ class InertResearchWeb(context: Context, private val filter: PageFilter?, privat
 
         override fun onPageFinished(view: WebView, url: String) {
             loaded.complete(true)
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            loaded.complete(false)
+            return true
         }
     }
 

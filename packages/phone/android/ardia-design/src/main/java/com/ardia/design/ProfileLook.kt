@@ -185,6 +185,7 @@ class ProfileLook internal constructor(
     }
 
     internal fun deckBaseStops(dark: Boolean): List<LookRgb> {
+        if (isNeutral && themeStops(dark).isEmpty()) return List(6) { swatch.greyed.toned(saturation = 0.0, lightness = if (dark) 0.085 else 0.955) }
         val window = windowTintStops(dark)
         val base = listOf(0.0, 0.5, 1.0, 0.9, 0.35, 0.65).map { window[0].mixed(window[1], it) }
         val stops = themeStops(dark)
@@ -195,7 +196,10 @@ class ProfileLook internal constructor(
 
     internal fun deckBlobStops(dark: Boolean): List<LookRgb> {
         val base = if (isNeutral) swatch.greyed else swatch
-        val blobs = if (dark) {
+        val blobs = if (isNeutral) {
+            // Near white and near black. Colors need the middle tones to show, greys only turn dull there.
+            (if (dark) listOf(0.13, 0.09, 0.11) else listOf(0.98, 1.0, 0.95)).map { base.toned(saturation = 0.0, lightness = it) }
+        } else if (dark) {
             listOf(base.toned(saturation = 0.38, lightness = 0.32), base.toned(0.05, 0.32, 0.27), base.toned(-0.06, 0.42, 0.26))
         } else {
             listOf(base.toned(saturation = 0.66, lightness = 0.86), base.toned(0.05, 0.84, 0.9), base.toned(-0.06, 0.7, 0.88))

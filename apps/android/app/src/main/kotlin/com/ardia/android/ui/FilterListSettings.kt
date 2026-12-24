@@ -171,7 +171,6 @@ internal fun FilterListsPane(blocking: AndroidBlocking, openList: (String) -> Un
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var restoring by remember { mutableStateOf(false) }
     val updating = refreshing || state.isUpdating
     val now = remember(state) { System.currentTimeMillis() }
     val scheme = MaterialTheme.colorScheme
@@ -213,14 +212,17 @@ internal fun FilterListsPane(blocking: AndroidBlocking, openList: (String) -> Un
         item { SettingsNavRow(FilterListWords.myFilters, value = FilterListWords.myFiltersValue(state.myFiltersResult.ruleCount), onClick = openMyFilters) }
     }
     SettingsGroup {
-        item { SettingsButtonRow(FilterListWords.restore, destructive = true) { restoring = true } }
-    }
-    if (adding) AddFilterListDialog(blocking) { adding = false }
-    if (restoring) {
-        ConfirmDialog(FilterListWords.restoreTitle, FilterListWords.restoreMessage(state.customListCount), FilterListWords.restoreAction, close = { restoring = false }) {
-            scope.launch { blocking.lists.resetToDefaults() }
+        item {
+            SettingsButtonRow(FilterListWords.restore, destructive = true) {
+                DeleteQuestions.ask(
+                    DeleteQuestion(FilterListWords.restoreTitle, FilterListWords.restoreMessage(state.customListCount), FilterListWords.restoreAction, everything = true) {
+                        scope.launch { blocking.lists.resetToDefaults() }
+                    },
+                )
+            }
         }
     }
+    if (adding) AddFilterListDialog(blocking) { adding = false }
 }
 
 @Composable
@@ -247,7 +249,6 @@ internal fun FilterListPane(browser: Browser, id: String?, done: () -> Unit) {
     val state by blocking.lists.state.collectAsState()
     val list = id?.let(state::list)
     val scope = rememberCoroutineScope()
-    var removing by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     if (list == null) {
         SettingsGroup { item { SettingsNavRow(FilterListWords.removed) } }
@@ -289,12 +290,17 @@ internal fun FilterListPane(browser: Browser, id: String?, done: () -> Unit) {
         }
     }
     if (list.isCustom) {
-        SettingsGroup { item { SettingsButtonRow(FilterListWords.remove, destructive = true) { removing = true } } }
-    }
-    if (removing) {
-        ConfirmDialog(FilterListWords.removeTitle, FilterListWords.removeMessage, FilterListWords.removeAction, close = { removing = false }) {
-            blocking.lists.removeList(list.id)
-            done()
+        SettingsGroup {
+            item {
+                SettingsButtonRow(FilterListWords.remove, destructive = true) {
+                    DeleteQuestions.ask(
+                        DeleteQuestion(FilterListWords.removeTitle, FilterListWords.removeMessage, FilterListWords.removeAction) {
+                            blocking.lists.removeList(list.id)
+                            done()
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -392,21 +398,4 @@ internal fun MyFiltersPane(browser: Browser) {
     SettingsGroup {
         item { SettingsNavRow(FilterListWords.filterSyntax, opensOutside = true) { openLink(browser, FilterListWords.filterSyntaxUrl) } }
     }
-}
-
-@Composable
-private fun ConfirmDialog(title: String, message: String, action: String, close: () -> Unit, run: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            TextButton(onClick = {
-                close()
-                run()
-            }) { Text(action, color = scheme.error) }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(FilterListWords.cancel) } },
-    )
 }

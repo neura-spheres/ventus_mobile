@@ -18,16 +18,16 @@ class ReleaseCheckTest {
 
     private fun v(text: String) = requireNotNull(AndroidRelease.parse(text)) { text }
 
-    private fun tags(vararg versions: String) = JSONArray(versions.map { JSONObject().put("ref", "refs/tags/android-v$it").put("object", JSONObject().put("type", "commit")) })
+    private fun tags(vararg versions: String) = JSONArray(versions.map { JSONObject().put("ref", "refs/tags/v$it").put("object", JSONObject().put("type", "commit")) })
 
-    private fun apkUrl(version: String) = "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v$version/Ventus-$version.apk"
+    private fun apkUrl(version: String) = "https://github.com/neura-spheres/ventus_mobile/releases/download/v$version/Ventus-$version.apk"
 
     private fun apk(version: String) = JSONObject().put("name", "Ventus-$version.apk").put("state", "uploaded").put("browser_download_url", apkUrl(version))
 
     private fun checksumAsset(version: String) = JSONObject().put("name", "Ventus-$version.apk.sha256").put("state", "uploaded").put("browser_download_url", "${apkUrl(version)}.sha256")
 
     private fun release(version: String, change: JSONObject.() -> Unit = {}) = JSONObject()
-        .put("tag_name", "android-v$version")
+        .put("tag_name", "v$version")
         .put("draft", false)
         .put("prerelease", true)
         .put("published_at", "2026-11-26T01:00:00Z")
@@ -39,18 +39,18 @@ class ReleaseCheckTest {
     @Test
     fun versionCodesMatchTheReleaseFormula() {
         assertEquals(2_047_999L, v("0.2.47").code)
-        assertEquals(2_047_004L, v("0.2.47-nightly.4").code)
+        assertEquals(2_047_004L, v("0.2.47-pre.4").code)
         assertEquals(100_000_999L, v("1.0.0").code)
         assertTrue(v("20.99.999").code <= AndroidRelease.MAX_VERSION_CODE)
         assertEquals(999L, v("0.0.0").code)
-        val ordered = listOf("1.0.2", "1.0.3-nightly.1", "1.0.3-nightly.2", "1.0.3-nightly.10", "1.0.3", "1.0.4-nightly.1", "1.0.4", "1.1.0", "2.0.0")
+        val ordered = listOf("1.0.2", "1.0.3-pre.1", "1.0.3-pre.2", "1.0.3-pre.10", "1.0.3", "1.0.4-pre.1", "1.0.4", "1.1.0", "2.0.0")
         for ((i, a) in ordered.withIndex()) for ((j, b) in ordered.withIndex()) assertEquals("$a vs $b", Integer.signum(i - j), Integer.signum(v(a).compareTo(v(b))))
     }
 
     @Test
     fun onlyReleaseShapedVersionsParse() {
-        for (good in listOf("0.2.47", "1.0.3", "1.0.3-nightly.2", "20.99.999-nightly.998")) assertNotNull(good, AndroidRelease.parse(good))
-        val bad = listOf("", "1.0", "1.0.3.4", "v1.0.3", "1.0.3-beta.1", "1.0.3-nightly.0", "1.0.3-nightly.", "1.0.3-nightly.01", "1.0.1000", "1.0.4-nightly.1000", " 1.0.3", "1.0.3\n", "1.0.3-nightly.2-x", "1e3.0.0", "-1.0.0", "0.0.0-nightly.1", "0.0.0-nightly.2", "21.0.0", "1.100.0", "01.0.0", "1.0.04", "0.2.47-nightly.999")
+        for (good in listOf("0.2.47", "1.0.3", "1.0.3-pre.2", "20.99.999-pre.998")) assertNotNull(good, AndroidRelease.parse(good))
+        val bad = listOf("", "1.0", "1.0.3.4", "v1.0.3", "1.0.3-beta.1", "1.0.3-pre.0", "1.0.3-pre.", "1.0.3-pre.01", "1.0.1000", "1.0.4-pre.1000", " 1.0.3", "1.0.3\n", "1.0.3-pre.2-x", "1e3.0.0", "-1.0.0", "0.0.0-pre.1", "0.0.0-pre.2", "21.0.0", "1.100.0", "01.0.0", "1.0.04", "0.2.47-pre.999")
         for (text in bad + hostile) assertNull(text, AndroidRelease.parse(text))
         assertNull(AndroidRelease.parse(7))
         assertNull(AndroidRelease.parse(null))
@@ -59,26 +59,26 @@ class ReleaseCheckTest {
     @Test
     fun onlyReleaseBuildsWithAStampedVersionCheck() {
         assertEquals("1.0.3", ReleaseCheck.installedReleaseVersion("1.0.3", false)?.text)
-        assertEquals(2, ReleaseCheck.installedReleaseVersion("1.0.3-nightly.2", false)?.nightly)
+        assertEquals(2, ReleaseCheck.installedReleaseVersion("1.0.3-pre.2", false)?.pre)
         assertNull(ReleaseCheck.installedReleaseVersion("1.0.3", true))
         assertNull(ReleaseCheck.installedReleaseVersion("1.0.3", false, selfUpdateEnabled = false))
         for (text in listOf(null, "", "dev", "0.1.0-dev")) assertNull(ReleaseCheck.installedReleaseVersion(text, false))
     }
 
     @Test
-    fun aStableSeesOnlyNewerStablesAndANightlySeesBoth() {
-        val listed = tags("1.0.2", "1.0.3-nightly.1", "1.0.3-nightly.2", "1.0.3", "1.0.4-nightly.1", "0.2.47")
+    fun aStableSeesOnlyNewerStablesAndAPreReleaseSeesBoth() {
+        val listed = tags("1.0.2", "1.0.3-pre.1", "1.0.3-pre.2", "1.0.3", "1.0.4-pre.1", "0.2.47")
         assertEquals(listOf("1.0.3"), ReleaseCheck.newerTaggedVersions(listed, v("1.0.2")).map { it.text })
         assertEquals(emptyList<String>(), ReleaseCheck.newerTaggedVersions(listed, v("1.0.3")).map { it.text })
-        assertEquals(listOf("1.0.4-nightly.1", "1.0.3", "1.0.3-nightly.2"), ReleaseCheck.newerTaggedVersions(listed, v("1.0.3-nightly.1")).map { it.text })
+        assertEquals(listOf("1.0.4-pre.1", "1.0.3", "1.0.3-pre.2"), ReleaseCheck.newerTaggedVersions(listed, v("1.0.3-pre.1")).map { it.text })
     }
 
     @Test
     fun tagListingsThatArentAndroidReleaseTagsOfferNothing() {
         val installed = v("1.0.2")
-        val bodies = listOf(null, JSONObject(), "refs/tags/android-v9.9.9", 7, JSONArray(listOf(JSONObject.NULL)), JSONArray(listOf(JSONObject().put("ref", 9))))
+        val bodies = listOf(null, JSONObject(), "refs/tags/v9.9.9", 7, JSONArray(listOf(JSONObject.NULL)), JSONArray(listOf(JSONObject().put("ref", 9))))
         for (body in bodies) assertEquals(body.toString(), emptyList<AndroidRelease>(), ReleaseCheck.newerTaggedVersions(body, installed))
-        for (ref in listOf("refs/tags/v9.9.9", "refs/tags/android-v9.9.9-beta.1", "refs/heads/android-v9.9.9", "refs/tags/android-v9.9.9/../x", " refs/tags/android-v9.9.9") + hostile.map { "refs/tags/android-v$it" }) {
+        for (ref in listOf("refs/tags/android-v9.9.9", "refs/tags/v9.9.9-beta.1", "refs/heads/v9.9.9", "refs/tags/v9.9.9/../x", " refs/tags/v9.9.9") + hostile.map { "refs/tags/v$it" }) {
             assertEquals(ref, emptyList<AndroidRelease>(), ReleaseCheck.newerTaggedVersions(JSONArray(listOf(JSONObject().put("ref", ref))), installed))
         }
         assertEquals(listOf("9.9.9"), ReleaseCheck.newerTaggedVersions(tags("9.9.9"), installed).map { it.text })
@@ -97,12 +97,12 @@ class ReleaseCheckTest {
             { remove("draft") },
             { put("draft", "false") },
             { put("published_at", JSONObject.NULL) },
-            { put("tag_name", "android-v1.0.4") },
+            { put("tag_name", "v1.0.4") },
             { put("assets", JSONArray()) },
             { put("assets", "Ventus-1.0.3.apk") },
         )
         for ((index, change) in refused.withIndex()) assertNull("case $index", ReleaseCheck.publishedRelease(release("1.0.3", change), version))
-        for (url in listOf("http://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk", "https://evil.example/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk", "https://objects.githubusercontent.com/Ventus-1.0.3.apk")) {
+        for (url in listOf("http://github.com/neura-spheres/ventus_mobile/releases/download/v1.0.3/Ventus-1.0.3.apk", "https://evil.example/neura-spheres/ventus_mobile/releases/download/v1.0.3/Ventus-1.0.3.apk", "https://objects.githubusercontent.com/Ventus-1.0.3.apk")) {
             assertNull(url, ReleaseCheck.publishedRelease(release("1.0.3") { put("assets", JSONArray(listOf(apk("1.0.3").put("browser_download_url", url), checksumAsset("1.0.3")))) }, version))
         }
         assertNull(ReleaseCheck.publishedRelease(JSONArray(listOf(release("1.0.3"))), version))
@@ -118,20 +118,20 @@ class ReleaseCheckTest {
 
     @Test
     fun onlyThisReposExactApkDownloadOpensAndTheSharedInstallerAgrees() {
-        val good = apkUrl("1.0.3-nightly.2")
-        assertEquals("1.0.3-nightly.2", ReleaseCheck.releaseOfDownloadUrl(good)?.text)
-        assertEquals("Ventus-1.0.3-nightly.2.apk", AppUpdateHandoff.releaseApkName(good))
+        val good = apkUrl("1.0.3-pre.2")
+        assertEquals("1.0.3-pre.2", ReleaseCheck.releaseOfDownloadUrl(good)?.text)
+        assertEquals("Ventus-1.0.3-pre.2.apk", AppUpdateHandoff.releaseApkName(good))
         val refused = listOf(
-            "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.4.apk",
+            "https://github.com/neura-spheres/ventus_mobile/releases/download/v1.0.3/Ventus-1.0.4.apk",
             "${apkUrl("1.0.3")}?x=1",
             "${apkUrl("1.0.3")}#x",
-            "https://user@github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
-            "https://github.com:444/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
-            "https://GITHUB.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
-            "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/../android-v1.0.3/Ventus-1.0.3.apk",
-            "https://github.com.evil.example/neura-spheres/ventus_mobile/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
-            "https://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.03/Ventus-1.0.03.apk",
-            "https://github.com/someone/ardia/releases/download/android-v1.0.3/Ventus-1.0.3.apk",
+            "https://user@github.com/neura-spheres/ventus_mobile/releases/download/v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com:444/neura-spheres/ventus_mobile/releases/download/v1.0.3/Ventus-1.0.3.apk",
+            "https://GITHUB.com/neura-spheres/ventus_mobile/releases/download/v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com/neura-spheres/ventus_mobile/releases/download/v1.0.3/../v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com.evil.example/neura-spheres/ventus_mobile/releases/download/v1.0.3/Ventus-1.0.3.apk",
+            "https://github.com/neura-spheres/ventus_mobile/releases/download/v1.0.03/Ventus-1.0.03.apk",
+            "https://github.com/someone/ardia/releases/download/v1.0.3/Ventus-1.0.3.apk",
             "${apkUrl("1.0.3")}\n",
         ) + hostile + hostile.map { apkUrl("1.0.3") + it }.filter { it != apkUrl("1.0.3") }
         for (url in refused) {
@@ -297,6 +297,15 @@ class ReleaseCheckTest {
     }
 
     @Test
+    fun betaUpdatesAreOnlyOfferedToThoseWhoAskedForThem() {
+        val installed = AndroidRelease.parse("1.0.0")!!
+        val tags = JSONArray("""[{"ref":"refs/tags/v1.0.0"},{"ref":"refs/tags/v1.0.1"},{"ref":"refs/tags/v1.1.0-pre.1"}]""")
+        fun found(beta: Boolean) = ReleaseCheck.newerTaggedVersions(tags, installed, beta).map { it.text }
+        assertEquals(listOf("1.0.1"), found(beta = false))
+        assertEquals(listOf("1.1.0-pre.1", "1.0.1"), found(beta = true))
+    }
+
+    @Test
     fun theAboutRowShowsEachStateAsOneLineWithOneAction() {
         val offer = offerOf("1.0.4")
         fun row(status: UpdateStatus, handoff: UpdateHandoff?) = ReleaseCheck.updateRow(status, if (status == UpdateStatus.Idle || status == UpdateStatus.Checking) null else offer, handoff).let { Triple(it.title, it.actionLabel, it.action) }
@@ -310,9 +319,9 @@ class ReleaseCheckTest {
         assertEquals(Triple("Downloading Ventus 1.0.4…", null, UpdateRowAction.None), row(UpdateStatus.Available, UpdateHandoff.Downloading))
         assertEquals("42%", ReleaseCheck.updateRow(UpdateStatus.Available, offer, UpdateHandoff.Downloading, 0.426).detail)
         assertEquals(Triple("Checking Ventus 1.0.4…", null, UpdateRowAction.None), row(UpdateStatus.Available, UpdateHandoff.Verifying))
-        assertEquals(Triple("Ventus 1.0.4 is ready to install", "Install", UpdateRowAction.Install), row(UpdateStatus.Available, UpdateHandoff.Ready))
-        assertEquals("Confirm in Android’s installer.", ReleaseCheck.updateRow(UpdateStatus.Available, offer, UpdateHandoff.Installing).detail)
-        assertEquals(Triple("Allow Ventus to install apps", "Open settings", UpdateRowAction.Permission), row(UpdateStatus.Available, UpdateHandoff.NeedsPermission))
+        assertEquals(Triple("Ventus 1.0.4 is ready", "Restart now", UpdateRowAction.Install), row(UpdateStatus.Available, UpdateHandoff.Ready))
+        assertEquals("Ventus will close for a moment.", ReleaseCheck.updateRow(UpdateStatus.Available, offer, UpdateHandoff.Installing).detail)
+        assertEquals(Triple("Allow Ventus to update itself", "Open settings", UpdateRowAction.Permission), row(UpdateStatus.Available, UpdateHandoff.NeedsPermission))
         assertEquals(Triple("The download didn’t finish", "Try again", UpdateRowAction.Download), row(UpdateStatus.Available, UpdateHandoff.Failed))
         assertEquals(Triple("The download didn’t match the release", "Try again", UpdateRowAction.Download), row(UpdateStatus.Available, UpdateHandoff.Refused))
         assertEquals(Triple("Couldn’t check the download", "Try again", UpdateRowAction.Install), row(UpdateStatus.Available, UpdateHandoff.Unchecked))
@@ -372,7 +381,7 @@ class ReleaseCheckTest {
         val record = ReleaseCheck.parseDownloadRecord(kept)!!
         assertFalse(ReleaseCheck.downloadOutlivedBy(record, v("1.0.3")))
         assertTrue(ReleaseCheck.downloadOutlivedBy(record, v("1.0.4")))
-        assertTrue(ReleaseCheck.downloadOutlivedBy(record, v("1.0.5-nightly.1")))
+        assertTrue(ReleaseCheck.downloadOutlivedBy(record, v("1.0.5-pre.1")))
         assertEquals(CommittedInstall("1.0.4", "9"), ReleaseCheck.parseCommittedInstall(ReleaseCheck.committedInstallText("1.0.4", "9")))
         for (text in listOf("", "{}", """{"version":"1.0.04","session":"9"}""", """{"version":"1.0.4","session":9}""")) assertNull(text, ReleaseCheck.parseCommittedInstall(text))
     }

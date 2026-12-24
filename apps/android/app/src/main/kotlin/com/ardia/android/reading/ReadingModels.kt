@@ -28,6 +28,9 @@ interface OnDeviceModel {
 class CloudFailure(message: String) : Exception(message)
 
 interface CloudWriter {
+    /** Who writes, as the person knows them. */
+    val name: String get() = "ChatGPT"
+
     val isConnected: StateFlow<Boolean>
 
     suspend fun stream(instructions: String, prompt: String, onText: (String) -> Unit): String

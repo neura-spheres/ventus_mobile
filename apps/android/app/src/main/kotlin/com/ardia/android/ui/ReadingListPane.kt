@@ -230,7 +230,10 @@ private fun ReadingRow(
             menuItem(
                 text = { Text("Remove", color = scheme.error) },
                 leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) },
-                onClick = { onMenu(false); onRemove() },
+                onClick = {
+                    onMenu(false)
+                    DeleteQuestions.ask(DeleteQuestion("Remove from Reading List?", item.title.ifBlank { item.url }, action = "Remove", delete = onRemove))
+                },
             )
         }
     }

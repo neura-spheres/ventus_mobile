@@ -138,8 +138,10 @@ private fun SiteSearchEditor(browser: Browser, draft: SiteSearchDraft, onDone: (
             Row {
                 draft.id?.let { id ->
                     TextButton(onClick = {
-                        runCatching { browser.store.omnibox.removeSiteSearch(id) }
-                        onDone()
+                        DeleteQuestions.ask(DeleteQuestion("Delete This Site Search?", draft.name) {
+                            runCatching { browser.store.omnibox.removeSiteSearch(id) }
+                            onDone()
+                        })
                     }) { Text(SiteSearchWords.delete, color = scheme.error) }
                 }
                 TextButton(onClick = onDone) { Text(SiteSearchWords.cancel) }

@@ -2,33 +2,44 @@ package com.ardia.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
-import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
-import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
-import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
-import androidx.navigation3.runtime.NavEntry
-import androidx.navigation3.ui.NavDisplay
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.ardia.android.ArdiaRustApp
 import com.ardia.android.account.AccountPane
+import com.ardia.android.ai.AiNav
+import com.ardia.android.ai.AiPane
+import com.ardia.android.ai.AiProvider
+import com.ardia.android.ai.AiProviderPane
 import com.ardia.android.browse.Browser
 import com.ardia.android.sync.AndroidSync
 import com.ardia.android.sync.SyncSettingsPage
@@ -49,6 +60,7 @@ internal enum class SettingsPane(val title: String) {
     Passwords(PasswordsWords.title),
     Tabs("Tabs"),
     Appearance("Appearance"),
+    HomeScreen("Home Screen"),
     Theme("Theme"),
     Search("Search"),
     SearchEngine("Search Engine"),
@@ -59,7 +71,8 @@ internal enum class SettingsPane(val title: String) {
     FilterLists(FilterListWords.title),
     FilterList("Filter List"),
     MyFilters(FilterListWords.myFilters),
-    Experimental("Experimental"),
+    Ai("AI"),
+    AiProvider("Provider"),
     BrowseForMe("Browse for Me"),
     PinchToSummarize("Pinch to Summarize"),
     ClearData("Clear Browsing Data"),
@@ -93,96 +106,101 @@ internal fun MutableList<SettingsPane>.selectCategory(category: SettingsPane): B
     return true
 }
 
+/** What Settings opens with: the page something else asked for, over the list, or the list alone. */
+private fun firstPages(): List<SettingsPane> =
+    listOfNotNull(SettingsPane.Root, if (AppUpdates.takeAboutRequest()) SettingsPane.About else SettingsNav.take())
+
+/** Opens [pane], or goes back to it when it is open already. */
+internal fun MutableList<SettingsPane>.open(pane: SettingsPane) {
+    val at = indexOf(pane)
+    if (at < 0) add(pane) else subList(at + 1, size).clear()
+}
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun SettingsScreen(browser: Browser) {
-    val stack = rememberSaveable { mutableStateListOf(SettingsPane.Root) }
+    val stack = rememberSaveable { firstPages().toMutableStateList() }
     var shownFilterListId by rememberSaveable { mutableStateOf(FilterListsNav.shownId) }
     LaunchedEffect(shownFilterListId) {
         if (shownFilterListId != null) FilterListsNav.shownId = shownFilterListId
     }
+    // The open provider page has to be the same one when Android brings Ventus back after closing it.
+    rememberSaveable(saver = Saver<Unit, String>({ AiNav.shown.id }, { id -> AiProvider.of(id)?.let { AiNav.shown = it } })) {}
     val sync = (LocalContext.current.applicationContext as? ArdiaRustApp)?.sync?.collectAsState()?.value
     val pop: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else browser.closeSettings() }
     val push: (SettingsPane) -> Unit = {
-        stack.add(it)
+        stack.open(it)
         NativeTelemetry.countPublic(Counted.SettingsPanesOpened, browser.incognito.value)
     }
     val aboutPending by AppUpdates.aboutPending.collectAsState()
-    LaunchedEffect(aboutPending) {
-        if (aboutPending && AppUpdates.takeAboutRequest()) {
-            stack.clear()
-            stack.addAll(listOf(SettingsPane.Root, SettingsPane.General, SettingsPane.About))
-        }
-    }
     val navPending by SettingsNav.pending.collectAsState()
-    LaunchedEffect(navPending) {
-        val next = SettingsNav.take() ?: return@LaunchedEffect
+    LaunchedEffect(aboutPending, navPending) {
+        if (!aboutPending && navPending == null) return@LaunchedEffect
+        val pages = firstPages()
         stack.clear()
-        stack.addAll(listOf(SettingsPane.Root, next))
+        stack.addAll(pages)
     }
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
-    val strategy = rememberListDetailSceneStrategy<SettingsPane>(
-        directive = if (directive.maxHorizontalPartitions > 1) {
-            directive.copy(
-                horizontalPartitionSpacerSize = 0.dp,
-                defaultPanePreferredWidth = LocalWindowInfo.current.containerDpSize.width * 0.43f,
-            )
-        } else directive,
-        backNavigationBehavior = BackNavigationBehavior.PopLatest,
-    )
-    val split = strategy.directive.maxHorizontalPartitions > 1
+    val split = directive.maxHorizontalPartitions > 1
     val visibleStack = stack.toList()
     val selectedCategory = if (split) visibleStack.getOrNull(1) else null
-    val currentSplit by rememberUpdatedState(split)
-    val currentSelectedCategory by rememberUpdatedState(selectedCategory)
-    val currentSync by rememberUpdatedState(sync)
-    val currentFilterListId by rememberUpdatedState(shownFilterListId)
-    BackHandler(enabled = stack.size == 1) { browser.closeSettings() }
-    NavDisplay(
-        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
-        backStack = visibleStack,
-        onBack = pop,
-        sceneStrategies = listOf(strategy),
-        entryProvider = { destination ->
-            val metadata = if (destination == SettingsPane.Root) {
-                ListDetailSceneStrategy.listPane(detailPlaceholder = {
-                    EmptyState(ArdiaSymbols.gear, "Select a setting")
-                })
-            } else {
-                ListDetailSceneStrategy.detailPane()
-            }
-            val isTopLevelCategory = visibleStack.getOrNull(1) == destination
-            NavEntry(destination, metadata = metadata) { pane ->
-                val side = when {
-                    !currentSplit -> SettingsPaneSide.Single
-                    pane == SettingsPane.Root -> SettingsPaneSide.List
-                    else -> SettingsPaneSide.Detail
-                }
-                val hideBack = pane == SettingsPane.Root || (currentSplit && isTopLevelCategory)
-                CompositionLocalProvider(LocalSettingsPaneSide provides side) {
-                    SettingsDestination(
-                        pane,
-                        browser,
-                        currentSync,
-                        pop,
-                        push,
-                        hideBack,
-                        currentSelectedCategory,
-                        currentFilterListId,
-                        onOpenFilterList = {
-                            shownFilterListId = it
-                            FilterListsNav.shownId = it
-                        },
-                    ) { category ->
-                        if (stack.selectCategory(category)) {
-                            NativeTelemetry.countPublic(Counted.SettingsPanesOpened, browser.incognito.value)
-                        }
-                    }
+    val shownPane: @Composable (SettingsPane) -> Unit = { pane ->
+        val side = when {
+            !split -> SettingsPaneSide.Single
+            pane == SettingsPane.Root -> SettingsPaneSide.List
+            else -> SettingsPaneSide.Detail
+        }
+        CompositionLocalProvider(LocalSettingsPaneSide provides side) {
+            SettingsDestination(
+                pane,
+                browser,
+                sync,
+                pop,
+                push,
+                hideBack = pane == selectedCategory,
+                selectedCategory,
+                shownFilterListId,
+                onOpenFilterList = {
+                    shownFilterListId = it
+                    FilterListsNav.shownId = it
+                },
+            ) { category ->
+                if (stack.selectCategory(category)) {
+                    NativeTelemetry.countPublic(Counted.SettingsPanesOpened, browser.incognito.value)
                 }
             }
-        },
-    )
+        }
+    }
+    // The list and the open page stay the same ones when a phone turns or unfolds, with everything typed in them.
+    val kept = rememberSaveableStateHolder()
+    val shown by rememberUpdatedState(shownPane)
+    val list = remember(kept) { movableContentOf { kept.SaveableStateProvider("list") { shown(SettingsPane.Root) } } }
+    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        if (split) {
+            // A half-open book has its hinge between the two.
+            val hinge = directive.excludedBounds.firstOrNull()
+            val window = LocalWindowInfo.current.containerSize.width.toFloat()
+            val leftToRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+            val listWidth = if (hinge == null) window * LIST_SHARE else if (leftToRight) hinge.left else window - hinge.right
+            with(LocalDensity.current) {
+                Box(Modifier.width(listWidth.toDp())) { list() }
+                if (hinge != null) Spacer(Modifier.width(hinge.width.toDp()))
+            }
+        }
+        val pages = if (split) visibleStack.drop(1) else visibleStack
+        if (pages.isEmpty()) {
+            EmptyState(ArdiaSymbols.gear, "Select a setting")
+        } else {
+            PageStack(pages, onBack = pop, Modifier.weight(1f).fillMaxHeight(), kept) { pane ->
+                // On its way out while the window became wide, the list is beside the page already.
+                if (pane != SettingsPane.Root) shownPane(pane) else if (!split) list()
+            }
+        }
+    }
+    BackHandler(enabled = split && stack.size == 2, onBack = pop)
 }
+
+private const val LIST_SHARE = 0.43f
 
 @Composable
 private fun SettingsDestination(
@@ -221,6 +239,7 @@ private fun SettingsDestination(
             SettingsPane.Passwords -> PasswordsPane(syncOffered = sync != null, openSync = { push(SettingsPane.Sync) })
             SettingsPane.Tabs -> TabsPane(browser)
             SettingsPane.Appearance -> CompositionLocalProvider(LocalSettingsPush provides push) { AppearancePane(browser, sync, push) }
+            SettingsPane.HomeScreen -> HomeScreenPane()
             SettingsPane.Theme -> ThemeSettingsPane(browser, sync)
             SettingsPane.Search -> SearchPane(browser, push)
             SettingsPane.SearchEngine -> SearchEnginePane(browser)
@@ -237,8 +256,9 @@ private fun SettingsDestination(
             )
             SettingsPane.FilterList -> FilterListPane(browser, shownFilterListId ?: FilterListsNav.shownId, done = pop)
             SettingsPane.MyFilters -> MyFiltersPane(browser)
-            SettingsPane.Experimental -> ExperimentalPane(browser, push)
-            SettingsPane.BrowseForMe -> com.ardia.android.reading.BrowseForMeSettingsPane(browser.reading)
+            SettingsPane.Ai -> AiPane(browser, push)
+            SettingsPane.AiProvider -> AiProviderPane(browser, done = pop)
+            SettingsPane.BrowseForMe -> com.ardia.android.reading.BrowseForMeSettingsPane(browser.reading) { push(SettingsPane.Ai) }
             SettingsPane.PinchToSummarize -> PinchToSummarizePane(browser)
             SettingsPane.ClearData -> ClearDataPane(browser, done = pop)
             SettingsPane.About -> AboutPane(browser, open = push)

@@ -7,12 +7,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.ardia.android.browse.SearchOrigin
-import kotlin.math.max
 
 class SearchAnchors {
     private val rects = HashMap<SearchOrigin, Rect>()
@@ -53,49 +60,41 @@ fun Modifier.searchAnchor(origin: SearchOrigin): Modifier = composed {
 
 private class PlacedRect(var rect: Rect? = null)
 
+fun smoothStep(value: Float): Float {
+    val t = value.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** The search panel is one shape that grows out of the control that opened it and shrinks back into it. */
 object SearchMorph {
     const val SCRIM_ALPHA = 0.32f
-    const val NO_ANCHOR_WIDTH_SHARE = 0.6f
-    const val TUCK_DROP = 36f
-    private const val FIELD_REVEAL_FROM = 0.6f
-    private const val PANEL_SOLID_FROM = 0.3f
 
-    fun openSpec(reduceMotion: Boolean): AnimationSpec<Float> =
-        if (reduceMotion) BrowserMotion.fade.spec() else BrowserMotion.snap.spec(visibilityThreshold = 0.001f)
-
-    fun leadFrame(anchor: Rect?, field: Rect): Rect {
-        if (anchor != null && anchor.width > 0f && anchor.height > 0f) return anchor
-        val width = field.width * NO_ANCHOR_WIDTH_SHARE
-        val left = field.center.x - width / 2f
-        val top = field.top + TUCK_DROP
-        return Rect(left, top, left + width, top + field.height)
+    fun spec(open: Boolean, reduceMotion: Boolean): AnimationSpec<Float> = when {
+        reduceMotion -> BrowserMotion.fade.spec()
+        open -> BrowserMotion.morph.spec(visibilityThreshold = 0.001f)
+        else -> BrowserMotion.settle.spec(visibilityThreshold = 0.004f)
     }
 
-    fun morphFrame(lead: Rect, field: Rect, progress: Float): Rect {
-        val left = lead.left + (field.left - lead.left) * progress
-        val top = lead.top + (field.top - lead.top) * progress
-        val width = max(lead.width + (field.width - lead.width) * progress, 0f)
-        val height = max(lead.height + (field.height - lead.height) * progress, 0f)
-        return Rect(left, top, left + width, top + height)
+    /** Where the shape starts: the control, or a lower panel at the same edge when there is none on screen. */
+    fun leadFrame(anchor: Rect?, panel: Rect, atTop: Boolean = false): Rect = when {
+        anchor != null && anchor.width > 0f && anchor.height > 0f -> anchor
+        atTop -> panel.copy(bottom = panel.bottom - panel.height / 3f)
+        else -> panel.copy(top = panel.top + panel.height / 3f)
     }
 
-    fun openingFrame(anchor: Rect, fieldAtStart: Rect, field: Rect, progress: Float): Rect =
-        morphFrame(anchor.translate(0f, field.top - fieldAtStart.top), field, progress)
+    fun frame(lead: Rect, panel: Rect, progress: Float): Rect = lerp(lead, panel, progress.coerceIn(0f, 1f))
 
-    fun panelAlpha(progress: Float): Float = smoothStep(progress / PANEL_SOLID_FROM)
+    fun panelAlpha(progress: Float): Float = smoothStep(progress / 0.15f)
 
-    fun scrimAlpha(dim: Float): Float = dim.coerceIn(0f, 1f) * SCRIM_ALPHA
+    fun fieldAlpha(progress: Float): Float = smoothStep((progress - 0.1f) / 0.4f)
 
-    private fun smoothStep(value: Float): Float {
-        val t = value.coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
-    }
+    fun contentAlpha(progress: Float): Float = smoothStep((progress - 0.35f) / 0.6f)
 
-    fun fieldAlpha(anchored: Boolean, progress: Float): Float =
-        if (!anchored) 1f else smoothStep((progress - FIELD_REVEAL_FROM) / (1f - FIELD_REVEAL_FROM))
+    fun scrimAlpha(progress: Float): Float = progress.coerceIn(0f, 1f) * SCRIM_ALPHA
+}
 
-    fun capsuleAlpha(progress: Float): Float =
-        smoothStep(progress / FIELD_REVEAL_FROM) * (1f - fieldAlpha(anchored = true, progress))
-
-    fun riseOffset(progress: Float, height: Float): Float = (1f - progress.coerceIn(0f, 1f)) * height / 3f
+/** Clips the panel to [frame]. The corners at the edge of the screen are pushed past it as it opens, so the finished panel sits flat. */
+class PanelShape(private val frame: Rect, private val radius: Float, private val progress: Float, private val atTop: Boolean = false) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(RoundRect(if (atTop) frame.copy(top = frame.top - radius * progress) else frame.copy(bottom = frame.bottom + radius * progress), CornerRadius(radius)))
 }

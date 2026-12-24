@@ -447,7 +447,7 @@ class PageMediaDocumentTest {
             root.__ardiaRelayMediaDocument(current.id, "removed-nonce");
             console.log(JSON.stringify({ messages, oldId: previous.id, newId: current.id }));
         """.trimIndent()
-        val process = ProcessBuilder("node", "-e", driver, PageMediaDocument.script)
+        val process = ProcessBuilder("node", "-e", nodeArgument(driver), nodeArgument(PageMediaDocument.script))
             .redirectErrorStream(true).start()
         val exited = process.waitFor(15, TimeUnit.SECONDS)
         if (!exited) process.destroyForcibly()

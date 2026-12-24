@@ -831,6 +831,7 @@ internal class WebViewPage(
             ).also { mediaDocument = it }
         } else null
         if (documents != null) {
+            WebViewCompat.addDocumentStartJavaScript(web, engine.scripts.devicePosture, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(web, TouchScrollers.script, setOf("*"))
             WebViewCompat.addDocumentStartJavaScript(web, PageBlobs.script, setOf("*"))
             PageMediaScript.load(engine.appContext.assets, engine.mediaKeepsPlaying())?.let { WebViewCompat.addDocumentStartJavaScript(web, it, setOf("*")) }
@@ -859,6 +860,7 @@ internal class WebViewPage(
                             }, 100L)
                         }
                     }
+                    data == PagePosture.MESSAGE -> postureAsked(reply, isMainFrame)
                     data == PageScripts.NIGHT_SHADE_MESSAGE -> {
                         val host = BrowserUrl.host(origin.toString())
                         val sites = engine.sitePreferences
@@ -874,6 +876,24 @@ internal class WebViewPage(
                 }
             }
         }
+    }
+
+    /** The frames of the page on show that want to hear about the device being folded. */
+    private val postureFrames = LinkedHashSet<JavaScriptReplyProxy>()
+
+    private fun postureAsked(reply: JavaScriptReplyProxy, isMainFrame: Boolean) {
+        if (!engine.posture.folds) return
+        if (isMainFrame) postureFrames.clear()
+        postureFrames += reply
+        tellPosture(reply)
+    }
+
+    internal fun tellPosture() = postureFrames.toList().forEach(::tellPosture)
+
+    @SuppressLint("RequiresFeature")
+    private fun tellPosture(reply: JavaScriptReplyProxy) {
+        // A frame that has gone since can't be told anything any more.
+        runCatching { reply.postMessage(engine.posture.message) }.onFailure { postureFrames -= reply }
     }
 
     @SuppressLint("RequiresFeature")
@@ -975,6 +995,7 @@ internal class WebViewPage(
         scriptlets.forget()
         nightShadeSource = null
         nightShadeUrl = null
+        postureFrames.clear()
         blobs.reset()
         sound.reset()
         installedStart = null
@@ -995,7 +1016,7 @@ internal class WebViewPage(
         progressThrottle.reset()
         scrollTracker.reset()
         scrollSource = ROOT_SCROLLER
-        update { it.nextNavigation().copy(isLive = false, isLoading = false, progress = 0f, hasBottomBar = false, bottomBarColor = null) }
+        update { it.nextNavigation().copy(isLive = false, isLoading = false, progress = 0f, hasBottomBar = false, bottomBarColor = null, topColor = null) }
     }
 
     private fun prepareAppNavigation(web: WebView, url: String) {
@@ -1136,6 +1157,7 @@ internal class WebViewPage(
                 favicon = null,
                 themeColor = null,
                 backgroundColor = null,
+                topColor = null,
                 hasBottomBar = false,
                 bottomBarColor = null,
                 scrollDirection = ScrollDirection.Up,
@@ -1308,6 +1330,7 @@ internal class WebViewPage(
                 title = ErrorPages.titleOnFailure(pageTitle.at(url), pageTitle.url, url),
                 themeColor = null,
                 backgroundColor = null,
+                topColor = null,
                 hasBottomBar = false,
                 bottomBarColor = null,
             )
@@ -1586,15 +1609,16 @@ internal class WebViewPage(
             fun text(key: String): String? = if (look.isNull(key)) null else look.optString(key).ifEmpty { null }
             val hasBottomBar = look.optBoolean("bottomBar", false)
             val bottomBarColor = PageColors.parseCss(text("bottomBarColor"))
+            val topColor = PageColors.parseCss(text("topColor"))
             if (!pageFinished) {
-                update { it.copy(hasBottomBar = hasBottomBar, bottomBarColor = bottomBarColor) }
+                update { it.copy(hasBottomBar = hasBottomBar, bottomBarColor = bottomBarColor, topColor = topColor) }
                 return@evaluateJavascript
             }
             val favicon = text("icon") ?: Uri.parse(url).buildUpon().encodedPath("/favicon.ico").encodedQuery(null).fragment(null).build().toString()
             val theme = PageColors.parseCss(text("theme"))
             val background = PageColors.parseCss(text("background"))
             reportsContent = look.optBoolean("content", false)
-            update { it.copy(faviconUrl = favicon, themeColor = theme, backgroundColor = background, hasBottomBar = hasBottomBar, bottomBarColor = bottomBarColor) }
+            update { it.copy(faviconUrl = favicon, themeColor = theme, backgroundColor = background, hasBottomBar = hasBottomBar, bottomBarColor = bottomBarColor, topColor = topColor) }
         }
     }
 

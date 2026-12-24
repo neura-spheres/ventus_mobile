@@ -2,8 +2,33 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
-## Unreleased
+## 1.0.1 - 2026-12-25
 
+- Redesigned the home screen with a wallpaper, clock, date, greeting and search box, all on clear glass. Recent History and Bookmarks stay where they were.
+- Added Settings, Home Screen. Pick a new nature photo every day, one of 20 photos, your own picture or a color, choose a clock style, and turn each part on or off.
+- Added a choice to keep the address bar at the top, under Settings, Appearance. It shrinks to a thin strip when you scroll. Bottom is still the default.
+- Added a question before anything is deleted. Single deletes can skip it. Deleting everything always asks.
+- Added Delete All to History and Downloads.
+- Fixed the keyboard closing right after it opened on some sites, such as Google's AI search.
+- Fixed the address bar riding on top of the keyboard while typing in a page.
+- Fixed the floating bar covering a site's own bottom bar, such as the one on X. The site's bar now sits above it.
+- Rebuilt the movement in and out of settings pages. Pages slide in, and follow your finger as a rounded card when you swipe back.
+- Fixed settings losing what you had typed when a phone turns or unfolds.
+- Changed every AI feature, such as Tidy Tabs and Summarize Page, to the Ventus AI icon.
+
+## 1.0.0 - 2026-12-24
+
+The first public release.
+
+- Added AI search. Browse for Me is a row in the address bar's list that answers with a full results page: pictures, sections, tables, sources and related searches.
+- Added AI providers under Settings, AI: ChatGPT plans, OpenAI, Claude, Gemini, OpenRouter, Ollama and compatible services. Keys stay encrypted on the phone.
+- Added the Device Posture API, so sites can adapt to a phone that is folded partway. Style sheets from another site that doesn't share them are left alone.
+- Added updates inside the app. New versions download in the background, and Ventus asks before it restarts. Beta versions are optional.
+- Rebuilt the bar as three floating pieces of glass: tabs, address and new tab. They shrink into one small capsule when you scroll down.
+- Added the Glass style to bars, menus and sheets, with settings for opacity and blur. The bar turns light or dark to suit the page behind it.
+- Replaced the icons with the set Ventus uses on the desktop, and restyled the switches and sliders.
+- Changed the default colors to neutral surfaces with a blue accent. A color you pick tints buttons and links, not the glass.
+- Fixed slow, uneven movement when the address bar opened and the keyboard came up.
 - Started the Android app from Ardia's open-source code, without its desktop, iPhone and website parts.
 - Reduced the Rust workspace to the crates the Android app uses.
 - Wrote the documentation for Ventus Mobile.

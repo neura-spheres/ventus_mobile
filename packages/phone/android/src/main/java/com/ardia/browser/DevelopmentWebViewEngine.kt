@@ -37,6 +37,7 @@ class DevelopmentWebViewEngine(
     internal val appContext: Context = context.applicationContext
     internal val mainHandler = Handler(Looper.getMainLooper())
     internal val scripts = PageScriptSources(appContext.assets)
+    internal val posture = PagePosture(appContext) { for (id in roster.liveIds) roster.page(id)?.tellPosture() }
     private val mediaKeeper = PageMediaKeeper()
     internal val roster = LivePageRoster<WebViewPage>(liveLimit) { mediaKeeper.kept(SystemClock.uptimeMillis()).alsoKeeping(shownPage.visible() + inUse.ids) }
     var onPageMedia: ((Map<String, Any?>) -> Unit)? = null
@@ -367,6 +368,7 @@ class DevelopmentWebViewEngine(
 
     override fun attach(activity: Context) {
         hostActivity = activity
+        (activity as? Activity)?.let(posture::watch)
         applyPageNight()
     }
 
@@ -375,6 +377,7 @@ class DevelopmentWebViewEngine(
         if (hostActivity !== activity) return
         spare.discard()
         hostActivity = null
+        posture.leave()
         applyPageNight()
     }
 

@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class TalkVoiceFolderTest {
@@ -70,6 +71,7 @@ class TalkVoiceFolderTest {
 
     @Test
     fun theStagedCopyHoldsTheBytesThatWereHashedAndALaterLoadReadsNothing() {
+        assumeTrue("Windows has no change times, folder links or read locks like Android's", File.separatorChar == '/')
         val root = Files.createTempDirectory("talk-stage").toFile()
         val source = File(root, "source").apply { lay(this) }
         val link = File(root, "link").toPath()
@@ -514,6 +516,7 @@ class TalkVoiceFolderTest {
 
     @Test
     fun aStagedVoiceIsHashedOncePerProcessUntilAFileChanges() {
+        assumeTrue("Windows has no change times, folder links or read locks like Android's", File.separatorChar == '/')
         val root = Files.createTempDirectory("talk-verify-once").toFile()
         val store = File(root, "store")
         val hashed = Collections.synchronizedList(mutableListOf<File>())

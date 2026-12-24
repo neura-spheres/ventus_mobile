@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.ardia.android.BuildConfig
@@ -36,7 +37,13 @@ data class AppUpdateState(
     val handoff: UpdateHandoff? = null,
     val progress: Double? = null,
     val seenVersion: String? = null,
-)
+    val beta: Boolean = false,
+    val automatic: Boolean = true,
+    val promptedVersion: String? = null,
+) {
+    /** The version to ask about once it is ready, unless that was already done. */
+    val prompt: String? get() = offer?.version?.takeIf { handoff == UpdateHandoff.Ready && it != promptedVersion }
+}
 
 object AppUpdates {
     const val UPDATE_NEXT_CHECK_KEY = "app_update_next_check_at"
@@ -45,6 +52,9 @@ object AppUpdates {
     const val UPDATE_DOWNLOAD_KEY = "app_update_download"
     const val UPDATE_COMMITTED_KEY = "app_update_committed"
     const val UPDATE_SEEN_KEY = "app_update_seen_version"
+    private const val UPDATE_BETA_KEY = "app_update_beta"
+    private const val UPDATE_AUTOMATIC_KEY = "app_update_automatic"
+    private const val UPDATE_PROMPTED_KEY = "app_update_prompted_version"
     private const val PREFS = "ardia_app_update"
     private const val RELEASE_VERSION_RESOURCE = "ardia_release_version"
     private const val LAUNCH_QUIET_MS = 8_000L
@@ -58,6 +68,7 @@ object AppUpdates {
     private var context: Context? = null
     private var scope: CoroutineScope? = null
     private var openSettings: (() -> Unit)? = null
+    private var saveTabs: () -> Unit = {}
     private var installed: AndroidRelease? = null
     private var started = false
     private var front: WeakReference<Activity>? = null
@@ -88,15 +99,23 @@ object AppUpdates {
         return ReleaseCheck.installedReleaseVersion(releaseVersion, BuildConfig.DEBUG, BuildConfig.ARDIA_SELF_UPDATE_ENABLED)
     }
 
-    fun start(app: Context, owner: CoroutineScope, open: () -> Unit) {
+    fun start(app: Context, owner: CoroutineScope, saveTabs: () -> Unit, open: () -> Unit) {
         if (started) return
         val version = installedVersionOf(app) ?: return
         started = true
         context = app.applicationContext
         scope = owner
         openSettings = open
+        this.saveTabs = saveTabs
         installed = version
-        stateFlow.update { it.copy(seenVersion = readStored(UPDATE_SEEN_KEY)?.takeIf(String::isNotEmpty)) }
+        stateFlow.update {
+            it.copy(
+                seenVersion = readStored(UPDATE_SEEN_KEY)?.takeIf(String::isNotEmpty),
+                beta = readStored(UPDATE_BETA_KEY)?.toBoolean() ?: (version.channel == ReleaseChannel.PreRelease),
+                automatic = readStored(UPDATE_AUTOMATIC_KEY)?.toBoolean() ?: true,
+                promptedVersion = readStored(UPDATE_PROMPTED_KEY),
+            )
+        }
         watchUpdateDownloads(app.applicationContext, owner)
         owner.launch { handleLaunchInstallRequest() }
         owner.launch {
@@ -124,13 +143,17 @@ object AppUpdates {
         }
         awayFromFront = false
         launchCheckDeferred = false
-        owner.launch { returnedToFront() }
+        owner.launch {
+            returnedToFront()
+            downloadQuietly()
+        }
         checkIfDue()
     }
 
     fun leftFront() {
         front = null
         awayFromFront = true
+        refreshShownDownload()
     }
 
     fun takeAboutRequest(): Boolean = aboutPendingFlow.value.also { aboutPendingFlow.value = false }
@@ -149,6 +172,51 @@ object AppUpdates {
     private fun count(field: Counted) = NativeTelemetry.count(field)
 
     fun dotShown(state: AppUpdateState): Boolean = offered && ReleaseCheck.updateDotShown(state.status, state.offer, state.seenVersion)
+
+    fun setBeta(on: Boolean) {
+        writeStored(UPDATE_BETA_KEY, on.toString())
+        stateFlow.update { it.copy(beta = on) }
+        scope?.launch {
+            // A beta that was waiting goes away with the switch, even before the next check can finish.
+            val waiting = stateFlow.value.offer
+            if (!on && waiting != null && AndroidRelease.parse(waiting.version)?.let { ReleaseCheck.offeredTo(false, it) } != true) dropOffer()
+            installed?.let { runCheck(it) }
+        }
+    }
+
+    fun setAutomatic(on: Boolean) {
+        writeStored(UPDATE_AUTOMATIC_KEY, on.toString())
+        stateFlow.update { it.copy(automatic = on) }
+        scope?.launch { downloadQuietly() }
+    }
+
+    fun promptShown(version: String) {
+        writeStored(UPDATE_PROMPTED_KEY, version)
+        stateFlow.update { it.copy(promptedVersion = version) }
+    }
+
+    private suspend fun dropOffer() {
+        readyNotified = null
+        verified = null
+        installing = null
+        pendingConfirm = null
+        writeStored(UPDATE_COMMITTED_KEY, "")
+        storedDownload()?.let { prev ->
+            if (isCurrent(prev.id)) forgetDownload()
+            discard(prev.id)
+        }
+        stateFlow.update { it.copy(status = UpdateStatus.Idle, offer = null, handoff = null, progress = null) }
+    }
+
+    /** Fetches an update by itself, on Wi-Fi only. */
+    private suspend fun downloadQuietly() {
+        val current = stateFlow.value
+        val offer = current.offer ?: return
+        if (!current.automatic || current.handoff != null || current.status != UpdateStatus.Available || storedDownload() != null) return
+        val connection = context?.getSystemService(ConnectivityManager::class.java) ?: return
+        if (connection.activeNetwork == null || connection.isActiveNetworkMetered) return
+        startDownload(offer, asked = false)
+    }
 
     fun markUpdateSeen() {
         val current = stateFlow.value
@@ -193,7 +261,10 @@ object AppUpdates {
             val known = ReleaseCheck.parseUnpublished(readStored(UPDATE_UNPUBLISHED_KEY), startedAt).let { memo ->
                 if (trackedVersion == null) memo else memo - trackedVersion
             }
-            val result = ReleaseCheck.findUpdate(version, { url -> fetch.gitHubJson(url, deadline) }, known)
+            val beta = stateFlow.value.beta
+            val result = ReleaseCheck.findUpdate(version, { url -> fetch.gitHubJson(url, deadline) }, known, beta)
+            // The switch was turned meanwhile, which started a check of its own.
+            if (stateFlow.value.beta != beta) return
             val now = System.currentTimeMillis()
             if (result.unpublished.isNotEmpty()) writeStored(UPDATE_UNPUBLISHED_KEY, ReleaseCheck.unpublishedText(ReleaseCheck.rememberUnpublished(known, result.unpublished, now)))
             val next = ReleaseCheck.nextCheckAt(result, now)
@@ -214,6 +285,7 @@ object AppUpdates {
                 if (retired) writeStored(UPDATE_NEXT_CHECK_KEY, next?.toString() ?: "")
                 val same = showOffer(result.offer, UpdateStatus.Available)
                 if (storedDownload()?.version == result.offer.version && !same) refreshDownload(false)
+                downloadQuietly()
                 return
             }
             writeStored(UPDATE_NEXT_CHECK_KEY, next?.toString() ?: "")
@@ -279,17 +351,17 @@ object AppUpdates {
         return runCatching { AppUpdateHandoff.openInstallPermission(app, frontActivity()) }.getOrDefault(false)
     }
 
-    private suspend fun handOff(url: String, title: String): HandOffResult {
+    private suspend fun handOff(url: String, title: String, asked: Boolean): HandOffResult {
         val activity = frontActivity()
-        return ReleaseCheck.handOffResultOf(native(null) { AppUpdateHandoff.start(it, activity, url, title) })
+        return ReleaseCheck.handOffResultOf(native(null) { AppUpdateHandoff.start(it, activity, url, title, wifiOnly = !asked) })
     }
 
-    private suspend fun startDownload(offer: OfferedRelease) {
+    private suspend fun startDownload(offer: OfferedRelease, asked: Boolean = true) {
         val request = ReleaseCheck.updateDownloadRequest(offer) ?: return
         if (startingDownload) return
         startingDownload = true
         try {
-            count(Counted.AppUpdateOffersOpened)
+            if (asked) count(Counted.AppUpdateOffersOpened)
             storedDownload()?.let { prev ->
                 forgetDownload()
                 discard(prev.id)
@@ -300,7 +372,7 @@ object AppUpdates {
             pendingConfirm = null
             pendingInstallDownload = null
             earlyInstallStatus = null
-            when (val result = handOff(request.url, request.title)) {
+            when (val result = handOff(request.url, request.title, asked)) {
                 is HandOffResult.Downloading -> {
                     if (stateFlow.value.offer?.version != offer.version) {
                         discard(result.id)
@@ -313,7 +385,7 @@ object AppUpdates {
                     }
                     stateFlow.update { it.copy(progress = null) }
                     setHandoff(offer.version, UpdateHandoff.Downloading)
-                    runCatching { AppUpdateHandoff.askForNotifications(frontActivity()) }
+                    if (asked) runCatching { AppUpdateHandoff.askForNotifications(frontActivity()) }
                     refreshDownload(false)
                 }
                 HandOffResult.Browser -> {
@@ -415,11 +487,15 @@ object AppUpdates {
             val sha256 = verifyDownloaded(offer, id) ?: return
             if (!isCurrent(id)) return
             earlyInstallStatus = null
+            saveTabs()
+            // Android closes the app as soon as this goes through, so what the next version needs to know is written first.
+            writeStored(UPDATE_COMMITTED_KEY, ReleaseCheck.committedInstallText(offer.version, "0"))
             native<Any?>("failed") { AppUpdateHandoff.installVerified(it, request.fileName, sha256, id) }
         } finally {
             if (pendingInstallDownload == id) pendingInstallDownload = null
         }
         val outcome = ReleaseCheck.installOutcomeOf(answer)
+        if (outcome != InstallOutcome.Installing) writeStored(UPDATE_COMMITTED_KEY, "")
         if (!isCurrent(id)) return
         when (outcome) {
             InstallOutcome.Refused -> {
@@ -504,8 +580,9 @@ object AppUpdates {
     private suspend fun notifyReady(offer: OfferedRelease, id: String) {
         val request = ReleaseCheck.updateDownloadRequest(offer) ?: return
         noticeLock.withLock {
-            if (readyNotified == id || !isCurrent(id)) return
-            val posted = native(false) { AppUpdateHandoff.notifyReady(it, request.fileName, ReleaseCheck.updateReadyMessage(offer), "Tap to install.") }
+            // In the app, the prompt says it.
+            if (readyNotified == id || !isCurrent(id) || inFront()) return
+            val posted = native(false) { AppUpdateHandoff.notifyReady(it, request.fileName, ReleaseCheck.updateReadyMessage(offer), "Tap to restart and update.") }
             if (posted && isCurrent(id)) readyNotified = id
         }
     }
@@ -521,7 +598,7 @@ object AppUpdates {
             return
         }
         val candidate = AndroidRelease.parse(record.version)
-        if (candidate == null || !ReleaseCheck.offeredOnChannel(version.channel, candidate)) {
+        if (candidate == null || !ReleaseCheck.offeredTo(stateFlow.value.beta, candidate)) {
             writeStored(UPDATE_COMMITTED_KEY, "")
             if (isCurrent(record.id)) forgetDownload()
             discard(record.id)
@@ -622,6 +699,13 @@ object AppUpdates {
     private fun copyLink(url: String) {
         val app = context ?: return
         runCatching { app.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Ventus", url)) }
+    }
+
+    /** Whether the version now running was installed from inside the app, which should then open again. */
+    fun wasOwnInstall(app: Context): Boolean {
+        val version = installedVersionOf(app) ?: return false
+        val stored = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return ReleaseCheck.parseCommittedInstall(stored.getString(UPDATE_COMMITTED_KEY, null))?.version == version.text
     }
 
     private fun takeInstallRequest(): Boolean {

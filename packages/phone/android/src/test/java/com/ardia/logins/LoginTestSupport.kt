@@ -1,5 +1,6 @@
 package com.ardia.logins
 
+import com.ardia.browser.nodeArgument
 import com.ardia.sync.LoginConnection
 import com.ardia.sync.PasswordKeyWrapper
 import com.ardia.sync.SyncedLogin
@@ -221,7 +222,7 @@ object SharedFixtures {
     fun runNode(arguments: List<String>, input: ByteArray? = null, seconds: Long = 60): String {
         val errors = File.createTempFile("node-errors", ".txt")
         try {
-            val process = ProcessBuilder(listOf("node") + arguments).redirectError(errors).start()
+            val process = ProcessBuilder(listOf("node") + arguments.map(::nodeArgument)).redirectError(errors).start()
             val output = java.io.ByteArrayOutputStream()
             val reader = Thread { runCatching { process.inputStream.copyTo(output) } }.apply { isDaemon = true }
             reader.start()

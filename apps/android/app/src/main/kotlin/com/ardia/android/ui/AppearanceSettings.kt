@@ -21,10 +21,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +51,7 @@ import com.ardia.android.browse.Browser
 import com.ardia.android.theme.LocalAppDark
 import com.ardia.android.theme.FALLBACK_SEED
 import com.ardia.android.theme.MaterialType
+import com.ardia.android.theme.glassSamplePage
 import com.ardia.android.theme.brandLook
 import com.ardia.android.theme.ThemeChoice
 import com.ardia.android.theme.accentOf
@@ -86,7 +86,7 @@ internal val presetColors = ProfileLook.Preset.entries.map { it.key }
 
 private const val MAX_THEME_STOPS = 3
 
-private val interfaceStyles = listOf("material" to "Material 3", "classic" to "Classic")
+private val interfaceStyles = listOf("material" to "Glass", "classic" to "Classic")
 
 private val barTints = listOf("bar" to "Whole Bar", "plus" to "New Tab Button", "none" to "None")
 
@@ -98,6 +98,7 @@ private val schemeNames = listOf("matchMac" to "Match My Mac", "system" to "Syst
 
 internal object AppearanceWords {
     const val interfaceStyle = "Interface style"
+    const val addressBar = "Address Bar"
     const val color = "Color"
     const val dynamicColors = "Dynamic Colors"
     const val wallpaperFooter = "Uses your device wallpaper colors."
@@ -106,7 +107,6 @@ internal object AppearanceWords {
     const val editTheme = "Edit Theme"
     const val matchMyMac = "Match My Mac"
     const val glass = "Glass"
-    const val clarity = "Clarity"
     const val barMatch = "Match Bar to Page"
     const val barMatchFooter = "When off, the bar stays light or dark with the app."
     const val barTint = "Bar Tint"
@@ -125,14 +125,6 @@ internal fun androidInterfaceStyleChange(material: Boolean, interfaceStyle: Stri
     if (choice == "material") return if (material) null else InterfaceStyleChange(materialYou = true)
     if (!material && interfaceStyle == "classic") return null
     return InterfaceStyleChange(interfaceStyle = if (interfaceStyle == "classic") null else "classic", materialYou = if (material) false else null)
-}
-
-internal enum class GlassClarityOffer { Adjustable, Reduced, Hidden }
-
-internal fun glassClarityOffer(material: Boolean, interfaceStyle: String, reduceTransparency: Boolean): GlassClarityOffer = when {
-    material || interfaceStyle != "glass" -> GlassClarityOffer.Hidden
-    reduceTransparency -> GlassClarityOffer.Reduced
-    else -> GlassClarityOffer.Adjustable
 }
 
 internal fun offeredScheme(choice: String, offersSync: Boolean): String = if (offersSync || choice != "matchMac") choice else "system"
@@ -161,28 +153,17 @@ private fun paletteOf(theme: StoredTheme, dark: Boolean): List<Color> =
 private val rainbow = listOf(0.0, 0.17, 0.33, 0.5, 0.67, 0.83).map { LookRgb.fromHsl(it, 0.75, 0.6).color }
 
 @Composable
-internal fun AppearancePreviewCard(choice: ThemeChoice, interfaceStyle: String, clarity: Double) {
+internal fun AppearancePreviewCard(choice: ThemeChoice) {
     val dark = LocalAppDark.current
     val synced = LocalSyncedLook.current
     val own = remember(choice, synced, dark) { choice.themeAt(dark, synced) }
     val look = remember(choice, own, synced) { lookOf(choice, own, synced) }
     val scheme = MaterialTheme.colorScheme
-    val pageDark = dark
-    val pageColor = if (pageDark) scheme.surfaceContainerLowest else scheme.surface
-    val ink = if (pageDark) scheme.onSurface else scheme.onSurface
+    val pageColor = if (dark) scheme.surfaceContainerLowest else scheme.surface
+    val ink = scheme.onSurface
     val swatch = look.swatchColor
-    val barDark = if (choice.barMatchesPage) pageDark else dark
-    val isGlass = !choice.material && interfaceStyle == "glass"
-    val barFill = when {
-        choice.material -> scheme.surfaceContainerHigh
-        isGlass -> androidx.compose.ui.graphics.lerp(
-            if (barDark) Color.Black.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.65f),
-            swatch.copy(alpha = 0.35f),
-            (1f - clarity.toFloat()).coerceIn(0f, 1f) * 0.5f,
-        )
-        else -> if (barDark) scheme.surfaceContainerHighest else scheme.surfaceContainerLow
-    }
-    val barInk = if (choice.material) scheme.onSurface else if (barDark) Color.White else Color.Black
+    val barFill = if (dark) scheme.surfaceContainerHighest else scheme.surfaceContainerLow
+    val barInk = if (dark) Color.White else Color.Black
     Column(
         Modifier
             .fillMaxWidth()
@@ -210,7 +191,7 @@ internal fun AppearancePreviewCard(choice: ThemeChoice, interfaceStyle: String, 
             Modifier
                 .fillMaxWidth()
                 .height(50.dp)
-                .background(if (choice.material) scheme.surfaceContainer else swatch)
+                .background(swatch)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -268,7 +249,6 @@ internal fun InterfaceStyleGroup(browser: Browser, choice: ThemeChoice, interfac
 
 @Composable
 private fun InterfaceSpecimen(id: String, label: String, choice: ThemeChoice, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val uiScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val dark = LocalAppDark.current
     val requested = choice.copy(material = id == "material")
@@ -277,6 +257,13 @@ private fun InterfaceSpecimen(id: String, label: String, choice: ThemeChoice, se
     val look = remember(requested, own, synced) { lookOf(requested, own, synced) }
     val scheme = if (requested.material) schemeFor(context, requested, dark) else classicScheme(accentOf(own, look, dark), look, dark)
     val accent = if (requested.material) scheme.primary else look.swatchColor
+    ChoiceSpecimen(label, selected, modifier, onClick) { StyleThumb(id = id, scheme = scheme, swatch = accent) }
+}
+
+/** A small picture of a choice, with its name and a check under it. */
+@Composable
+internal fun ChoiceSpecimen(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit, picture: @Composable () -> Unit) {
+    val uiScheme = MaterialTheme.colorScheme
     Column(
         modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -288,7 +275,7 @@ private fun InterfaceSpecimen(id: String, label: String, choice: ThemeChoice, se
                 .border(2.dp, if (selected) uiScheme.primary else Color.Transparent, Corners.field)
                 .padding(3.dp),
         ) {
-            StyleThumb(id = id, scheme = scheme, swatch = accent)
+            picture()
         }
         Text(
             label,
@@ -347,6 +334,52 @@ private fun StyleThumb(id: String, scheme: ColorScheme, swatch: Color) {
         ) {
             Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(barFill))
         }
+    }
+}
+
+@Composable
+internal fun AddressBarGroup() {
+    val context = LocalContext.current
+    SettingsGroup(header = AppearanceWords.addressBar) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp).selectableGroup().semantics { contentDescription = AppearanceWords.addressBar },
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                listOf(false to "Bottom", true to "Top").forEach { (top, label) ->
+                    ChoiceSpecimen(label, AddressBarPlace.top == top, Modifier.weight(1f), { AddressBarPlace.choose(context, top) }) { AddressBarThumb(top) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddressBarThumb(top: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val line = scheme.onSurface.copy(alpha = 0.16f)
+    val bar: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(line))
+            Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(scheme.primary))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(line))
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(92.dp)
+            .clip(Corners.control)
+            .background(scheme.surfaceContainerLowest)
+            .border(0.5.dp, scheme.outlineVariant.copy(alpha = 0.5f), Corners.control)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (top) bar()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf(0.55f, 0.9f, 0.8f, 0.65f).forEach { Box(Modifier.fillMaxWidth(it).height(4.dp).clip(CircleShape).background(line)) }
+        }
+        if (!top) bar()
     }
 }
 
@@ -460,24 +493,50 @@ private fun ThemeSwatch(fill: Brush, ring: Color, name: String, selected: Boolea
 }
 
 @Composable
-internal fun GlassGroup(browser: Browser, clarity: Double, reduced: Boolean) {
+internal fun GlassGroup(browser: Browser) {
+    val context = LocalContext.current
+    val keepOpacity = { browser.store.setNumber(SettingKey.GLASS_CLARITY, 1.0 - GlassLook.opacity) }
     SettingsGroup(header = AppearanceWords.glass) {
-        item {
-            var shown by remember(clarity) { mutableStateOf(clarity.toFloat()) }
-            ThemeSliderRow(AppearanceWords.clarity, shown, glassClarityText(shown), enabled = !reduced, ends = "Frosted" to "Clear", onChange = { shown = it }) {
-                browser.store.setNumber(SettingKey.GLASS_CLARITY, shown.toDouble())
+        item { GlassPreview() }
+        item { ThemeSliderRow("Opacity", GlassLook.opacity, percentage(GlassLook.opacity.toDouble()), ends = "Clear" to "Solid", onChange = { GlassLook.opacity = it }) { keepOpacity() } }
+        item { ThemeSliderRow("Blur", GlassLook.blur, percentage(GlassLook.blur.toDouble()), ends = "Sharp" to "Soft", onChange = { GlassLook.blur = it }) { GlassLook.keepBlur(context) } }
+        if (GlassLook.opacity != 0.5f || GlassLook.blur != GlassLook.DEFAULT_BLUR) {
+            item {
+                SettingsButtonRow("Reset Glass") {
+                    GlassLook.opacity = 0.5f
+                    GlassLook.blur = GlassLook.DEFAULT_BLUR
+                    keepOpacity()
+                    GlassLook.keepBlur(context)
+                }
             }
         }
     }
 }
 
-internal fun glassClarityText(clarity: Float): String {
-    val percent = (clarity * 100).roundToInt()
-    return when {
-        percent <= 0 -> "Frosted"
-        percent >= 100 -> "Clear"
-        percent == 50 -> "Standard"
-        else -> "$percent%"
+/** The address bar over a busy page, drawn with the same glass as the real one. */
+@Composable
+private fun GlassPreview() {
+    val scheme = MaterialTheme.colorScheme
+    val source = rememberGlassSource()
+    Box(Modifier.fillMaxWidth().height(168.dp)) {
+        Column(
+            Modifier.matchParentSize().glassSource(source).background(Brush.linearGradient(glassSamplePage)).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Glass", style = MaterialType.headlineMedium, color = Color.White)
+            repeat(4) { Text("The page shows through your bars, menus and sheets.", style = MaterialType.bodyMedium, color = Color.White, maxLines = 1) }
+        }
+        CompositionLocalProvider(LocalGlass provides source) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth().height(52.dp).glass(CircleShape, scheme.surfaceContainer).padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Symbol(ArdiaSymbols.lockFill, size = 16.dp, tint = scheme.onSurface)
+                Text("neuraspheres.com", Modifier.weight(1f), style = MaterialType.bodyMedium, color = scheme.onSurface, maxLines = 1)
+                Symbol(ArdiaSymbols.plus, size = 20.dp, tint = scheme.onSurface)
+            }
+        }
     }
 }
 
@@ -524,14 +583,7 @@ private fun ThemeSliderRow(
             Text(title, Modifier.weight(1f), style = MaterialType.bodyLarge, color = scheme.onSurface)
             Text(valueText, style = MaterialType.bodyLarge, color = scheme.onSurfaceVariant)
         }
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            onValueChangeFinished = onSettle,
-            enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = title; stateDescription = valueText },
-            colors = SliderDefaults.colors(thumbColor = scheme.primary, activeTrackColor = scheme.primary),
-        )
+        VentusSlider(value, onChange, Modifier.semantics { contentDescription = title; stateDescription = valueText }, enabled, onSettle = onSettle)
         if (ends != null) {
             Row(Modifier.fillMaxWidth()) {
                 Text(ends.first, Modifier.weight(1f), style = MaterialType.bodySmall, color = scheme.onSurfaceVariant)
@@ -697,22 +749,16 @@ private fun LightnessBar(theme: StoredTheme, index: Int, enabled: Boolean, onCha
     var shown by remember(stop.lightness) { mutableStateOf(stop.lightness.toFloat()) }
     Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxWidth().height(24.dp).clip(Corners.tile).background(Brush.horizontalGradient(steps)))
-        Slider(
+        VentusSlider(
             value = shown,
-            onValueChange = {
+            onChange = {
                 shown = it
                 onChange(it.toDouble())
             },
-            onValueChangeFinished = onSettle,
-            enabled = enabled,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Brightness"; stateDescription = percentage(shown.toDouble()) },
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.Transparent,
-                inactiveTrackColor = Color.Transparent,
-                disabledActiveTrackColor = Color.Transparent,
-                disabledInactiveTrackColor = Color.Transparent,
-            ),
+            enabled = enabled,
+            bare = true,
+            onSettle = onSettle,
         )
     }
 }

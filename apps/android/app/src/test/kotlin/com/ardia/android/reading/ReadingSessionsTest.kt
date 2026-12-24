@@ -2,11 +2,18 @@ package com.ardia.android.reading
 
 import com.ardia.browser.ReadableContent
 import com.ardia.research.ResearchLink
+import com.ardia.research.ResearchSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,18 +44,20 @@ class ReadingSessionsTest {
         override fun writingFailed(error: Exception?) = ModelReadiness.Missing("Test Model couldn’t answer", "write_failed", isMomentary = true)
     }
 
-    private class FakeCloud : CloudWriter {
-        override val isConnected: StateFlow<Boolean> = MutableStateFlow(true)
+    private class FakeCloud(override var name: String = "Claude", var fails: Boolean = false) : CloudWriter {
+        override val isConnected = MutableStateFlow(true)
         var calls = 0
         override suspend fun stream(instructions: String, prompt: String, onText: (String) -> Unit): String {
             calls++
+            if (fails) throw CloudFailure("$name is busy right now.")
             onText("- Written on the plan [1]")
             return "gpt-test"
         }
     }
 
     private inner class FakeWeb : ResearchWeb {
-        override suspend fun search(query: String) = listOf(ResearchLink("https://bread.example/a", "Bread"))
+        var searches = 0
+        override suspend fun search(query: String) = listOf(ResearchLink("https://bread.example/a", "Bread")).also { searches++ }
         override suspend fun read(link: ResearchLink) = content(link.url)
         override fun finish() {}
         override fun takeRefusedPrivateAddress() = false
@@ -111,6 +120,103 @@ class ReadingSessionsTest {
         assertEquals(0, cloud.calls)
         assertEquals(BrowseForMe.Writer.OnDevice, session.writer)
         assertTrue(session.canUseChatGPTOnPrivate)
+    }
+
+    @Test
+    fun anIncognitoYesIsForOneProvider() = runTest {
+        val cloud = FakeCloud()
+        val session = BrowseForMe("why does sourdough rise", true, FakeWeb(), FakeModel(missing), cloud, StandardTestDispatcher(testScheduler))
+        session.start()
+        testScheduler.advanceUntilIdle()
+        session.useChatGPTOnPrivate()
+        testScheduler.advanceUntilIdle()
+        assertEquals(BrowseForMe.Writer.ChatGPT, session.writer)
+        cloud.name = "Gemini"
+        assertEquals("Claude", session.cloudName)
+        session.rewrite()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, cloud.calls)
+        assertEquals(BrowseForMe.Writer.Excerpts, session.writer)
+        assertTrue(session.canUseChatGPTOnPrivate)
+    }
+
+    @Test
+    fun tryingAgainKeepsThePagesAlreadyRead() = runTest {
+        val cloud = FakeCloud(fails = true)
+        val web = FakeWeb()
+        val session = BrowseForMe("why does sourdough rise", false, web, FakeModel(missing), cloud, StandardTestDispatcher(testScheduler))
+        session.start()
+        testScheduler.advanceUntilIdle()
+        assertTrue(session.chatGPTFellBack)
+        cloud.fails = false
+        session.rewrite()
+        testScheduler.advanceUntilIdle()
+        assertEquals(BrowseForMe.Writer.ChatGPT, session.writer)
+        assertEquals(1, web.searches)
+        session.retry()
+        testScheduler.advanceUntilIdle()
+        assertEquals(2, web.searches)
+        assertEquals(BrowseForMe.Phase.Done, session.phase)
+    }
+
+    @Test
+    fun stopsReadingOnceEnoughPagesAreRead() = runTest {
+        val links = (1..12).map { ResearchLink("https://bread.example/$it", "Bread $it") }
+        val web = object : ResearchWeb by FakeWeb() {
+            override suspend fun search(query: String) = links
+            override suspend fun read(link: ResearchLink) = if (link == links[1]) awaitCancellation() else content(link.url)
+        }
+        val session = BrowseForMe("why does sourdough rise", false, web, FakeModel(missing), null, StandardTestDispatcher(testScheduler))
+        session.start()
+        testScheduler.advanceUntilIdle()
+        assertEquals(BrowseForMe.Phase.Done, session.phase)
+        assertEquals(ResearchSearch.RESULT_LIMIT, session.sources.size)
+        assertTrue(testScheduler.currentTime < BrowseForMe.READING_MS)
+    }
+
+    private object NoChoices : ChoiceStore {
+        override fun flag(key: String, fallback: Boolean) = fallback
+        override fun text(key: String): String? = null
+        override fun number(key: String, fallback: Float) = fallback
+        override fun putFlag(key: String, value: Boolean) {}
+        override fun putText(key: String, value: String) {}
+        override fun putNumber(key: String, value: Float) {}
+    }
+
+    @Test
+    fun resultsPagesWaitToBeGoneBackTo() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val cloud = FakeCloud()
+            val reading = Reading(ReadingChoices(NoChoices), backgroundScope, { FakeWeb() }, { _, _ -> "tab" }, FakeModel(missing))
+            reading.connectCloud(cloud)
+            reading.browseForMe("bread", isPrivate = false)
+            testScheduler.advanceUntilIdle()
+            val first = reading.research.value!!
+            reading.browseForMe("rye bread", isPrivate = false, from = first)
+            testScheduler.advanceUntilIdle()
+            val second = reading.research.value!!
+            reading.openCited(second, "https://bread.example/a")
+            assertNull(reading.research.value)
+            // Pages that aren't on screen still have to know that the provider is gone.
+            cloud.isConnected.value = false
+            testScheduler.runCurrent()
+            assertFalse(first.cloudConnected || second.cloudConnected)
+            assertFalse(reading.returnFrom("another tab"))
+            assertTrue(reading.returnFrom("tab"))
+            assertSame(second, reading.research.value)
+            reading.stepBack()
+            assertSame(first, reading.research.value)
+            reading.openCited(first, "https://bread.example/a")
+            reading.pageClosed("tab")
+            assertFalse(reading.returnFrom("tab"))
+            reading.browseForMe("bread", isPrivate = true)
+            reading.openCited(reading.research.value!!, "https://bread.example/a")
+            reading.privateBrowsingEnded()
+            assertFalse(reading.returnFrom("tab"))
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

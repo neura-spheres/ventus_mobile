@@ -11,20 +11,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +32,10 @@ import androidx.compose.ui.unit.dp
 import com.ardia.android.chatgpt.ChatGPTAccount
 import com.ardia.android.chatgpt.ChatGPTAccountState
 import com.ardia.android.talk.TalkToMeHost
+import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.MaterialType
+import com.ardia.android.ui.DeleteQuestion
+import com.ardia.android.ui.DeleteQuestions
 import com.ardia.android.ui.SettingsAvatarTile
 import com.ardia.android.ui.SettingsButtonRow
 import com.ardia.android.ui.SettingsGroup
@@ -48,7 +45,6 @@ import com.ardia.android.ui.SettingsLayout
 import com.ardia.android.ui.SettingsNavRow
 import com.ardia.android.ui.SettingsPickerRow
 import com.ardia.android.ui.SettingsToggleRow
-import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
 import com.ardia.talk.TalkToMe
 import com.ardia.talk.TalkToMeVoice
@@ -57,22 +53,22 @@ import java.util.Locale
 
 object ChatGPTCopy {
     const val TITLE = "Browse for Me"
-    const val PRIVACY = "Your search and the text of the pages it read go straight from this phone to OpenAI on your plan, never through a server of ours. Usage counts toward your ChatGPT limits."
-    const val NEEDS_PLAN = "Needs ChatGPT Plus or Pro. Your search and the text of the pages it read go straight from this phone to OpenAI, never through a server of ours."
+    const val PRIVACY = "What you ask and the text of the pages you ask about go straight from this phone to OpenAI on your plan, never through a server of ours. Usage counts toward your ChatGPT limits."
+    const val NEEDS_PLAN = "Needs ChatGPT Plus or Pro. What you ask and the text of the pages you ask about go straight from this phone to OpenAI, never through a server of ours."
     const val CONNECT = "Continue with ChatGPT"
     const val WAITING = "Waiting for ChatGPT…"
     const val DISCONNECT_TITLE = "Disconnect ChatGPT?"
-    const val DISCONNECT_MESSAGE = "Browse for Me goes back to answering with Gemini Nano on this phone, where it’s available."
+    const val DISCONNECT_MESSAGE = "Ventus stops using your plan on this phone. You can connect it again any time."
 
     private val EFFORT_NAMES = mapOf("none" to "None", "minimal" to "Minimal", "low" to "Low", "medium" to "Medium", "high" to "High", "xhigh" to "Extra High")
 
-    fun subtitle(connected: Boolean): String = if (connected) {
-        "Answers come from your ChatGPT plan. When it can’t answer, Gemini Nano writes them on this phone if it has it."
+    fun subtitle(provider: String?): String = if (provider != null) {
+        "Answers come from $provider. When it can’t answer, Gemini Nano writes them on this phone if it has it."
     } else {
-        "Answers are written on this phone by Gemini Nano where your phone has it. On other phones, Browse for Me needs your ChatGPT Plus or Pro plan."
+        "Answers are written on this phone by Gemini Nano where your phone has it. On other phones, Browse for Me needs an AI provider."
     }
 
-    fun rowValue(connected: Boolean): String = if (connected) "ChatGPT" else "On This Phone"
+    fun privacy(provider: String): String = "Your search and the text of the pages it read go straight from this phone to $provider, never through a server of ours."
 
     fun effortName(effort: String): String = EFFORT_NAMES[effort] ?: effort.replaceFirstChar { it.titlecase(Locale.ROOT) }
 }
@@ -101,29 +97,25 @@ object TalkToMeCopy {
 
 @Composable
 fun browseForMeRowValue(reading: Reading): String {
-    val account = reading.chatGPT ?: return ChatGPTCopy.rowValue(false)
-    val state by account.state.collectAsState()
-    return ChatGPTCopy.rowValue(state.isConnected)
+    val cloud by reading.cloud.collectAsState()
+    val connected = cloud?.isConnected?.collectAsState()?.value == true
+    return cloud?.name.takeIf { connected } ?: "On This Phone"
 }
 
 @Composable
-internal fun BrowseForMeSettingsPane(reading: Reading) {
-    val account = reading.chatGPT
-    val state = account?.state?.collectAsState()?.value
+internal fun BrowseForMeSettingsPane(reading: Reading, openAi: () -> Unit) {
     val talk by reading.talk.collectAsState()
-    val connected = state?.isConnected == true
-    LaunchedEffect(account) { account?.refreshModels() }
-    DisposableEffect(account) { onDispose { account?.clearProblem() } }
-    SettingsHero(ChatGPTCopy.TITLE, ChatGPTCopy.subtitle(connected)) { SettingsAvatarTile(ArdiaSymbols.sparkles, SettingsLayout.heroTile) }
-    if (account != null && state != null) ChatGPTGroup(reading, account, state)
+    val cloud by reading.cloud.collectAsState()
+    val name = cloud?.name.takeIf { cloud?.isConnected?.collectAsState()?.value == true }
+    SettingsHero(ChatGPTCopy.TITLE, ChatGPTCopy.subtitle(name)) { SettingsAvatarTile(AiMark, SettingsLayout.heroTile) }
+    SettingsGroup(footer = name?.let(ChatGPTCopy::privacy)) { item { SettingsNavRow("AI Provider", value = name ?: "Set Up", onClick = openAi) } }
     talk?.let { TalkToMeGroups(it) }
 }
 
 @Composable
-private fun ChatGPTGroup(reading: Reading, account: ChatGPTAccount, state: ChatGPTAccountState) {
+internal fun ChatGPTGroup(reading: Reading, account: ChatGPTAccount, state: ChatGPTAccountState) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    var confirmsDisconnect by remember { mutableStateOf(false) }
     val connection = state.connection
     if (state.isConnected && connection != null) {
         val model = connection.model
@@ -144,7 +136,9 @@ private fun ChatGPTGroup(reading: Reading, account: ChatGPTAccount, state: ChatG
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ChatGPTAccount.USAGE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
             }
-            item { SettingsButtonRow("Disconnect ChatGPT", destructive = true, busy = state.isDisconnecting) { confirmsDisconnect = true } }
+            item { SettingsButtonRow("Disconnect ChatGPT", destructive = true, busy = state.isDisconnecting) {
+                    DeleteQuestions.ask(DeleteQuestion(ChatGPTCopy.DISCONNECT_TITLE, ChatGPTCopy.DISCONNECT_MESSAGE, "Disconnect", everything = true, delete = reading::disconnectChatGPT))
+                } }
         }
     } else {
         SettingsGroup(footer = ChatGPTCopy.NEEDS_PLAN) {
@@ -158,27 +152,12 @@ private fun ChatGPTGroup(reading: Reading, account: ChatGPTAccount, state: ChatG
     state.problem?.let {
         Text(it, modifier = Modifier.padding(horizontal = 32.dp).padding(bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialType.bodySmall, color = scheme.error)
     }
-    if (confirmsDisconnect) {
-        AlertDialog(
-            onDismissRequest = { confirmsDisconnect = false },
-            title = { Text(ChatGPTCopy.DISCONNECT_TITLE) },
-            text = { Text(ChatGPTCopy.DISCONNECT_MESSAGE) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmsDisconnect = false
-                    reading.disconnectChatGPT()
-                }) { Text("Disconnect", color = scheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmsDisconnect = false }) { Text("Cancel") } },
-        )
-    }
 }
 
 @Composable
 private fun TalkToMeGroups(host: TalkToMeHost) {
     val talk = host.talk
     val settings by talk.settings.collectAsState()
-    var confirmsRemoval by remember { mutableStateOf(false) }
     LaunchedEffect(host) { talk.refresh() }
     val download = settings.download
     SettingsGroup(footer = TalkToMeCopy.footer(settings.on, download)) {
@@ -201,23 +180,12 @@ private fun TalkToMeGroups(host: TalkToMeHost) {
         }
         SettingsGroup {
             item { SettingsNavRow("Voice Download", value = TalkToMeCopy.size(download.bytes)) }
-            item { SettingsButtonRow("Remove Voice Download", destructive = true) { confirmsRemoval = true } }
+            item { SettingsButtonRow("Remove Voice Download", destructive = true) {
+                    DeleteQuestions.ask(
+                        DeleteQuestion("Remove the Voice Download?", "Talk to Me turns off. You can download the voice again any time.", "Remove", everything = true, delete = talk::removeDownload),
+                    )
+                } }
         }
-    }
-    if (confirmsRemoval) {
-        val scheme = MaterialTheme.colorScheme
-        AlertDialog(
-            onDismissRequest = { confirmsRemoval = false },
-            title = { Text("Remove the Voice Download?") },
-            text = { Text("Talk to Me turns off. You can download the voice again any time.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmsRemoval = false
-                    talk.removeDownload()
-                }) { Text("Remove", color = scheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmsRemoval = false }) { Text("Cancel") } },
-        )
     }
 }
 

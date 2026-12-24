@@ -67,7 +67,10 @@ internal object AppUpdateInstaller {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         if (kind == KIND_UPDATE) params.setAppPackageName(context.packageName)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Ventus may update itself without another question. Anything else is always confirmed.
+            params.setRequireUserAction(if (kind == KIND_UPDATE) PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED else PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+        }
         abandonTracked(context, kind)
         val sessionId = installer.createSession(params)
         track(context, sessionId, kind, tag)

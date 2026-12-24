@@ -1,23 +1,27 @@
 package com.ardia.android.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemShapes
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ardia.design.ArdiaSymbols
+import com.ardia.design.Corners
+
+private val MenuShape = Corners.panel
 
 internal class MenuItems {
     private val groups = mutableListOf<MutableList<@Composable (MenuItemShapes) -> Unit>>()
@@ -56,17 +60,17 @@ internal class MenuItems {
         val visible = groups.filter { it.isNotEmpty() }
         Column(
             modifier = Modifier
+                .padding(8.dp)
+                .shadow(12.dp, MenuShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
+                .clip(MenuShape)
+                .stillFrost(containerColor)
+                .glassEdge(MenuShape)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing + 2.dp),
+                .padding(horizontal = 4.dp, vertical = 6.dp),
         ) {
             visible.forEachIndexed { index, items ->
-                DropdownMenuGroup(
-                    shapes = MenuDefaults.groupShape(index, visible.size),
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = containerColor,
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                ) {
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                Column(Modifier.fillMaxWidth()) {
                     items.forEachIndexed { position, item ->
                         val first = index == 0 && position == 0
                         val last = index == visible.lastIndex && position == items.lastIndex

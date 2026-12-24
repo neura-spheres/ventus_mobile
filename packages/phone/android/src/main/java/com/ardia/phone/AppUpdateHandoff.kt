@@ -30,11 +30,12 @@ internal object AppUpdateHandoff {
     private const val DOWNLOADS_PROVIDER = "com.android.providers.downloads"
     private const val UPDATES_DIR = "updates"
     private const val CHANNEL = "app_updates"
+    private const val UPDATED_CHANNEL = "app_updated"
     private const val NOTIFICATION_ID = 4378
     private const val EXTRA_INSTALL_REQUEST = "com.ardia.phone.INSTALL_UPDATE"
     private const val TOKEN_PREFS = "ardia_app_update_install"
     private const val TOKEN_KEY = "token"
-    private val RELEASE_APK = Regex("^https://github\\.com/neura-spheres/ventus_mobile/releases/download/android-v((?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})(?:-nightly\\.(?:0|[1-9][0-9]{0,8}))?)/Ventus-([0-9A-Za-z.-]{1,40})\\.apk$")
+    private val RELEASE_APK = Regex("^https://github\\.com/neura-spheres/ventus_mobile/releases/download/v((?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})(?:-pre\\.(?:0|[1-9][0-9]{0,8}))?)/Ventus-([0-9A-Za-z.-]{1,40})\\.apk$")
     private val APK_FILE = Regex("^Ventus-[0-9A-Za-z.-]{1,40}\\.apk$")
     private val SHA256 = Regex("^[0-9a-f]{64}$")
 
@@ -45,9 +46,9 @@ internal object AppUpdateHandoff {
         return if (match.groupValues[2] == version) "Ventus-$version.apk" else null
     }
 
-    fun start(context: Context, activity: Activity?, url: String, title: String): Map<String, Any?> {
+    fun start(context: Context, activity: Activity?, url: String, title: String, wifiOnly: Boolean = false): Map<String, Any?> {
         val fileName = releaseApkName(url) ?: return mapOf("handoff" to "unavailable")
-        enqueue(context, url, fileName, title)?.let {
+        enqueue(context, url, fileName, title, wifiOnly)?.let {
             ensureChannel(context)
             return mapOf("handoff" to "notifications", "id" to it.toString())
         }
@@ -167,6 +168,22 @@ internal object AppUpdateHandoff {
         return runCatching { notifications.notify(NOTIFICATION_ID, notification) }.isSuccess
     }
 
+    /** Shown after an update when Android didn't let the new version open itself. */
+    fun notifyUpdated(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(NotificationChannel(UPDATED_CHANNEL, "Update finished", NotificationManager.IMPORTANCE_HIGH))
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        val notification = NotificationCompat.Builder(context, UPDATED_CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Ventus is updated")
+            .setContentText("Tap to open it again.")
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
+    }
+
     @Volatile private var installRequested = false
 
     private fun tokens(context: Context) = context.getSharedPreferences(TOKEN_PREFS, Context.MODE_PRIVATE)
@@ -234,13 +251,14 @@ internal object AppUpdateHandoff {
         return state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT || state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
     }
 
-    private fun enqueue(context: Context, url: String, fileName: String, title: String): Long? {
+    private fun enqueue(context: Context, url: String, fileName: String, title: String, wifiOnly: Boolean): Long? {
         if (!downloadManagerEnabled(context)) return null
         val manager = context.getSystemService(DownloadManager::class.java) ?: return null
         return runCatching {
             val request = DownloadManager.Request(Uri.parse(url))
                 .setMimeType(APK_MIME)
                 .setTitle(title)
+                .setAllowedOverMetered(!wifiOnly)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
             manager.enqueue(request)

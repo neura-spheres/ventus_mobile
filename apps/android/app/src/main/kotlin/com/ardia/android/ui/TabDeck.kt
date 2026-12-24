@@ -9,9 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +37,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import com.ardia.design.Radius
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -46,12 +49,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,21 +66,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -92,6 +94,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ardia.android.browse.Browser
+import com.ardia.android.browse.SearchOrigin
 import com.ardia.android.browse.StackOrder
 import com.ardia.android.browse.TabGroupLayout
 import com.ardia.android.browse.TabGroupWords
@@ -99,32 +102,25 @@ import com.ardia.android.browse.parseTone
 import com.ardia.android.theme.LocalAppDark
 import com.ardia.android.theme.LocalShownTheme
 import com.ardia.android.theme.MaterialType
-import com.ardia.android.theme.materialYouOn
 import com.ardia.design.ArdiaSymbols
+import com.ardia.design.Corners
 import com.ardia.design.LocalProfileLook
+import com.ardia.design.LocalReduceMotion
+import com.ardia.design.Radius
 import com.ardia.mobile.SettingKey
 import com.ardia.mobile.SettingValue
 import com.ardia.mobile.Tab
 import com.ardia.mobile.TabGroup
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import com.ardia.design.Corners
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.input.pointer.positionChange
-import com.ardia.android.browse.SearchOrigin
-import com.ardia.design.LocalReduceMotion
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 data class DeckGeometry(
     val width: Float,
@@ -306,9 +302,10 @@ fun TabDeck(
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val glass = rememberGlassSource()
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
         if (!incognito) ClassicDeckBackdrop(LocalProfileLook.current, LocalAppDark.current, LocalShownTheme.current, Modifier.fillMaxSize())
-        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = cardsAlpha }) {
+        BoxWithConstraints(Modifier.fillMaxSize().glassSource(glass).graphicsLayer { alpha = cardsAlpha }) {
             val width = with(density) { maxWidth.toPx() }
             val height = with(density) { maxHeight.toPx() }
             val bandTop = with(density) { (status + Bar.touchTarget + 8.dp + 20.dp).toPx() }
@@ -355,24 +352,32 @@ fun TabDeck(
                 browser = browser,
                 transition = flying,
                 progress = transitionProgress,
-                statusBarHeightPx = WindowInsets.statusBars.getTop(density).toFloat(),
+                // Everything above the page: the status bar, and the address bar when that is at the top.
+                headHeightPx = with(density) { (status + if (AddressBarPlace.top) AddressBarPlace.strip else 0.dp).toPx() },
                 pictureRevision = pictureRevision,
             )
         }
         val deckBarAlpha = if (flying == null) 1f else transitionProgress.coerceIn(0f, 1f)
         val imeAboveNavigation = WindowInsets.ime.exclude(WindowInsets.navigationBars)
-        BarPlace(Modifier.graphicsLayer { translationY = -imeAboveNavigation.getBottom(this).toFloat() }) {
+        val top = AddressBarPlace.top
+        val pageBar: @Composable () -> Unit = {
             if (flying != null) {
                 DeckTransitionPageBar(
                     browser = browser,
                     tab = flying.tab,
-                    modifier = if (exiting) {
-                        Modifier.zIndex(1f).graphicsLayer { alpha = 1f - deckBarAlpha }
-                    } else {
-                        Modifier.clearAndSetSemantics {}
+                    modifier = when {
+                        exiting -> Modifier.zIndex(1f).graphicsLayer { alpha = 1f - deckBarAlpha }
+                        top -> Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 1f - deckBarAlpha }
+                        else -> Modifier.clearAndSetSemantics {}
                     },
                 )
             }
+        }
+        if (top) CompositionLocalProvider(LocalGlass provides null) { BarPlace(top = true) { pageBar() } }
+        CompositionLocalProvider(LocalGlass provides glass) {
+        BarPlace(Modifier.graphicsLayer { translationY = -imeAboveNavigation.getBottom(this).toFloat() }) {
+            if (!top) pageBar()
+            val closeIncognito = { DeleteQuestions.ask(DeleteQuestion("Close All Incognito Tabs?", "They can’t be reopened.", "Close All", everything = true, delete = browser::closeIncognito)) }
             DeckBar(
                 incognito = incognito,
                 query = query,
@@ -380,14 +385,17 @@ fun TabDeck(
                 privateCount = snapshot.privates.size,
                 canReopen = snapshot.canReopen,
                 onIncognito = browser::toggleDeckIncognito,
-                onCloseIncognito = browser::closeIncognito,
+                onCloseIncognito = closeIncognito,
                 onNewTab = browser::newTab,
                 onNewRegularTab = browser::newRegularTab,
                 onNewIncognitoTab = browser::newIncognitoTab,
                 onReopen = browser::reopenLastClosed,
-                onCloseAll = browser::closeAll,
+                onCloseAll = if (incognito) closeIncognito else {
+                    { DeleteQuestions.ask(DeleteQuestion("Close All Tabs?", "Every open tab is closed.", "Close All", everything = true, delete = browser::closeAll)) }
+                },
                 modifier = if (exiting) Modifier.clearAndSetSemantics {} else Modifier.graphicsLayer { alpha = deckBarAlpha },
             )
+        }
         }
     }
     naming?.let { GroupNameDialog(browser, it) { naming = null } }
@@ -932,7 +940,7 @@ private fun DeckHeader(tab: Tab, title: String, visible: () -> Float, width: Dp,
         ) {
             if (tab.isPrivate) {
                 Box(Modifier.size(16.dp).clip(CircleShape).background(scheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                    IncognitoMark(12.dp, scheme.onSurface, closed = true)
+                    Symbol(ArdiaSymbols.eyes, size = 12.dp, tint = scheme.onSurface)
                 }
             } else {
                 Favicon(tab.faviconUrl, tab.url, 16.dp, isPrivate = tab.isPrivate)

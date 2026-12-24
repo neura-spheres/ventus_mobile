@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,9 +40,9 @@ import com.ardia.android.sync.AndroidSync
 import com.ardia.android.system.AppLinks
 import com.ardia.android.telemetry.Counted
 import com.ardia.android.telemetry.NativeTelemetry
+import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.theme.appearanceOf
-import com.ardia.android.theme.materialYouOn
 import com.ardia.blocking.BlockingCategory
 import com.ardia.design.ArdiaLogoMark
 import com.ardia.design.ArdiaSymbols
@@ -96,10 +94,8 @@ private object PinchWords {
     const val subtitle = "Pinch in on a page, or choose Summarize Page in the page menu, for a short summary over the page you’re reading."
     const val onDevice = "On This Phone"
     const val onDeviceDetail = "Gemini Nano, on phones that have it"
-    const val chatGPT = "ChatGPT"
-    const val chatGPTDetail = "Your ChatGPT Plus or Pro plan"
     const val onDeviceFooter = "By default, the page’s text stays on this phone."
-    const val chatGPTFooter = "Choosing ChatGPT sends the text Ventus extracts from each regular page you summarize straight from this phone to OpenAI on your plan, never through a server of ours. Incognito pages stay on this phone unless you tap Summarize with ChatGPT on the summary card. Usage counts toward your ChatGPT limits."
+    fun cloudFooter(name: String) = "Choosing $name sends the text of each page you summarize straight from this phone to $name, never through a server of ours. Incognito pages stay on this phone unless you say otherwise on the summary card."
     const val offFooter = "Off until you turn it on. Ventus reads a page only when you pinch in or choose Summarize Page."
 }
 
@@ -166,24 +162,25 @@ internal fun GeneralPane(browser: Browser, open: (SettingsPane) -> Unit) {
                 leading = { SettingsIconBadge(ArdiaSymbols.handRaisedFill) },
             ) { browser.setClearsDataOnExit(it) }
         }
+        item {
+            SettingsToggleRow(
+                "Ask Before Deleting",
+                !DeleteQuestions.skips,
+                detail = "Deleting everything always asks",
+                leading = { SettingsIconBadge(ArdiaSymbols.exclamationmarkTriangleFill) },
+            ) { DeleteQuestions.skip(context, !it) }
+        }
     }
-    SettingsGroup(header = "About") {
+    SettingsGroup(header = "Setup") {
         item {
             SettingsNavRow(
                 "Set Up Ventus Again",
-                leading = { SettingsIconBadge(ArdiaSymbols.handWaveFill) },
+                leading = { SettingsIconBadge(ArdiaSymbols.arrowClockwise) },
             ) {
                 browser.store.set(SettingKey.ONBOARDING_STEP, SettingValue.Unset)
                 browser.store.setFlag(SettingKey.FINISHED_ONBOARDING, false)
                 browser.closeSettings()
             }
-        }
-        item {
-            SettingsNavRow(
-                "About Ventus",
-                leading = { SettingsIconBadge(ArdiaSymbols.info) },
-                dot = rememberUpdateDot(),
-            ) { open(SettingsPane.About) }
         }
     }
 }
@@ -327,7 +324,7 @@ internal fun SearchPane(browser: Browser, open: (SettingsPane) -> Unit) {
             SettingsToggleRow(
                 "Search Suggestions",
                 suggestions,
-                leading = { SettingsIconBadge(ArdiaSymbols.sparkles) },
+                leading = { SettingsIconBadge(ArdiaSymbols.textMagnifyingglass) },
             ) {
                 browser.store.setFlag(SettingKey.SEARCH_SUGGESTIONS, it)
             }
@@ -451,7 +448,7 @@ internal fun SiteSettingsPane(browser: Browser, open: (SettingsPane) -> Unit) {
         }
         item {
             SettingsToggleRow(
-                "Collapse Bottom Bar",
+                "Collapse Address Bar",
                 collapses,
                 leading = { SettingsIconBadge(ArdiaSymbols.platterFilledBottomAndArrowDownIphone) },
             ) { browser.store.setFlag(SettingKey.COLLAPSE_BOTTOM_BAR, it) }
@@ -461,27 +458,7 @@ internal fun SiteSettingsPane(browser: Browser, open: (SettingsPane) -> Unit) {
 }
 
 @Composable
-internal fun ExperimentalPane(browser: Browser, open: (SettingsPane) -> Unit) {
-    SettingsGroup {
-        item {
-            SettingsNavRow(
-                "Browse for Me",
-                value = com.ardia.android.reading.browseForMeRowValue(browser.reading),
-                leading = { SettingsIconBadge(ArdiaSymbols.sparkles) },
-            ) { open(SettingsPane.BrowseForMe) }
-        }
-        item {
-            SettingsNavRow(
-                PinchWords.title,
-                value = pinchRowValue(browser),
-                leading = { SettingsIconBadge(ArdiaSymbols.docPlaintext) },
-            ) { open(SettingsPane.PinchToSummarize) }
-        }
-    }
-}
-
-@Composable
-private fun pinchRowValue(browser: Browser): String {
+internal fun pinchRowValue(browser: Browser): String {
     val reading = browser.reading
     val on by reading.choices.summariesOn.collectAsState()
     val writer by reading.choices.writer.collectAsState()
@@ -489,7 +466,7 @@ private fun pinchRowValue(browser: Browser): String {
     val connected = cloud?.isConnected?.collectAsState()?.value == true
     return when {
         !on -> "Off"
-        writer == SummaryWriterChoice.ChatGPT && cloud != null -> if (connected) PinchWords.chatGPT else "ChatGPT, Not Connected"
+        writer == SummaryWriterChoice.ChatGPT && cloud != null -> if (connected) cloud?.name.orEmpty() else "Not Connected"
         else -> PinchWords.onDevice
     }
 }
@@ -504,15 +481,15 @@ internal fun PinchToSummarizePane(browser: Browser) {
     var readiness by remember { mutableStateOf<ModelReadiness?>(null) }
     LaunchedEffect(reading) { readiness = reading.modelReadiness() }
     val choosesChatGPT = cloud != null && writer == SummaryWriterChoice.ChatGPT
-    SettingsHero(PinchWords.title, PinchWords.subtitle) { SettingsAvatarTile(ArdiaSymbols.sparkles, SettingsLayout.heroTile) }
+    SettingsHero(PinchWords.title, PinchWords.subtitle) { SettingsAvatarTile(AiMark, SettingsLayout.heroTile) }
     SettingsGroup(footer = if (on) null else PinchWords.offFooter) {
         item { SettingsToggleRow(PinchWords.title, on) { reading.turnSummaries(it) } }
     }
     if (on) {
         val footer = when {
             cloud == null -> listOfNotNull(PinchWords.onDeviceFooter, readinessNote(reading.model.name, readiness)).joinToString(" ")
-            choosesChatGPT -> PinchWords.chatGPTFooter
-            else -> "${PinchWords.onDeviceFooter} ${PinchWords.chatGPTFooter}"
+            choosesChatGPT -> PinchWords.cloudFooter(cloud?.name.orEmpty())
+            else -> "${PinchWords.onDeviceFooter} ${PinchWords.cloudFooter(cloud?.name.orEmpty())}"
         }
         SettingsGroup(footer = footer) {
             item {
@@ -522,7 +499,7 @@ internal fun PinchToSummarizePane(browser: Browser) {
             }
             if (cloud != null) {
                 item {
-                    SettingsCheckRow(PinchWords.chatGPT, choosesChatGPT, detail = PinchWords.chatGPTDetail, enabled = connected) {
+                    SettingsCheckRow(cloud?.name.orEmpty(), choosesChatGPT, detail = if (connected) "The AI you set up in Settings" else "Connect it in Settings > AI first", enabled = connected) {
                         reading.chooseWriter(SummaryWriterChoice.ChatGPT)
                     }
                 }
@@ -541,14 +518,13 @@ internal fun AppearancePane(browser: Browser, sync: AndroidSync?, open: (Setting
     val values by browser.store.settingValues.collectAsState()
     val choice = remember(values) { appearanceOf(values) }
     val interfaceStyle = (values[SettingKey.INTERFACE_STYLE] as? SettingValue.Text)?.v1 ?: "glass"
-    val clarity = (values[SettingKey.GLASS_CLARITY] as? SettingValue.Number)?.v1 ?: 0.5
-    val glass = glassClarityOffer(choice.material, interfaceStyle, reduceTransparency = false)
     val syncEnabled = syncStateOf(sync)?.isEnabled == true
-    AppearancePreviewCard(choice, interfaceStyle, clarity)
+    if (!choice.material) AppearancePreviewCard(choice)
+    InterfaceStyleGroup(browser, choice, interfaceStyle)
+    if (choice.material && GlassLook.supported) GlassGroup(browser)
+    AddressBarGroup()
     ColorGroup(browser, choice, syncEnabled, open)
     SchemeGroup(browser, choice, offersSync = syncEnabled)
-    InterfaceStyleGroup(browser, choice, interfaceStyle)
-    if (glass != GlassClarityOffer.Hidden) GlassGroup(browser, clarity, reduced = glass == GlassClarityOffer.Reduced)
     if (!choice.material) BarGroups(browser, choice)
     AppIconGroup()
 }
@@ -630,7 +606,6 @@ private fun clearFooter(choice: ClearChoice, range: ClearRange, syncsHistory: Bo
 internal fun ClearDataPane(browser: Browser, done: () -> Unit) {
     val account by browser.account.state.collectAsState()
     val syncsHistory = account.signedIn && SyncKind.History in account.on
-    val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(ClearRange.Today) }
     var history by remember { mutableStateOf(true) }
@@ -638,7 +613,6 @@ internal fun ClearDataPane(browser: Browser, done: () -> Unit) {
     var cookies by remember { mutableStateOf(false) }
     var archive by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
-    var confirming by remember { mutableStateOf(false) }
     val choice = ClearChoice(history, cache, cookies, archive && range == ClearRange.AllTime)
     SettingsGroup {
         item { SettingsPickerRow("Time Range", ClearRange.entries.map { it to it.title }, range) { range = it } }
@@ -650,35 +624,29 @@ internal fun ClearDataPane(browser: Browser, done: () -> Unit) {
         if (range == ClearRange.AllTime) item { SettingsToggleRow("Archived Tabs", archive) { archive = it } }
     }
     SettingsGroup {
-        item { SettingsButtonRow("Clear Data…", destructive = true, enabled = !choice.isEmpty, busy = clearing) { confirming = true } }
-    }
-    if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(clearTitle(choice, range)) },
-            text = { Text(clearMessage(choice)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    clearing = true
-                    val from = range.since(System.currentTimeMillis())
-                    scope.launch {
-                        val cleared = browser.clearBrowsingData(from, choice.history, choice.cookies, choice.cache)
-                        if (choice.archive) browser.clearArchive()
-                        clearing = false
-                        browser.notice(if (cleared) "Cleared Browsing Data" else "Some browsing data couldn’t be cleared")
-                        done()
-                    }
-                }) { Text("Clear Data", color = scheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
-        )
+        item {
+            SettingsButtonRow("Clear Data…", destructive = true, enabled = !choice.isEmpty, busy = clearing) {
+                DeleteQuestions.ask(
+                    DeleteQuestion(clearTitle(choice, range), clearMessage(choice), "Clear Data", everything = true) {
+                        clearing = true
+                        val from = range.since(System.currentTimeMillis())
+                        scope.launch {
+                            val cleared = browser.clearBrowsingData(from, choice.history, choice.cookies, choice.cache)
+                            if (choice.archive) browser.clearArchive()
+                            clearing = false
+                            browser.notice(if (cleared) "Cleared Browsing Data" else "Some browsing data couldn’t be cleared")
+                            done()
+                        }
+                    },
+                )
+            }
+        }
     }
 }
 
 private val aboutLinks = listOf(
     Triple("neuraspheres.com", "https://neuraspheres.com", ArdiaSymbols.globe),
-    Triple("Release Notes", "https://github.com/neura-spheres/ventus_mobile/releases", ArdiaSymbols.sparkles),
+    Triple("Release Notes", "https://github.com/neura-spheres/ventus_mobile/releases", ArdiaSymbols.docText),
     Triple("Source Code", "https://github.com/neura-spheres/ventus_mobile", ArdiaSymbols.chevronLeftForwardslashChevronRight),
 )
 
@@ -692,7 +660,7 @@ internal fun AboutPane(browser: Browser, open: (SettingsPane) -> Unit) {
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant)
         }
     }
-    if (AppUpdates.offered) AppUpdateGroup()
+    if (AppUpdates.offered) AppUpdateGroup(browser)
     SettingsGroup(footer = if (browser.account.available) "Without an account, your data stays on this phone. When you sign in, only what you choose to sync is saved to your Ventus account." else "Your data stays on this phone.") {
         aboutLinks.forEach { (title, url, vector) ->
             item {
@@ -720,6 +688,7 @@ private val openSourceLibraries = listOf(
     Triple("Kotlin & Coroutines", "Apache-2.0", "https://kotlinlang.org"),
     Triple("Rust Standard Library", "MIT / Apache-2.0", "https://www.rust-lang.org"),
     Triple("UniFFI", "MPL-2.0", "https://mozilla.github.io/uniffi-rs"),
+    Triple("Lucide", "ISC", "https://lucide.dev"),
     Triple("Ardia Browser", "Apache-2.0", "https://github.com/ardia-browser/ardia"),
     Triple("SQLite", "Public Domain", "https://www.sqlite.org"),
     Triple("OkHttp", "Apache-2.0", "https://square.github.io/okhttp"),

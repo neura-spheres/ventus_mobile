@@ -33,7 +33,7 @@ object SharedHostileInputs {
             "node",
             "--input-type=module",
             "-e",
-            "const m = await import(process.argv[1]); console.log(JSON.stringify($expression))",
+            nodeArgument("const m = await import(process.argv[1]); console.log(JSON.stringify($expression))"),
             module.toURI().toString(),
         )
         val captured = File.createTempFile("hostile-inputs", ".json").apply { deleteOnExit() }

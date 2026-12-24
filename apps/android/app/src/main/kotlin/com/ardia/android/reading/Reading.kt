@@ -2,8 +2,8 @@ package com.ardia.android.reading
 
 import android.app.Activity
 import android.content.Context
+import com.ardia.android.ai.Ai
 import com.ardia.android.chatgpt.ChatGPTAccount
-import com.ardia.android.chatgpt.ChatGPTCloudWriter
 import com.ardia.android.core.CoreStore
 import com.ardia.android.talk.TalkToMeHost
 import com.ardia.browser.BrowserUrl
@@ -23,9 +23,9 @@ class Reading(
     val choices: ReadingChoices,
     private val scope: CoroutineScope,
     private val webFor: (isPrivate: Boolean) -> ResearchWeb,
-    private val openSource: (url: String, isPrivate: Boolean) -> Unit,
+    private val openSource: (url: String, isPrivate: Boolean) -> String?,
     val model: OnDeviceModel = GeminiNano,
-    val chatGPT: ChatGPTAccount? = null,
+    val ai: Ai? = null,
 ) {
     private val summaryState = MutableStateFlow<PageSummary?>(null)
     val summary: StateFlow<PageSummary?> = summaryState.asStateFlow()
@@ -44,6 +44,13 @@ class Reading(
 
     var report: (name: String, fields: Map<String, Any?>) -> Unit = { _, _ -> }
 
+    val chatGPT: ChatGPTAccount? get() = ai?.account
+
+    /** Set by the browser, which owns the settings screen and the search. */
+    var openAiSettings: () -> Unit = {}
+    var editSearch: (BrowseForMe) -> Unit = {}
+    var searchInstead: (BrowseForMe) -> Unit = {}
+
     init {
         chatGPT?.report = { name, fields -> report(name, fields) }
     }
@@ -57,17 +64,13 @@ class Reading(
     fun connectCloud(writer: CloudWriter?) {
         cloudWatch?.cancel()
         cloudState.value = writer
-        if (writer == null) {
-            summaryState.value?.cloudConnectivityChanged(false)
-            researchState.value?.cloudConnectivityChanged(false)
-            return
-        }
-        cloudWatch = scope.launch {
-            writer.isConnected.collect { connected ->
-                summaryState.value?.cloudConnectivityChanged(connected)
-                researchState.value?.cloudConnectivityChanged(connected)
-            }
-        }
+        if (writer == null) return cloudChanged(false)
+        cloudWatch = scope.launch { writer.isConnected.collect(::cloudChanged) }
+    }
+
+    private fun cloudChanged(connected: Boolean) {
+        summaryState.value?.cloudConnectivityChanged(connected)
+        for (session in held()) session.cloudConnectivityChanged(connected)
     }
 
     fun document(pageId: String): Long = documents[pageId]?.generation ?: 0L
@@ -169,10 +172,25 @@ class Reading(
         open.cancel()
     }
 
-    fun browseForMe(query: String, isPrivate: Boolean): Boolean {
+    /** Results pages to step back to, the newest last. */
+    private val earlier = ArrayDeque<BrowseForMe>()
+
+    /** The results page a tab was opened from, so going back from that tab leads to it again. */
+    private var left: Pair<String, BrowseForMe>? = null
+
+    /** Every results page that is open, whether it is on screen or waiting to be gone back to. */
+    private fun held(): List<BrowseForMe> = listOfNotNull(researchState.value, left?.second) + earlier
+
+    /** [from] is the results page this search was picked on. */
+    fun browseForMe(query: String, isPrivate: Boolean, from: BrowseForMe? = null): Boolean {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return false
-        closeResearch()
+        if (from == null) {
+            closeResearch()
+        } else {
+            talkState.value?.talk?.close(from.id)
+            earlier += from
+        }
         val session = BrowseForMe(trimmed, isPrivate, webFor(isPrivate), model, cloudState.value)
         session.onSettled = { settled ->
             report(
@@ -194,10 +212,33 @@ class Reading(
     }
 
     fun closeResearch() {
-        val open = researchState.value ?: return
+        val open = held()
         researchState.value = null
-        talkState.value?.talk?.close(open.id)
-        open.cancel()
+        left = null
+        earlier.clear()
+        for (session in open) end(session)
+    }
+
+    private fun end(session: BrowseForMe) {
+        talkState.value?.talk?.close(session.id)
+        session.cancel()
+    }
+
+    /** Goes to the results page before this one, or closes the only one. */
+    fun stepBack() {
+        val open = researchState.value ?: return
+        val before = earlier.removeLastOrNull() ?: return closeResearch()
+        researchState.value = before
+        end(open)
+    }
+
+    /** Shows the results page that [tabId] was opened from. False when it wasn't opened from one. */
+    fun returnFrom(tabId: String): Boolean {
+        val (tab, session) = left ?: return false
+        if (tab != tabId) return false
+        left = null
+        researchState.value = session
+        return true
     }
 
     fun offerTalk(host: TalkToMeHost) {
@@ -235,13 +276,20 @@ class Reading(
         if (!BrowserUrl.isWeb(url)) return
         val isPrivate = session.isPrivate
         report("browseForMe.sourceOpened", mapOf("isPrivate" to isPrivate))
-        closeResearch()
-        openSource(url, isPrivate)
+        talkState.value?.talk?.close(session.id)
+        researchState.value = null
+        val tab = openSource(url, isPrivate)
+        if (tab != null) {
+            left = tab to session
+        } else {
+            end(session)
+            closeResearch()
+        }
     }
 
     fun back(): Boolean {
         if (researchState.value != null) {
-            closeResearch()
+            stepBack()
             return true
         }
         if (readerState.value != null) {
@@ -259,12 +307,13 @@ class Reading(
         documents.remove(pageId)
         summaryState.value?.let { if (it.pageId == pageId) closeSummary() }
         readerState.value?.let { if (it.pageId == pageId) closeReader() }
+        if (left?.first == pageId) closeResearch()
     }
 
     fun privateBrowsingEnded() {
         if (summaryState.value?.isPrivate == true) closeSummary()
         if (readerState.value?.isPrivate == true) closeReader()
-        if (researchState.value?.isPrivate == true) closeResearch()
+        if (held().any { it.isPrivate }) closeResearch()
     }
 
     fun turnSummaries(on: Boolean) {
@@ -288,9 +337,7 @@ class Reading(
     fun warmUp(context: Context, store: CoreStore) {
         if (warmedUp) return
         warmedUp = true
-        chatGPT?.let { account ->
-            scope.launch(Dispatchers.Main.immediate) { account.restore() }
-        }
+        ai?.let { scope.launch(Dispatchers.Main.immediate) { it.restore() } }
         scope.launch(Dispatchers.Main.immediate) {
             val problem = withContext(Dispatchers.IO) { TalkToMeHost.engineProblem() }
             if (problem == null) offerTalk(TalkToMeHost(context, store) { name, fields -> report(name, fields) })
@@ -298,16 +345,16 @@ class Reading(
     }
 
     companion object {
-        fun live(context: Context, engine: PageEngine, scope: CoroutineScope, openSource: (url: String, isPrivate: Boolean) -> Unit): Reading {
-            val account = ChatGPTAccount(context)
+        fun live(context: Context, engine: PageEngine, scope: CoroutineScope, duckDuckGoFirst: () -> Boolean, openSource: (url: String, isPrivate: Boolean) -> String?): Reading {
+            val ai = Ai(context, scope, ChatGPTAccount(context))
             val reading = Reading(
                 choices = ReadingChoices(context),
                 scope = scope,
-                webFor = { isPrivate -> InertResearchWeb(context, if (isPrivate) engine.privateFilter ?: engine.filter else engine.filter) },
+                webFor = { isPrivate -> InertResearchWeb(context, if (isPrivate) engine.privateFilter ?: engine.filter else engine.filter, isPrivate, duckDuckGoFirst()) },
                 openSource = openSource,
-                chatGPT = account,
+                ai = ai,
             )
-            reading.connectCloud(ChatGPTCloudWriter(account, scope))
+            reading.connectCloud(ai)
             return reading
         }
     }

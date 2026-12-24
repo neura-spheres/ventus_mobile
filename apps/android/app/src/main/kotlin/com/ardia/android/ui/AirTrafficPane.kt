@@ -110,7 +110,7 @@ fun AirTrafficPane(browser: Browser, onClose: () -> Unit) {
     val spaces by browser.store.spaces.collectAsState()
     val spaceNames = remember(spaces) { spaces.associate { it.id to it.name.ifBlank { "Untitled Space" } } }
     var draft by remember { mutableStateOf<RuleDraft?>(null) }
-    BackHandler { if (draft != null) draft = null else onClose() }
+    BackHandler(enabled = draft != null) { draft = null }
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(scheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
         Row(Modifier.fillMaxWidth().height(Bar.topAppBar).padding(horizontal = Spacing.hairline), verticalAlignment = Alignment.CenterVertically) {
@@ -145,7 +145,7 @@ fun AirTrafficPane(browser: Browser, onClose: () -> Unit) {
             spaces = spaces,
             onChange = { draft = it },
             onSave = { if (save(store, current)) draft = null },
-            onDelete = current.id?.let { id -> { store.delete(id); draft = null } },
+            onDelete = current.id?.let { id -> { DeleteQuestions.ask(DeleteQuestion("Delete This Rule?") { store.delete(id); draft = null }) } },
             onDismiss = { draft = null },
         )
     }

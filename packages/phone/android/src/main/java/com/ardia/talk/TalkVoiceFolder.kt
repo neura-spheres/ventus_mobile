@@ -530,7 +530,7 @@ object TalkVoiceFolder {
 
     private fun syncDirectory(dir: File) {
         if (!isRealDirectory(dir)) throw IllegalStateException("cannot sync non-directory ${dir.name}")
-        FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        flushFolder(dir)
         onSync(dir)
     }
 

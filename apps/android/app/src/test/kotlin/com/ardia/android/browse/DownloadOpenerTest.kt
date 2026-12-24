@@ -122,7 +122,7 @@ class DownloadOpenerTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val worker = threads.asCoroutineDispatcher()
         activity.setContent {
-            BrowserOverlay(visible = library != null) {
+            BrowserOverlay(visible = library != null, onBack = { library = null }) {
                 opener = rememberDownloadOpener({ library == LibrarySection.Downloads }, { notices += it }, worker)
                 DisposableEffect(Unit) {
                     listIsAlive = true
@@ -177,6 +177,8 @@ class DownloadOpenerTest {
         media.letGo.countDown()
         mediaAnswers()
         everyLookupOfTheAppEnds()
+        // A page still sliding when its test ends would leave Compose waiting for a frame that never comes in the next one.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         threads.shutdown()
     }
 
@@ -282,7 +284,8 @@ class DownloadOpenerTest {
             mediaAnswers()
             assertEquals(emptyList<Intent>(), opened())
             assertEquals(emptyList<String>(), notices)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            var waited = 0
+            while (listIsAlive && waited < 100) { settle(); waited++ }
             assertFalse(listIsAlive)
         }
     }

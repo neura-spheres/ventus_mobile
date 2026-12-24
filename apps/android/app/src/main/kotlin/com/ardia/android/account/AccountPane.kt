@@ -82,6 +82,8 @@ import androidx.compose.ui.unit.sp
 import com.ardia.android.browse.Browser
 import com.ardia.android.chatgpt.ChatGPTHttp
 import com.ardia.android.theme.MaterialType
+import com.ardia.android.ui.DeleteQuestion
+import com.ardia.android.ui.DeleteQuestions
 import com.ardia.android.ui.SettingsButtonRow
 import com.ardia.android.ui.SettingsGroup
 import com.ardia.android.ui.SettingsIconBadge
@@ -381,7 +383,6 @@ private fun AccountDetails(browser: Browser, state: AccountState) {
     val scope = rememberCoroutineScope()
     var editing by rememberSaveable { mutableStateOf<ProfileField?>(null) }
     var changingPassword by rememberSaveable { mutableStateOf(false) }
-    var signingOut by rememberSaveable { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     fun run(done: String?, work: suspend () -> Unit) {
         working = true
@@ -422,7 +423,15 @@ private fun AccountDetails(browser: Browser, state: AccountState) {
     }
     SettingsGroup(header = "Account") {
         item { SettingsNavRow("Change Password") { changingPassword = true } }
-        item { SettingsButtonRow("Sign Out", destructive = true, enabled = !working) { signingOut = true } }
+        item {
+            SettingsButtonRow("Sign Out", destructive = true, enabled = !working) {
+                DeleteQuestions.ask(
+                    DeleteQuestion("Sign out of Ventus?", "Your bookmarks, history, and tabs stay on this phone. They stop syncing until you sign in again.", "Sign Out", everything = true) {
+                        run("Signed out") { account.signOut() }
+                    },
+                )
+            }
+        }
     }
     val field = editing
     if (field != null) {
@@ -436,20 +445,6 @@ private fun AccountDetails(browser: Browser, state: AccountState) {
             changingPassword = false
             run("Password changed") { account.changePassword(value) }
         }
-    }
-    if (signingOut) {
-        AlertDialog(
-            onDismissRequest = { signingOut = false },
-            title = { Text("Sign out of Ventus?") },
-            text = { Text("Your bookmarks, history, and tabs stay on this phone. They stop syncing until you sign in again.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    signingOut = false
-                    run("Signed out") { account.signOut() }
-                }) { Text("Sign Out", color = scheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { signingOut = false }) { Text("Cancel") } },
-        )
     }
 }
 

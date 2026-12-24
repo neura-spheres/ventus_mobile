@@ -12,6 +12,8 @@ import com.ardia.android.media.NowPlaying
 import com.ardia.android.media.carryEngineMediaSettings
 import com.ardia.android.media.mediaSettingsOf
 import com.ardia.android.reading.Reading
+import com.ardia.android.ui.SettingsNav
+import com.ardia.android.ui.SettingsPane
 import com.ardia.android.telemetry.Counted
 import com.ardia.android.telemetry.CountedOutcomes
 import com.ardia.android.telemetry.NativeTelemetry
@@ -64,6 +66,12 @@ import kotlinx.coroutines.launch
 enum class Surface { Start, Browsing, Deck }
 
 enum class SearchOrigin { Start, Page, Deck }
+
+fun Surface.searchOrigin(): SearchOrigin = when (this) {
+    Surface.Deck -> SearchOrigin.Deck
+    Surface.Start -> SearchOrigin.Start
+    Surface.Browsing -> SearchOrigin.Page
+}
 
 data class SearchSession(val origin: SearchOrigin, val text: String, val editsTabId: String?, val serial: Long)
 
@@ -125,7 +133,7 @@ class Browser(
     private val externalFlow = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val externalLinks = externalFlow.asSharedFlow()
 
-    val reading: Reading = Reading.live(context, engine, scope) { url, isPrivate -> openTab(url, TabOrigin.LINK, isPrivate) }
+    val reading: Reading = Reading.live(context, engine, scope, { store.text(SettingKey.SEARCH_ENGINE) == "duckduckgo" }) { url, isPrivate -> openTab(url, TabOrigin.LINK, isPrivate) }
 
     init {
         blocking.attach(engine)
@@ -173,6 +181,10 @@ class Browser(
 
     init {
         reading.report = ::countReading
+        reading.openAiSettings = ::openAiSettings
+        // The search goes on in the mode its page was made in, so an Incognito one never ends up in a regular tab.
+        reading.editSearch = { if (setIncognito(it.isPrivate)) openSearch(surfaceState.value.searchOrigin(), it.query) }
+        reading.searchInstead = { if (setIncognito(it.isPrivate)) go(store.omnibox.resolve(it.query), TabOrigin.SEARCH) }
     }
 
     private fun countReading(name: String, fields: Map<String, Any?>) {
@@ -409,14 +421,7 @@ class Browser(
         searchState.value = SearchSession(origin, text, editsTabId, searchSerial)
     }
 
-    fun newTab() {
-        val origin = when (surfaceState.value) {
-            Surface.Deck -> SearchOrigin.Deck
-            Surface.Start -> SearchOrigin.Start
-            Surface.Browsing -> SearchOrigin.Page
-        }
-        openSearch(origin)
-    }
+    fun newTab() = openSearch(surfaceState.value.searchOrigin())
 
     fun newTabLike(tab: Tab) = if (tab.isPrivate) newIncognitoTab() else newRegularTab()
 
@@ -460,6 +465,7 @@ class Browser(
 
     fun go(url: String, origin: TabOrigin = TabOrigin.TYPED) {
         if (origin == TabOrigin.SEARCH) NativeTelemetry.countPublic(Counted.Searches, incognito.value)
+        reading.closeResearch()
         val session = searchState.value
         val edits = session?.editsTabId?.let(::tab)
         searchState.value = null
@@ -475,6 +481,7 @@ class Browser(
     }
 
     fun switchToTab(id: String) {
+        reading.closeResearch()
         searchState.value = null
         showTab(id)
     }
@@ -713,6 +720,7 @@ class Browser(
                         closeTab(tab.id)
                         return false
                     }
+                    tab != null && reading.returnFrom(tab.id) -> closeTab(tab.id)
                     else -> showDeck()
                 }
                 true
@@ -763,8 +771,14 @@ class Browser(
     }
 
     fun openSettings() {
+        reading.closeResearch()
         pageMenuState.value = false
         settingsState.value = true
+    }
+
+    fun openAiSettings() {
+        SettingsNav.request(SettingsPane.Ai)
+        openSettings()
     }
 
     fun closeSettings() {

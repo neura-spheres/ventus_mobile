@@ -1,49 +1,49 @@
 package com.ardia.android.ui
 
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.ColorScheme
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -54,9 +54,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
@@ -65,14 +70,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.BadgePalette
 import com.ardia.design.Corners
+import com.ardia.design.LocalReduceMotion
 import com.ardia.design.Spacing
 
 internal object SettingsLayout {
@@ -104,7 +114,7 @@ internal val ColorScheme.settingsCard: Color get() = if (surface.luminance() < 0
 @Composable
 internal fun Modifier.settingsCard(): Modifier {
     val scheme = MaterialTheme.colorScheme
-    return clip(cardShape).background(scheme.settingsCard).border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f), cardShape)
+    return clip(cardShape).background(onGlass(scheme.settingsCard)).border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f), cardShape)
 }
 
 internal class SettingsGroupScope {
@@ -382,20 +392,86 @@ internal fun SettingsToggleRow(
     )
 }
 
-/** With [onChange] it takes its own taps. Without, the row around it does. */
+/** With [onChange] it takes its own taps. Without, the row around it does. The thumb swells and clears as it crosses. */
 @Composable
 internal fun VentusSwitch(on: Boolean, enabled: Boolean = true, onChange: ((Boolean) -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
-    val at by animateFloatAsState(if (on) 1f else 0f, tween(180), label = "switch")
-    val off = lerp(scheme.outlineVariant, scheme.onSurfaceVariant, 0.25f)
+    val at by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "switch")
+    val still = LocalReduceMotion.current
     val taps = if (onChange == null) Modifier else Modifier.minimumInteractiveComponentSize().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-    Canvas(taps.size(44.dp, 26.dp).alpha(if (enabled) 1f else 0.4f)) {
-        val inset = 3.dp.toPx()
-        val radius = size.height / 2
-        drawRoundRect(lerp(off, scheme.primary, at), cornerRadius = CornerRadius(radius))
-        drawCircle(Color.White, radius - inset, Offset(radius + (size.width - size.height) * (if (layoutDirection == LayoutDirection.Rtl) 1 - at else at), radius))
+    Canvas(taps.size(60.dp, 28.dp).alpha(if (enabled) 1f else 0.4f)) {
+        val inset = 2.dp.toPx()
+        val lift = if (still) 0f else (4f * at * (1f - at)).coerceIn(0f, 1f)
+        val rest = Size(37.dp.toPx(), size.height - inset * 2)
+        val x = inset + (size.width - rest.width - inset * 2) * (if (layoutDirection == LayoutDirection.Rtl) 1 - at else at)
+        val grow = 6.dp.toPx() * lift
+        val thumb = Size(rest.width + grow * 2, rest.height + grow * 2)
+        val corner = CornerRadius(thumb.height / 2)
+        val place = Offset(x - grow, inset - grow)
+        drawRoundRect(lerp(scheme.controlRest, scheme.primary, at.coerceIn(0f, 1f)), cornerRadius = CornerRadius(size.height / 2))
+        drawRoundRect(Color.White.copy(alpha = 1f - 0.45f * lift), place, thumb, corner)
+        if (lift > 0f) drawRoundRect(Color.White.copy(alpha = lift), place, thumb, corner, style = Stroke(1.dp.toPx()))
     }
 }
+
+/** From 0 to 1. Held, the thumb swells and clears so the track shows through. [bare] leaves the track to whatever is behind. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VentusSlider(
+    value: Float,
+    onChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    bare: Boolean = false,
+    onSettle: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val touch = remember { MutableInteractionSource() }
+    val dragged by touch.collectIsDraggedAsState()
+    val pressed by touch.collectIsPressedAsState()
+    val lift by animateFloatAsState(if ((dragged || pressed) && !LocalReduceMotion.current) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "thumb")
+    val thumbSize = DpSize(38.dp, 24.dp)
+    val state = remember { SliderState(value) }
+    if (state.value != value) state.value = value
+    Slider(
+        state = state,
+        onValueChange = onChange,
+        modifier = modifier,
+        enabled = enabled,
+        onValueChangeFinished = onSettle,
+        interactionSource = touch,
+        thumb = {
+            Box(
+                Modifier
+                    .size(thumbSize)
+                    .graphicsLayer {
+                        scaleX = 1f + 0.3f * lift
+                        scaleY = scaleX
+                        shadowElevation = 3.dp.toPx() * (1f - lift).coerceIn(0f, 1f)
+                        shape = CircleShape
+                    }
+                    .background(Color.White.copy(alpha = 1f - 0.5f * lift.coerceIn(0f, 1f)), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = lift.coerceIn(0f, 1f)), CircleShape),
+            )
+        },
+        track = {
+            Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                if (bare) return@Canvas
+                // The slider keeps half a thumb free at either end. The track fills that too.
+                val past = thumbSize.width.toPx() / 2
+                val whole = size.width + past * 2
+                val filled = past + size.width * value.coerceIn(0f, 1f)
+                val corner = CornerRadius(size.height / 2)
+                drawRoundRect(scheme.controlRest, Offset(-past, 0f), Size(whole, size.height), corner)
+                val from = if (layoutDirection == LayoutDirection.Rtl) size.width + past - filled else -past
+                drawRoundRect(scheme.primary, Offset(from, 0f), Size(filled, size.height), corner)
+            }
+        },
+    )
+}
+
+/** The part of a switch or slider that is off. */
+private val ColorScheme.controlRest: Color get() = lerp(outlineVariant, onSurfaceVariant, 0.25f)
 
 @Composable
 internal fun SettingsCheckRow(

@@ -11,11 +11,9 @@ HSPLcom/ardia/android/ui/PageLayerKt;->**(**)**
 HSPLcom/ardia/android/ui/TabDeckKt;->**(**)**
 HSPLcom/ardia/android/ui/SettingsHomeKt;->**(**)**
 HSPLcom/ardia/android/ui/SettingsKitKt;->**(**)**
-HSPLcom/ardia/android/ui/MaterialSymbols;->**(**)**
 HSPLcom/ardia/android/sync/SyncSettingsKt;->**(**)**
 HSPLcom/ardia/mobile/**;->**(**)**
 Lcom/ardia/android/ArdiaRustApp;
 Lcom/ardia/android/MainActivity;
 Lcom/ardia/android/core/CoreStore;
 Lcom/ardia/android/browse/Browser;
-Lcom/ardia/android/ui/MaterialSymbols;

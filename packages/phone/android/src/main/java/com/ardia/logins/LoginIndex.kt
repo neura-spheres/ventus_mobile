@@ -7,6 +7,8 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
@@ -212,7 +214,8 @@ open class LoginFiles(val directory: File) {
                 out.write(bytes)
                 out.fd.sync()
             }
-            if (partial.renameTo(target)) syncDirectory() else partial.delete().let { false }
+            Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            syncDirectory()
         } catch (error: java.io.IOException) {
             partial.delete()
             false
@@ -222,7 +225,8 @@ open class LoginFiles(val directory: File) {
     private fun write(name: String, text: String): Boolean = writeBytes(File(directory, name), text.toByteArray(Charsets.UTF_8))
 
     private fun syncDirectory(): Boolean = try {
-        if (directory.isDirectory) FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        // Windows, where some of the tests run, has no way to flush a folder.
+        if (directory.isDirectory && File.separatorChar != '\\') FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
         true
     } catch (error: java.io.IOException) {
         false

@@ -182,6 +182,9 @@ val sharePhoneSources = tasks.register<SharePhoneSources>("sharePhoneSources") {
             "research/ResearchDigest.kt",
             "research/ResearchAnswer.kt",
             "research/PageSummaryDigest.kt",
+            "phone/GlassEffects.kt",
+            "phone/LiquidGlass.kt",
+            "phone/GlassReadability.kt",
             "phone/AppUpdateHandoff.kt",
             "phone/AppUpdateInstaller.kt",
             "phone/HostTrips.kt",
@@ -207,170 +210,13 @@ val generateSeededSchemes = tasks.register<GenerateSeededSchemes>("generateSeede
     destination.set(layout.buildDirectory.dir("generated/schemes"))
 }
 
-abstract class GenerateMaterialSymbols : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val symbolsJson: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val sfSymbolNames: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val destination: DirectoryProperty
-
-    @TaskAction
-    fun generate() {
-        @Suppress("UNCHECKED_CAST")
-        val root = JsonSlurper().parse(symbolsJson.get().asFile) as Map<String, Any>
-        @Suppress("UNCHECKED_CAST")
-        val icons = root["icons"] as Map<String, Map<String, Any>>
-        @Suppress("UNCHECKED_CAST")
-        val jsToMat = root["javascript"] as Map<String, String>
-
-        val sfText = sfSymbolNames.get().asFile.readText()
-        val sfPair = Regex("""^\s*(\w+):\s*"([^"]+)"""", RegexOption.MULTILINE)
-        val sfToMat = linkedMapOf<String, String>()
-        for (match in sfPair.findAll(sfText)) {
-            val jsName = match.groupValues[1]
-            val sfName = match.groupValues[2]
-            val matName = jsToMat[jsName]
-            if (matName != null && matName in icons) {
-                sfToMat[sfName] = matName
-            }
-        }
-        val extraAliases = mapOf(
-            "airplane" to "flight",
-            "apps.iphone.badge.plus" to "add_to_home_screen",
-            "archivebox.fill" to "archive_fill1",
-            "arrow.down.right.and.arrow.up.left" to "close_fullscreen",
-            "arrow.triangle.2.circlepath" to "sync",
-            "arrow.up.forward.square" to "open_in_new",
-            "arrow.up.left.and.arrow.down.right" to "open_in_full",
-            "backward.fill" to "skip_previous_fill1",
-            "camera" to "photo_camera",
-            "checkmark.circle.fill" to "check_circle_fill1",
-            "checkmark.icloud.fill" to "cloud_done_fill1",
-            "checkmark.shield.fill" to "verified_user_fill1",
-            "circle.lefthalf.filled" to "contrast",
-            "desktopcomputer" to "desktop_mac",
-            "ear" to "hearing",
-            "ear.fill" to "hearing",
-            "eye" to "visibility",
-            "forward.fill" to "skip_next_fill1",
-            "gear" to "settings_fill1",
-            "gearshape.fill" to "settings_fill1",
-            "hand.raised.fill" to "front_hand_fill1",
-            "hand.wave.fill" to "waving_hand_fill1",
-            "key.fill" to "key_fill1",
-            "laptopcomputer.and.arrow.down" to "laptop_mac_fill1",
-            "list.bullet.rectangle" to "list_alt_fill1",
-            "macbook" to "laptop_mac",
-            "macbook.and.iphone" to "devices",
-            "paperplane.fill" to "send_fill1",
-            "pause.fill" to "pause_fill1",
-            "pip.enter" to "picture_in_picture_alt_fill1",
-            "play.fill" to "play_arrow_fill1",
-            "printer" to "print",
-            "rotate.right" to "rotate_right",
-            "sparkles" to "auto_awesome_fill1",
-            "speaker.slash.fill" to "volume_off_fill1",
-            "speaker.wave.2.fill" to "volume_up_fill1",
-            "square.and.arrow.up.fill" to "share",
-            "square.fill.on.square.fill" to "tab_group",
-            "square.on.square.dashed" to "tab_group",
-            "stop.circle.fill" to "stop_circle_fill1",
-            "sun.max.fill" to "wb_sunny_fill1",
-            "textformat.size.larger" to "add",
-            "textformat.size.smaller" to "remove",
-            "translate" to "translate",
-        )
-        for ((sf, mat) in extraAliases) {
-            if (mat in icons) {
-                sfToMat[sf] = mat
-            }
-        }
-        for ((jsName, matName) in jsToMat) {
-            if (matName in icons && jsName !in sfToMat) {
-                sfToMat[jsName] = matName
-            }
-        }
-
-        fun quote(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")}\""
-
-        val out = destination.get().asFile.resolve("com/ardia/android/ui")
-        out.mkdirs()
-        out.resolve("MaterialSymbols.kt").writeText(
-            buildString {
-                appendLine("package com.ardia.android.ui")
-                appendLine()
-                appendLine("import androidx.compose.ui.graphics.Color")
-                appendLine("import androidx.compose.ui.graphics.SolidColor")
-                appendLine("import androidx.compose.ui.graphics.vector.ImageVector")
-                appendLine("import androidx.compose.ui.graphics.vector.addPathNodes")
-                appendLine("import androidx.compose.ui.unit.dp")
-                appendLine("import java.util.concurrent.ConcurrentHashMap")
-                appendLine()
-                appendLine("private class MaterialIconData(val minX: Float, val minY: Float, val width: Float, val height: Float, val paths: List<String>)")
-                appendLine()
-                appendLine("object MaterialSymbols {")
-                appendLine("    private val cache = ConcurrentHashMap<String, ImageVector>()")
-                appendLine()
-                appendLine("    private val icons: Map<String, MaterialIconData> = mapOf(")
-                for ((name, data) in icons.toSortedMap()) {
-                    val vb = (data["viewBox"] as String).trim().split(Regex("\\s+")).map { it.toFloat() }
-                    @Suppress("UNCHECKED_CAST")
-                    val pathList = (data["paths"] as List<String>).joinToString(", ") { quote(it) }
-                    appendLine("        ${quote(name)} to MaterialIconData(${vb[0]}f, ${vb[1]}f, ${vb[2]}f, ${vb[3]}f, listOf($pathList)),")
-                }
-                appendLine("    )")
-                appendLine()
-                appendLine("    private val sfToMaterial: Map<String, String> = mapOf(")
-                for ((sf, mat) in sfToMat.toSortedMap()) {
-                    appendLine("        ${quote(sf)} to ${quote(mat)},")
-                }
-                appendLine("    )")
-                appendLine()
-                appendLine("    fun resolve(vector: ImageVector): ImageVector {")
-                appendLine("        val key = sfToMaterial[vector.name] ?: return vector")
-                appendLine("        return cache.computeIfAbsent(key, ::buildVector)")
-                appendLine("    }")
-                appendLine()
-                appendLine("    private fun buildVector(key: String): ImageVector {")
-                appendLine("        val icon = icons.getValue(key)")
-                appendLine("        val builder = ImageVector.Builder(")
-                appendLine("            name = \"material.\$key\",")
-                appendLine("            defaultWidth = 24.dp,")
-                appendLine("            defaultHeight = 24.dp,")
-                appendLine("            viewportWidth = icon.width,")
-                appendLine("            viewportHeight = icon.height,")
-                appendLine("        )")
-                appendLine("        builder.addGroup(translationX = -icon.minX, translationY = -icon.minY)")
-                appendLine("        for (path in icon.paths) {")
-                appendLine("            builder.addPath(pathData = addPathNodes(path), fill = SolidColor(Color.Black))")
-                appendLine("        }")
-                appendLine("        builder.clearGroup()")
-                appendLine("        return builder.build()")
-                appendLine("    }")
-                appendLine("}")
-            },
-        )
-    }
-}
-
-val generateMaterialSymbols = tasks.register<GenerateMaterialSymbols>("generateMaterialSymbols") {
-    symbolsJson.set(projectDir.resolve("symbols/material-symbols.json"))
-    sfSymbolNames.set(projectDir.resolve("symbols/sfSymbolNames.ts"))
-    destination.set(layout.buildDirectory.dir("generated/material-symbols"))
-}
-
 android {
     namespace = "com.ardia.android"
     compileSdk = 37
     ndkVersion = "29.0.14206865"
     val architectures = providers.gradleProperty("ardia.core.abis").orElse("arm64-v8a,x86_64").get().split(",")
     val phonon = providers.gradleProperty("ardiaPhononDir").orNull?.let { file(it) }
-    if (releaseTarget) requireNotNull(phonon) { "Build Talk to Me with scripts/phonon/build-phonon-android first" }
+    // Without the voice engine, Talk to Me hides itself.
     if (phonon != null) {
         require(phonon.resolve("assets/phonon/THIRD_PARTY_NOTICES.txt").isFile())
         architectures.forEach { abi -> require(phonon.resolve("jniLibs/$abi/libptts_ffi.so").isFile()) }
@@ -409,11 +255,11 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = if (releaseTarget) providers.gradleProperty("ardiaVersionCode").get().toInt() else if (upgradeTarget == "dev") 2 else 1
-        versionName = if (releaseTarget) providers.gradleProperty("ardiaVersionName").get() else "0.1.0"
+        versionName = if (releaseTarget) providers.gradleProperty("ardiaVersionName").get() else rootProject.layout.projectDirectory.file("../../version.env").asFile.readLines().first { it.startsWith("VENTUS_VERSION=") }.substringAfter('=').trim()
         if (releaseTarget) {
             val commit = providers.gradleProperty("ardiaCommit").orNull
-            require(commit != null && commit.matches(Regex("[0-9a-f]{40}"))) { "A release build needs -PardiaCommit=<the full commit it builds>" }
-            resValue("string", "ardia_build_commit", commit)
+            require(commit == null || commit.matches(Regex("[0-9a-f]{40}"))) { "-PardiaCommit takes the full commit this builds" }
+            if (commit != null) resValue("string", "ardia_build_commit", commit)
             resValue("string", "ardia_release_version", versionName!!)
         }
         ndk {
@@ -476,6 +322,8 @@ val mobileCore = project(":ardia-mobile")
 tasks.withType<Test>().configureEach {
     systemProperty("jna.library.path", mobileCore.projectDir.resolve("core/host").path)
     jvmArgs("--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED")
+    // MainThreadWatch follows file access with a security manager, which newer Java versions only allow when asked.
+    systemProperty("java.security.manager", "allow")
     dependsOn(mobileCore.tasks.matching { it.name == "buildArdiaHostCore" })
 }
 
@@ -485,7 +333,6 @@ androidComponents {
     }
     onVariants { variant ->
         variant.sources.java?.addGeneratedSourceDirectory(generateSeededSchemes, GenerateSeededSchemes::destination)
-        variant.sources.java?.addGeneratedSourceDirectory(generateMaterialSymbols, GenerateMaterialSymbols::destination)
         variant.sources.res?.addGeneratedSourceDirectory(shareLauncherIcon, ShareLauncherIcon::destination)
         variant.sources.java?.addGeneratedSourceDirectory(sharePhoneSources, SharePhoneSources::destination)
         variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.sources?.java?.addGeneratedSourceDirectory(sharePhoneTests, SharePhoneSources::destination)
@@ -508,10 +355,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("androidx.navigation3:navigation3-ui:1.1.1")
-    implementation("androidx.compose.material3.adaptive:adaptive-navigation3:1.3.0")
     implementation("androidx.compose.material3.adaptive:adaptive-layout:1.3.0")
-    implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.3.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")

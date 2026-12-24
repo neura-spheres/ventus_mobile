@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +44,6 @@ import com.ardia.android.browse.ungroupTabGroup
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
-import com.ardia.design.Radius
 import com.ardia.mobile.Tab
 import com.ardia.mobile.TabGroup
 
@@ -148,7 +146,7 @@ internal fun GroupBadge(name: String, modifier: Modifier = Modifier) {
 internal fun TabGroupsSheet(browser: Browser, groups: List<TabGroup>, onRename: (TabGroup) -> Unit, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, shape = Corners.top(Radius.panel), containerColor = scheme.surface) {
+    GlassSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Text(
             TabGroupWords.tabGroups,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),

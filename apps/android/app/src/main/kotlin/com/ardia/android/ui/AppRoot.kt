@@ -13,8 +13,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,13 +25,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -49,11 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -63,13 +59,11 @@ import androidx.core.view.WindowCompat
 import com.ardia.android.ArdiaRustApp
 import com.ardia.android.Launch
 import com.ardia.android.browse.Browser
-import com.ardia.android.browse.selected
 import com.ardia.android.browse.Surface
 import com.ardia.android.browse.parseTone
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import com.ardia.android.browse.selected
 import com.ardia.android.reading.ReadingOverlays
+import com.ardia.android.reading.ResultsHost
 import com.ardia.android.telemetry.NativeTelemetry
 import com.ardia.android.theme.ArdiaRustTheme
 import com.ardia.android.theme.LocalAppDark
@@ -85,6 +79,9 @@ import com.ardia.design.Radius
 import com.ardia.mobile.SettingKey
 import com.ardia.mobile.SettingValue
 import com.ardia.mobile.Tab
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun AppRoot(app: ArdiaRustApp, chooseFiles: (PageRequest) -> Unit) {
@@ -145,7 +142,9 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
     val shownPage by browser.shownPage.collectAsState()
     val page = shownPage?.takeIf { surface != Surface.Browsing || it.id == snapshot.selectedId }
     val search by browser.search.collectAsState()
-    val searchProgress = remember(search?.serial) { Animatable(0f) }
+    var shownSearch by remember { mutableStateOf(search) }
+    search?.let { shownSearch = it }
+    val searchProgress = remember(shownSearch?.serial) { Animatable(0f) }
     val library by browser.library.collectAsState()
     val archive by browser.archiveOpen.collectAsState()
     val settingsOpen by browser.settingsOpen.collectAsState()
@@ -158,10 +157,13 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
     val summary by browser.reading.summary.collectAsState()
     val barCollapsed by browser.barCollapsed.collectAsState()
     val values by browser.store.settingValues.collectAsState()
+    val glassOn = materialYouOn(values)
+    val glassOpacity = 1f - ((values[SettingKey.GLASS_CLARITY] as? SettingValue.Number)?.v1?.toFloat() ?: 0.5f)
+    LaunchedEffect(glassOn, glassOpacity) { GlassLook.follow(glassOn, glassOpacity) }
     val onboarded = (values[SettingKey.FINISHED_ONBOARDING] as? SettingValue.Bool)?.v1 ?: false
     val request = page?.request?.collectAsState()?.value
-    val rootPageChrome by remember(page) {
-        page?.state?.map { Triple(it.themeColor ?: it.backgroundColor, it.hasBottomBar, it.trayBackground()) }?.distinctUntilChanged()
+    val rootPageChrome by remember(page, AddressBarPlace.top) {
+        page?.state?.map { Triple(it.tone(), it.hasBottomBar, it.trayBackground()) }?.distinctUntilChanged()
             ?: flowOf(Triple<Int?, Boolean, Int?>(null, false, null))
     }.collectAsState(initial = Triple<Int?, Boolean, Int?>(null, false, null))
     val pageTone = rootPageChrome.first ?: parseTone(selected?.themeColor)
@@ -219,8 +221,11 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
                 }
             }
         }
+        val startPreferences by rememberStartPreferences().current.collectAsState()
         val under = when {
             covered -> null
+            research != null -> scheme.surface
+            surface == Surface.Start && !privateContext && startPreferences.wallpaper != Wallpapers.NONE -> Color.Black
             pageUnderStatus -> pageTone?.let { Color(it) } ?: scheme.surface
             else -> scheme.surface
         }
@@ -230,7 +235,7 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
         val showTray = docked && !covered && !pageCovers && !readingCovers && search == null && linkMenu == null
         val reduceMotion = LocalReduceMotion.current
         val readerVisible = browsing && reader != null && reader?.pageId == page?.id
-        if (!readerVisible) {
+        if (!readerVisible || research != null) {
             RootSystemBarInk(under, scheme.surface, lightIcons, trayColor, showTray, reduceMotion)
         }
         Box(
@@ -290,7 +295,8 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
                 }
                 browser.showTab(tab.id)
             }
-            Box(Modifier.fillMaxSize().then(if (browsing && peek != null) Modifier.clearAndSetSemantics {} else Modifier)) {
+            val glass = rememberGlassSource()
+            Box(Modifier.fillMaxSize().glassSource(glass, live = shownSearch != null || miniPlayer.shows).then(if (browsing && peek != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (surface == Surface.Browsing) {
                     BrowsingSurface(browser, page, miniPlayer, deckTransition, trayColor)
                 }
@@ -310,10 +316,13 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
                 ) {
                     StartScreen(browser, searchProgress.asState())
                 }
+                ResultsHost(browser.reading)
             }
-            MiniPlayerHost(browser, miniPlayer, surface)
+            CompositionLocalProvider(LocalGlass provides glass) { MiniPlayerHost(browser, miniPlayer, surface) }
             PeekLayer(browser, browsing)
-            search?.let { SearchSheet(browser, it, searchProgress, startVoiceSearch) }
+            CompositionLocalProvider(LocalGlass provides glass) {
+                shownSearch?.let { SearchSheet(browser, it, searchProgress, leaving = search == null, onGone = { shownSearch = null }, onVoiceSearch = startVoiceSearch) }
+            }
             val tab = selected
             if (pageMenu && tab != null && surface == Surface.Browsing) PageMenuSheet(browser, tab, page)
             linkMenu?.let { LinkMenuSheet(browser, it) }
@@ -322,51 +331,26 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
             if (peekRequest != null && surface == Surface.Browsing) PageRequestDialog(peekRequest, chooseFiles)
             if (peekRequest == null && surface == Surface.Browsing && !covered) peek?.page?.let { UntrustedCertificatePrompt(it, dismissedCertificates) }
             DownloadConfirmHost(browser)
+            UpdatePrompt(browser, quiet = !overlayVisible)
             ReadingOverlays(browser.reading, page, browsing = surface == Surface.Browsing)
             SnackbarHost(
                 snackbar,
-                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = Bar.height + Bar.inset * 2 + miniPlayerRoom(miniPlayer, surface, barCollapsed)),
+                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = AddressBarPlace.bottomRoom(surface) + Bar.inset * 2 + miniPlayerRoom(miniPlayer, surface, barCollapsed)),
             ) { Snackbar(it) }
         }
     }
     ArdiaRustTheme(choice, synced) {
         Box(Modifier.fillMaxSize()) {
-            BrowserOverlay(visible = archive) { ArchiveScreen(browser) }
-            BrowserOverlay(visible = library != null) {
+            BrowserOverlay(visible = archive, onBack = browser::closeArchive) { ArchiveScreen(browser) }
+            BrowserOverlay(visible = library != null, onBack = browser::closeLibrary) {
                 val lastSection = remember { mutableStateOf(library) }
                 library?.let { section -> SideEffect { lastSection.value = section } }
                 (library ?: lastSection.value)?.let { LibraryScreen(browser, it) }
             }
-            BrowserOverlay(visible = settingsOpen) { SettingsScreen(browser) }
+            BrowserOverlay(visible = settingsOpen, onBack = browser::closeSettings) { SettingsScreen(browser) }
             NativeOnboarding(browser, visible = !onboarded)
+            DeleteQuestionHost()
         }
-    }
-}
-
-@Composable
-internal fun BrowserOverlay(visible: Boolean, content: @Composable () -> Unit) {
-    val reduceMotion = LocalReduceMotion.current
-    val enter = fadeIn(BrowserMotion.fade.spec())
-    val exit = fadeOut(BrowserMotion.fade.spec())
-    AnimatedVisibility(
-        visible = visible,
-        enter = if (reduceMotion) enter else slideInHorizontally(BrowserMotion.reveal.spec()) { it / 6 } + enter,
-        exit = if (reduceMotion) exit else slideOutHorizontally(BrowserMotion.fade.spec()) { it / 6 } + exit,
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
-                .pointerInput(visible) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (!visible) event.changes.forEach { it.consume() }
-                        }
-                    }
-                },
-        ) { content() }
     }
 }
 
@@ -402,8 +386,8 @@ private fun RootSystemBarInk(
 @Composable
 private fun SystemBarInk(lightIcons: Boolean, lightNavigationIcons: Boolean) {
     val view = LocalView.current
-    // Android picks its own icon color when the phone switches between light and dark, so set it again.
-    var applied by remember(view, LocalConfiguration.current.uiMode) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
+    // Android picks its own icon color when the phone unfolds, turns or switches between light and dark, so set it again.
+    var applied by remember(view, LocalConfiguration.current) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
     SideEffect {
         if (applied == (lightIcons to lightNavigationIcons)) return@SideEffect
         val window = (view.context as? Activity)?.window ?: return@SideEffect

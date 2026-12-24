@@ -106,7 +106,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.ui.geometry.Offset
 import com.ardia.mobile.SettingKey
 import com.ardia.mobile.SettingValue
 import kotlinx.coroutines.delay

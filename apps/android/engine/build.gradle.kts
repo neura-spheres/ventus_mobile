@@ -134,6 +134,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     api("androidx.webkit:webkit:1.18.0")
+    implementation("androidx.window:window:1.5.0")
     implementation("androidx.media3:media3-session:1.9.1")
     implementation("androidx.media3:media3-common:1.9.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

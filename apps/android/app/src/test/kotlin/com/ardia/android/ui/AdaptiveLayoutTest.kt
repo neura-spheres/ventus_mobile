@@ -53,4 +53,14 @@ class AdaptiveLayoutTest {
         stack.selectCategory(SettingsPane.Search)
         assertEquals(listOf(SettingsPane.Root, SettingsPane.Search), stack)
     }
+
+    @Test
+    fun aPageThatIsOpenAlreadyIsGoneBackToInsteadOfOpenedTwice() {
+        val stack = mutableListOf(SettingsPane.Root, SettingsPane.Ai, SettingsPane.BrowseForMe)
+        stack.open(SettingsPane.Ai)
+        stack.open(SettingsPane.Ai)
+        assertEquals(listOf(SettingsPane.Root, SettingsPane.Ai), stack)
+        stack.open(SettingsPane.AiProvider)
+        assertEquals(listOf(SettingsPane.Root, SettingsPane.Ai, SettingsPane.AiProvider), stack)
+    }
 }

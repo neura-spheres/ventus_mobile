@@ -50,6 +50,7 @@ import com.ardia.android.browse.Browser
 import com.ardia.android.sync.AndroidSync
 import com.ardia.android.sync.SyncHealth
 import com.ardia.android.sync.SyncState
+import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.LocalMaterialDesign
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.update.AppUpdates
@@ -67,19 +68,21 @@ private class RootEntry(
 private fun homeRows(browser: Browser, sync: AndroidSync?, canAskDefault: Boolean) = listOfNotNull(
     if (browser.account.available) RootEntry(SettingsPane.Account, ArdiaSymbols.checkmarkIcloudFill, "sign in out profile photo sync tabs bookmarks history password database devices") else null,
     RootEntry(SettingsPane.General, ArdiaSymbols.gearshapeFill, "open app links privacy clear data on exit set up again" + if (canAskDefault) " default browser" else "", "General"),
-    RootEntry(SettingsPane.Appearance, ArdiaSymbols.paintpaletteFill, "color light dark mode interface style classic glass material you wallpaper dynamic colors bar tint", "General"),
+    RootEntry(SettingsPane.Ai, AiMark, "assistant search answer ChatGPT OpenAI Claude Anthropic Gemini OpenRouter Ollama provider key model", "General"),
+    RootEntry(SettingsPane.Appearance, ArdiaSymbols.paintpaletteFill, "color light dark mode interface style classic liquid glass clarity wallpaper dynamic colors bar tint", "General"),
+    RootEntry(SettingsPane.HomeScreen, ArdiaSymbols.iphone, "start page wallpaper nature photo background clock date greeting search box bookmarks reading list recent history", "General"),
     RootEntry(SettingsPane.Search, ArdiaSymbols.magnifyingglass, "engine suggestions auto open launch keyboard", "General"),
     RootEntry(SettingsPane.Tabs, ArdiaSymbols.squareFillOnSquareFill, "tab view grid stack archive inactive archived export open", "General"),
     RootEntry(SettingsPane.Passwords, ArdiaSymbols.keyFill, "autofill save logins biometrics fingerprint screen lock", "Privacy and security"),
     RootEntry(SettingsPane.SiteSettings, ArdiaSymbols.globe, "content blocking adblock ads trackers cookie banners trusted sites permissions camera microphone location swipe navigate collapse bottom bar", "Privacy and security"),
     RootEntry(SettingsPane.AirTraffic, ArdiaSymbols.airplane, "links routing rules spaces incognito external apps", "Tools"),
     RootEntry(SettingsPane.PictureInPicture, ArdiaSymbols.pipEnter, "PiP video keep playing in the background mini player skip length", "Tools"),
-    RootEntry(SettingsPane.Experimental, ArdiaSymbols.sparkles, group = "Tools"),
     sync?.let {
         val drive = if (it.offersGoogleDrive) " Google Drive" else ""
         RootEntry(SettingsPane.Sync, ArdiaSymbols.macbookAndIphone, "connect pair devices folder recovery phrase QR code$drive", "Tools")
     },
-    if (BuildConfig.DEBUG) RootEntry(SettingsPane.Debug, ArdiaSymbols.chevronLeftForwardslashChevronRight, group = "Tools") else null,
+    RootEntry(SettingsPane.About, ArdiaSymbols.info, "version build release notes source code licenses" + if (AppUpdates.offered) " update beta" else "", "Ventus"),
+    if (BuildConfig.DEBUG) RootEntry(SettingsPane.Debug, ArdiaSymbols.chevronLeftForwardslashChevronRight, group = "Ventus") else null,
 )
 
 private val wordBreak = Regex("\\s+")
@@ -97,10 +100,8 @@ private fun settingsRows(browser: Browser, sync: AndroidSync?, query: String): L
     val material = LocalMaterialDesign.current
     val talk by browser.reading.talk.collectAsState()
     val voice = if (talk != null) " Talk to Me voice download speed" else ""
-    val updates = if (AppUpdates.offered) " updates" else ""
     val nested = buildList {
         add(RootEntry(SettingsPane.ClearData, ArdiaSymbols.trash, "privacy delete history cookies cache archived tabs"))
-        add(RootEntry(SettingsPane.About, ArdiaSymbols.info, "version build release notes source code licenses$updates"))
         add(RootEntry(SettingsPane.Licenses, ArdiaSymbols.docText, "open source acknowledgements third party notices"))
         if (!material) add(RootEntry(SettingsPane.Theme, ArdiaSymbols.paintpaletteFill, "edit custom colors"))
         if (appIcon != null) add(RootEntry(SettingsPane.AppIcon, ArdiaSymbols.squareStack))
@@ -110,8 +111,8 @@ private fun settingsRows(browser: Browser, sync: AndroidSync?, query: String): L
             add(RootEntry(SettingsPane.FilterLists, ArdiaSymbols.line3HorizontalDecrease, "content blocking adblock"))
             add(RootEntry(SettingsPane.MyFilters, ArdiaSymbols.docText, "custom rules"))
         }
-        add(RootEntry(SettingsPane.BrowseForMe, ArdiaSymbols.sparkles, "experimental assistant Gemini Nano ChatGPT$voice"))
-        add(RootEntry(SettingsPane.PinchToSummarize, ArdiaSymbols.sparkles, "experimental summary Gemini Nano ChatGPT"))
+        add(RootEntry(SettingsPane.BrowseForMe, AiMark, "ai assistant Gemini Nano ChatGPT$voice"))
+        add(RootEntry(SettingsPane.PinchToSummarize, AiMark, "ai summary Gemini Nano ChatGPT"))
         if (BuildConfig.DEBUG) add(RootEntry(SettingsPane.DesignSystem, ArdiaSymbols.paintpaletteFill, "debug gallery"))
     }
     val terms = query.trim().split(wordBreak)
@@ -183,7 +184,7 @@ private fun SettingsHomeRow(entry: RootEntry, selected: Boolean, updateDot: Bool
             Text(entry.pane.title, style = MaterialType.rowTitle, color = if (selected) scheme.primary else scheme.onSurface)
             if (entry.pane == SettingsPane.Sync) syncStateOf(sync)?.let { SyncStatus(it) }
         }
-        if (updateDot && (entry.pane == SettingsPane.General || entry.pane == SettingsPane.About)) NoticeDot()
+        if (updateDot && entry.pane == SettingsPane.About) NoticeDot()
         Symbol(ArdiaSymbols.chevronRight, size = 14.dp, tint = scheme.onSurfaceVariant.copy(alpha = 0.7f))
     }
 }

@@ -15,13 +15,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -111,7 +113,8 @@ fun PeekLayer(browser: Browser, browsing: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    val insets = WindowInsets.safeDrawing
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val keyboardRoom by rememberKeyboardRoom()
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val left = insets.getLeft(density, direction) / density.density
@@ -120,7 +123,7 @@ fun PeekLayer(browser: Browser, browsing: Boolean) {
             windowWidth = maxWidth.value,
             windowHeight = maxHeight.value,
             insetTop = insets.getTop(density) / density.density,
-            insetBottom = insets.getBottom(density) / density.density,
+            insetBottom = maxOf(insets.getBottom(density), keyboardRoom) / density.density,
             insetStart = if (direction == LayoutDirection.Ltr) left else right,
             insetEnd = if (direction == LayoutDirection.Ltr) right else left,
         )

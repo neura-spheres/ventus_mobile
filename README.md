@@ -2,7 +2,11 @@
 
 Ventus Mobile is the Android version of [Ventus](https://github.com/neura-spheres/Ventus), the browser made by Neuraspheres. It is a native app: the interface is written in Kotlin with Jetpack Compose, pages load in Android System WebView, and tabs, history and search run in a shared Rust library. Sign in with your Ventus account and your bookmarks, history, settings and open tabs follow you between devices.
 
-The project is in early development. There is no public release yet, so for now you build it yourself.
+## Install
+
+Download the APK from the [latest release](https://github.com/neura-spheres/ventus_mobile/releases/latest) and open it on your phone. Android asks you to allow installs from the app you downloaded it with. You need Android 10 or later and a 64-bit ARM phone, which covers almost every phone sold in recent years.
+
+After that Ventus keeps itself up to date. It downloads new versions over Wi-Fi and asks before it restarts. Beta versions are available under Settings, About Ventus.
 
 ## Features
 
@@ -12,6 +16,8 @@ Browsing
 - Incognito tabs
 - Bookmarks, reading list, history and downloads
 - Address bar search with a choice of engines, `!bang` shortcuts and your own site searches
+- A home screen with a daily nature photo, clock, search box, recent pages and bookmarks. Choose the wallpaper and what it shows
+- The address bar at the bottom or the top
 - Reader view, page translation, find in page and dark mode for sites that lack one
 - Picture in Picture and background media controls
 
@@ -31,14 +37,20 @@ Blocking
 Android
 
 - Home screen search widget, Quick Settings tiles and share sheet support
+- A glass look that shows the page through bars, menus and sheets, with sliders for opacity and blur
 - Themes, alternative app icons and layouts for larger screens
 - Android 10 and later
 
-Assistant features
+AI search
 
-- Browse for Me searches the web and writes an answer from the pages it read
+- Type a question and choose Browse for Me. Ventus searches the web, reads the best pages and writes one results page with pictures, sections and its sources
 - Pinch to Summarize gives a short summary of the open page
-- Both use Gemini Nano on phones that have it, or your own ChatGPT Plus or Pro plan
+- Works with your own ChatGPT plan, an OpenAI, Claude, Gemini or OpenRouter key, or Ollama on your computer. Phones with Gemini Nano can use that instead
+- Without a provider, Browse for Me quotes the closest lines from each page. One switch turns all AI off
+
+Foldables
+
+- Sites can lay themselves out around the fold, through the [Device Posture API](https://www.w3.org/TR/device-posture/)
 
 ## Project status
 
@@ -46,7 +58,7 @@ The browser builds and its Rust tests pass. These parts are not finished:
 
 - Ventus on the desktop doesn't save or show open tabs yet. Phones and tablets share theirs already.
 - Passwords are not part of the Ventus account. Filling them in still needs the older folder sync, which works with Ardia for Mac.
-- The app looks for updates only in release builds, and there is no release to find yet.
+- Talk to Me, which reads answers aloud, is left out of the released app for now.
 
 ## Building
 
@@ -88,8 +100,10 @@ Some features send data to other companies when you use them:
 
 - Search suggestions send what you type in the address bar to a search service. You can turn them off.
 - Translating a page opens it through Google Translate.
-- Browse for Me searches with DuckDuckGo.
-- Gemini Nano runs on the phone. If you connect a ChatGPT plan instead, your question and the text of the pages are sent straight to OpenAI.
+- Browse for Me searches with Bing, or DuckDuckGo when that is your search engine or Bing has no answer. It then opens the pages it reads, like a visit would.
+- The nature photos on the home screen are downloaded from Unsplash. Only the photo is asked for. Your own picture or a color downloads nothing.
+- Checking for updates asks GitHub for the newest version. Nothing about you or your browsing is sent.
+- AI search and summaries send your question and the text of the pages straight from the phone to the provider you connected. Keys are stored encrypted on the phone and are not synced. In Incognito, Ventus asks before it uses a provider. Gemini Nano runs on the phone and sends nothing.
 
 Ventus does not send usage reports.
 

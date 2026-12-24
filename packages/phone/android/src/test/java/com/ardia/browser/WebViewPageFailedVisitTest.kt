@@ -64,6 +64,22 @@ class WebViewPageFailedVisitTest {
         targetPage.pageFinished(targetWebView, url)
     }
 
+    @Test
+    fun `nothing of the last site's look stays when a page can't be loaded`() {
+        val field = WebViewPage::class.java.getDeclaredField("mutableState").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val state = field.get(page) as kotlinx.coroutines.flow.MutableStateFlow<PageState>
+        fun paint() { state.value = state.value.copy(themeColor = 1, backgroundColor = 2, topColor = 3, hasBottomBar = true, bottomBarColor = 4) }
+        fun look() = state.value.run { listOf(themeColor, backgroundColor, topColor, bottomBarColor) }
+
+        paint()
+        page.pageStarted(webView, "https://other.example/")
+        assertEquals(List(4) { null }, look())
+        paint()
+        page.failed(webView, "https://other.example/", NetworkFailure.HostNotFound)
+        assertEquals(List(4) { null }, look())
+    }
+
     private fun visits(
         scope: kotlinx.coroutines.CoroutineScope,
         targetPage: WebViewPage = page,

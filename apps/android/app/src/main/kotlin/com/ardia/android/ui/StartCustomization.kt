@@ -2,7 +2,6 @@ package com.ardia.android.ui
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,19 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,10 +38,8 @@ import com.ardia.android.browse.Browser
 import com.ardia.android.browse.LibrarySection
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
-import com.ardia.design.ColorSwatch
 import com.ardia.design.Corners
 import com.ardia.design.ProfileLook
-import com.ardia.design.Radius
 import com.ardia.design.Spacing
 import com.ardia.mobile.BookmarkKind
 import com.ardia.mobile.TabOrigin
@@ -62,7 +51,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 enum class HomeBehavior(val wire: String, val label: String) {
-    StartPage("start", "Start Page"),
+    StartPage("start", "Home Screen"),
     NewTab("newTab", "New Tab"),
     ;
 
@@ -77,9 +66,13 @@ data class StartPreferences(
     val history: Boolean = true,
     val home: HomeBehavior = HomeBehavior.StartPage,
     val backdrop: String? = null,
+    val wallpaper: String = Wallpapers.DAILY,
+    val clock: Boolean = true,
+    val clockStyle: ClockStyle = ClockStyle.Serif,
+    val date: Boolean = true,
+    val greeting: Boolean = true,
+    val search: Boolean = true,
 ) {
-    val showsAnySection: Boolean get() = readingList || bookmarks || history
-
     val backdropPreset: ProfileLook.Preset? get() = backdrop?.let { key -> ProfileLook.Preset.entries.firstOrNull { it.key == key } }
 
     companion object {
@@ -88,6 +81,12 @@ data class StartPreferences(
         const val HISTORY = "history"
         const val HOME = "home"
         const val BACKDROP = "backdrop"
+        const val WALLPAPER = "wallpaper"
+        const val CLOCK = "clock"
+        const val CLOCK_STYLE = "clockStyle"
+        const val DATE = "date"
+        const val GREETING = "greeting"
+        const val SEARCH = "search"
 
         fun read(preferences: SharedPreferences): StartPreferences = StartPreferences(
             readingList = preferences.getBoolean(READING_LIST, true),
@@ -95,6 +94,13 @@ data class StartPreferences(
             history = preferences.getBoolean(HISTORY, true),
             home = HomeBehavior.of(preferences.getString(HOME, null)),
             backdrop = preferences.getString(BACKDROP, null)?.takeIf { key -> ProfileLook.Preset.entries.any { it.key == key } },
+            // Someone who picked a color before there were wallpapers keeps it.
+            wallpaper = preferences.getString(WALLPAPER, null)?.takeIf(Wallpapers::known) ?: if (preferences.getString(BACKDROP, null) != null) Wallpapers.NONE else Wallpapers.DAILY,
+            clock = preferences.getBoolean(CLOCK, true),
+            clockStyle = ClockStyle.of(preferences.getString(CLOCK_STYLE, null)),
+            date = preferences.getBoolean(DATE, true),
+            greeting = preferences.getBoolean(GREETING, true),
+            search = preferences.getBoolean(SEARCH, true),
         )
     }
 }
@@ -113,6 +119,12 @@ class StartPreferencesStore(private val preferences: SharedPreferences) {
             .putBoolean(StartPreferences.HISTORY, next.history)
             .putString(StartPreferences.HOME, next.home.wire)
             .putString(StartPreferences.BACKDROP, next.backdrop)
+            .putString(StartPreferences.WALLPAPER, next.wallpaper)
+            .putBoolean(StartPreferences.CLOCK, next.clock)
+            .putString(StartPreferences.CLOCK_STYLE, next.clockStyle.wire)
+            .putBoolean(StartPreferences.DATE, next.date)
+            .putBoolean(StartPreferences.GREETING, next.greeting)
+            .putBoolean(StartPreferences.SEARCH, next.search)
             .apply()
     }
 
@@ -264,7 +276,7 @@ private fun FavoriteTile(link: StartLink, plate: Color, ink: Color, modifier: Mo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.hairline),
     ) {
-        Box(Modifier.fillMaxWidth().height(StartShelfLayout.favoriteHeight).clip(Corners.field).background(plate), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(StartShelfLayout.favoriteHeight).startPane(Corners.field, plate), contentAlignment = Alignment.Center) {
             Favicon(null, link.url, StartShelfLayout.favoriteIcon)
         }
         Text(link.title.substringBefore(" - ").substringBefore(" | ").substringBefore(" · ").ifBlank { shownHost(link.url) }, modifier = Modifier.padding(horizontal = Spacing.hairline), style = MaterialType.labelSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -276,8 +288,7 @@ private fun ShelfTile(link: StartLink, plate: Color, ink: Color, onOpen: () -> U
     Column(
         Modifier
             .width(StartShelfLayout.tileWidth)
-            .clip(Corners.tile)
-            .background(plate)
+            .startPane(Corners.tile, plate)
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(Spacing.small),
         verticalArrangement = Arrangement.spacedBy(Spacing.tight),
@@ -292,103 +303,15 @@ private fun ShelfTile(link: StartLink, plate: Color, ink: Color, onOpen: () -> U
 fun StartCustomizeButton(plate: Color, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .clip(Corners.pill)
-            .background(plate)
+            .startPane(Corners.pill, plate)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Customize Start Page" }
+            .semantics { contentDescription = "Customize Home Screen" }
             .padding(horizontal = Spacing.small, vertical = Spacing.tight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.hairline),
     ) {
         Symbol(ArdiaSymbols.paintpaletteFill, size = Bar.pillIcon, tint = ink)
         Text("Customize", style = MaterialType.labelLarge, color = ink)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun StartCustomizeSheet(store: StartPreferencesStore, onAirTraffic: () -> Unit, onDismiss: () -> Unit) {
-    val preferences by store.current.collectAsState()
-    val scheme = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = Corners.top(Radius.sheet)) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = Spacing.large),
-        ) {
-            Text("Customize Start Page", modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.tight), style = MaterialType.titleLarge, color = scheme.onSurface)
-            SheetHeading("Sections")
-            ToggleRow("Reading List", preferences.readingList) { on -> store.update { it.copy(readingList = on) } }
-            ToggleRow("Bookmarks", preferences.bookmarks) { on -> store.update { it.copy(bookmarks = on) } }
-            ToggleRow("Recent History", preferences.history) { on -> store.update { it.copy(history = on) } }
-            SheetHeading("Home Opens")
-            ChipRow(HomeBehavior.entries.map { it.label to (preferences.home == it) }) { index -> store.update { it.copy(home = HomeBehavior.entries[index]) } }
-            SheetHeading("Backdrop")
-            BackdropRow(preferences.backdropPreset) { preset -> store.update { it.copy(backdrop = preset?.key) } }
-            SheetHeading("Links From Other Apps")
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAirTraffic).padding(horizontal = Spacing.large, vertical = Spacing.small),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Air Traffic Control", style = MaterialType.bodyLarge, color = scheme.onSurface)
-                    Text("Route links to a Space or Incognito", style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant)
-                }
-                Symbol(ArdiaSymbols.chevronRight, tint = scheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetHeading(title: String) {
-    Text(
-        title,
-        modifier = Modifier.padding(start = Spacing.large, end = Spacing.large, top = Spacing.medium, bottom = Spacing.hairline),
-        style = MaterialType.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
-private fun ToggleRow(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!on) }.padding(horizontal = Spacing.large, vertical = Spacing.tight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, modifier = Modifier.weight(1f), style = MaterialType.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        VentusSwitch(on, onChange = onChange)
-    }
-}
-
-@Composable
-private fun ChipRow(options: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.large), horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
-        options.forEachIndexed { index, (label, selected) ->
-            FilterChip(selected = selected, onClick = { onPick(index) }, label = { Text(label) }, shape = Corners.pill)
-        }
-    }
-}
-
-@Composable
-private fun BackdropRow(selected: ProfileLook.Preset?, onPick: (ProfileLook.Preset?) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
-        ChipRow(listOf("Space Theme" to (selected == null), "Palette" to (selected != null))) { index ->
-            onPick(if (index == 0) null else selected ?: ProfileLook.Preset.entries.first())
-        }
-        if (selected != null) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.large, vertical = Spacing.hairline),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-            ) {
-                ProfileLook.Preset.entries.forEach { preset ->
-                    val name = stringResource(preset.title)
-                    ColorSwatch(
-                        ProfileLook.of(preset).swatchColor,
-                        isSelected = preset == selected,
-                        modifier = Modifier.clip(Corners.pill).clickable(role = Role.RadioButton) { onPick(preset) }.semantics { contentDescription = name },
-                    )
-                }
-            }
-        }
     }
 }
 

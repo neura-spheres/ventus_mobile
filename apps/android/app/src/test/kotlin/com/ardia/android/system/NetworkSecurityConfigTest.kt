@@ -1,6 +1,8 @@
 package com.ardia.android.system
 
+import com.ardia.android.ai.AiProvider
 import java.io.File
+import java.net.URI
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,7 +48,7 @@ class NetworkSecurityConfigTest {
         val domains = services.children("domain")
         for (domain in domains) assertEquals(domain.textContent, "true", domain.getAttribute("includeSubdomains"))
         assertEquals(
-            listOf("chatgpt.com", "cloudinary.com", "github.com", "googleapis.com", "openai.com", "release-assets.githubusercontent.com"),
+            listOf("anthropic.com", "chatgpt.com", "cloudinary.com", "github.com", "googleapis.com", "openai.com", "openrouter.ai", "release-assets.githubusercontent.com"),
             domains.map { it.textContent.trim() }.sorted(),
         )
     }
@@ -63,6 +65,7 @@ class NetworkSecurityConfigTest {
             "$shared/talk/TalkVoicePack.kt",
         )
         val domains = services.children("domain").map { it.textContent.trim() }
+        for (host in AiProvider.entries.mapNotNull { URI(it.base).host }) assertTrue(host, domains.any { host == it || host.endsWith(".$it") })
         for (path in clients) {
             val hosts = Regex("""https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)""").findAll(File(path).readText()).map { it.groupValues[1] }.toSet()
             assertTrue(path, hosts.isNotEmpty())

@@ -20,10 +20,12 @@ done
 [ -f "$unsigned" ] || { echo "sign-release-apk: no APK at $unsigned" >&2; exit 1; }
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 tools="$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)"
+apksigner="$tools/apksigner"
+[ -f "$apksigner" ] || apksigner="$apksigner.bat"
 keys="$(umask 077 && mktemp -d "${TMPDIR:-/tmp}/release-keys.XXXXXX")"
 trap 'rm -rf "$keys"' EXIT
 (umask 077 && printf '%s' "$ANDROID_RELEASE_KEYSTORE_B64" | base64 -d > "$keys/release.p12")
-"$tools/apksigner" sign --ks "$keys/release.p12" --ks-type PKCS12 --ks-key-alias "$ANDROID_RELEASE_KEY_ALIAS" \
+"$apksigner" sign --ks "$keys/release.p12" --ks-type PKCS12 --ks-key-alias "$ANDROID_RELEASE_KEY_ALIAS" \
   --ks-pass env:ANDROID_RELEASE_KEYSTORE_PASSWORD --key-pass env:ANDROID_RELEASE_KEYSTORE_PASSWORD \
   --v4-signing-enabled false --out "$signed" "$unsigned"
-"$tools/apksigner" verify --print-certs "$signed" | sed -n 's/.*certificate SHA-256 digest: //p' | awk 'NR == 1'
+"$apksigner" verify --print-certs "$signed" | sed -n 's/.*certificate SHA-256 digest: //p' | awk 'NR == 1'

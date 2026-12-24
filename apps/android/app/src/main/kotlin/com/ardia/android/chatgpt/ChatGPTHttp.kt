@@ -2,12 +2,14 @@ package com.ardia.android.chatgpt
 
 import com.ardia.browser.SystemTrust
 import com.ardia.chatgpt.ChatGPTFailure
+import com.ardia.chatgpt.ServerSentEvents
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +58,24 @@ object ChatGPTHttp {
             }
         } finally {
             guard.cancel()
+        }
+    }
+
+    /** Reads a streamed answer until [onPayload] returns true. False when the stream ended before that. */
+    suspend fun events(response: Response, onPayload: suspend (String) -> Boolean): Boolean {
+        val source = response.body?.source() ?: return false
+        val events = ServerSentEvents()
+        while (true) {
+            val line = try {
+                source.readUtf8Line()
+            } catch (error: IOException) {
+                currentCoroutineContext().ensureActive()
+                return false
+            }
+            currentCoroutineContext().ensureActive()
+            val payload = (if (line == null) events.finish() else events.feed(line)) ?: if (line == null) return false else continue
+            if (onPayload(payload)) return true
+            if (line == null) return false
         }
     }
 

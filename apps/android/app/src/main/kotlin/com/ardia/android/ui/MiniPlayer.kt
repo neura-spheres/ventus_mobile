@@ -143,7 +143,7 @@ fun BoxScope.MiniPlayerHost(browser: Browser, view: MiniPlayerView, surface: Bro
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = Bar.edge, end = Bar.edge, bottom = Bar.inset + Bar.height + MiniPlayerSize.gap)
+            .padding(start = Bar.edge, end = Bar.edge, bottom = Bar.inset + AddressBarPlace.bottomRoom(surface).let { if (it > 0.dp) it + MiniPlayerSize.gap else it })
             .widthIn(max = MiniPlayerSize.maxWidth)
             .fillMaxWidth(),
         enter = fadeIn(tween(MiniPlayerSize.IN_MS, easing = EmphasizedDecelerate)) + slideInVertically(tween(MiniPlayerSize.IN_MS, easing = EmphasizedDecelerate)) { it / 7 },
@@ -180,10 +180,9 @@ private fun MiniPlayerCard(browser: Browser, media: PageMediaSessionItem, skipSe
     val skips = MiniPlayerRules.skips(media, skipSeconds)
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
     Surface(
-        modifier = Modifier.fillMaxWidth().height(MiniPlayerSize.height),
-        shape = CircleShape,
-        color = scheme.surfaceContainer,
-        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth().height(MiniPlayerSize.height).glass(CircleShape, scheme.surfaceContainer),
+        color = Color.Transparent,
+        contentColor = scheme.onSurface,
     ) {
         BoxWithConstraints {
             val lead = MiniPlayerSize.inset + MiniPlayerSize.art + 10.dp + MiniPlayerSize.titleRoom * fontScale + 4.dp + 6.dp
@@ -241,10 +240,9 @@ fun MiniPlayerBeside(browser: Browser, view: MiniPlayerView, visible: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(MiniPlayerSize.besideGap))
             Surface(
-                modifier = Modifier.width(MiniPlayerSize.besideWidth).height(Bar.pillHeight),
-                shape = CircleShape,
-                color = scheme.surfaceContainer,
-                shadowElevation = 2.dp,
+                modifier = Modifier.width(MiniPlayerSize.besideWidth).height(Bar.pillHeight).glass(CircleShape, scheme.surfaceContainer),
+                color = Color.Transparent,
+                contentColor = scheme.onSurface,
             ) {
                 Row(Modifier.fillMaxHeight().padding(start = (Bar.pillHeight - MiniPlayerSize.besideArt) / 2, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(

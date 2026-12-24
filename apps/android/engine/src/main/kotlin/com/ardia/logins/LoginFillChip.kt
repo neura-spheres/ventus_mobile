@@ -19,6 +19,7 @@ import kotlin.math.roundToInt
 class LoginFillChip(private val context: Context) {
     private val density = context.resources.displayMetrics.density
     private var navigationBottom = 0
+    private var typing = false
 
     var bottomRoomDp: Int = DEFAULT_BOTTOM_ROOM_DP
         set(value) {
@@ -49,7 +50,9 @@ class LoginFillChip(private val context: Context) {
             }
         })
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-            navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime()).bottom
+            // The page ends at the keyboard while that is up, and the address bar stays behind it.
+            typing = insets.isVisible(WindowInsetsCompat.Type.ime())
+            navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             place()
             insets
         }
@@ -81,7 +84,7 @@ class LoginFillChip(private val context: Context) {
         view.layoutParams = params
     }
 
-    private fun margin(): Int = navigationBottom + px(bottomRoomDp.toFloat()) + px(MARGIN_DP)
+    private fun margin(): Int = px(MARGIN_DP) + if (typing) 0 else navigationBottom + px(bottomRoomDp.toFloat())
 
     private fun px(dp: Float): Int = (dp * density).roundToInt()
 

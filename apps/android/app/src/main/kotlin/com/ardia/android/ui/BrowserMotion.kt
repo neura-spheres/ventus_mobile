@@ -9,8 +9,12 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 internal object BrowserMotion {
+    /** The glass spring from Avyra's bar: quick, with a little give at the end. */
+    val glass = ArdiaSpring(response = 0.35f, dampingFraction = 0.72f)
+    val morph = ArdiaSpring(response = 0.42f, dampingFraction = 1f)
+    val settle = ArdiaSpring(response = 0.34f, dampingFraction = 1f)
     val snap = ArdiaSpring(response = 0.2f, dampingFraction = 1f)
-    val reveal = ArdiaTween(180, CubicBezierEasing(0.2f, 0.55f, 0.25f, 1f))
+    val reveal = ArdiaTween(320, CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
     val fade = ArdiaTween(150, SwiftEasing.easeOut)
 
     fun returnSpec(reduceMotion: Boolean): AnimationSpec<Float> =

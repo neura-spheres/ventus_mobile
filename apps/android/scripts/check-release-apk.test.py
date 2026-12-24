@@ -101,7 +101,7 @@ class ManifestRules(unittest.TestCase):
         self.assertEqual(failures(dump(package="com.neuraspheres.ventus.debug")), {"the package"})
 
     def test_a_version_other_than_the_plan_fails(self):
-        self.assertEqual(failures(dump(name="0.2.51-nightly.6", code=2051006)), {"versionName", "versionCode"})
+        self.assertEqual(failures(dump(name="0.2.51-pre.6", code=2051006)), {"versionName", "versionCode"})
 
     def test_a_raised_min_sdk_strands_published_phones(self):
         self.assertEqual(failures(dump(min_sdk=31)), {"minSdkVersion"})
@@ -365,6 +365,7 @@ def proto_initializer(owner="androidx.startup.InitializationProvider"):
     return encode_node("provider", (encode_attr("name", owner),), (encode_node("meta-data", (encode_attr("name", INITIALIZER), encode_attr("value", "androidx.startup"))),))
 
 
+@unittest.skipIf(os.name == "nt", "the stand-in tools are shell scripts, which Windows can't start as programs")
 class WholeArtifacts(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

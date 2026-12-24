@@ -1,6 +1,5 @@
 package com.ardia.android.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -138,7 +137,6 @@ fun SyncedSpacesScreen(browser: Browser, onClose: () -> Unit) {
         onClose()
         browser.openSettings()
     }
-    BackHandler { onClose() }
     val tone = spaceTone(profile)
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
         if (tone != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tone.copy(alpha = 0.22f), scheme.surface))))

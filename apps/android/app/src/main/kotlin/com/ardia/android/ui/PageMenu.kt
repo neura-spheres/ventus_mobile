@@ -39,7 +39,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -137,12 +136,11 @@ fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
     val readingList = rememberReadingList(browser, url, tab.isPrivate)
     val (hiddenHost, hiddenCount) = rememberHiddenCount(browser, url)
     val translate = { dismiss { TranslationConsent.translate(context, page, url, tab.isPrivate) } }
-    ModalBottomSheet(
+    GlassSheet(
         onDismissRequest = browser::closePageMenu,
         sheetState = sheet,
         modifier = Modifier.statusBarsPadding(),
-        containerColor = scheme.surface,
-        dragHandle = null,
+        handle = false,
     ) {
         BackHandler(enabled = pane == PageMenuPane.Site) { pane = PageMenuPane.Main }
         AnimatedContent(targetState = pane, transitionSpec = { paneTransition(targetState == PageMenuPane.Site, reduceMotion) }, label = "page-menu-pane") { shown ->
@@ -172,7 +170,7 @@ fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
                         .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                         .height(Bar.field)
                         .clip(CircleShape)
-                        .background(scheme.settingsCard)
+                        .background(onGlass(scheme.settingsCard))
                         .border(1.dp, scheme.outlineVariant, CircleShape)
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -329,7 +327,7 @@ internal fun TonalAction(vector: ImageVector, label: String, modifier: Modifier,
         enabled = enabled,
         modifier = modifier.heightIn(min = 72.dp),
         shape = Corners.field,
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = scheme.settingsCard, contentColor = scheme.onSurface),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = onGlass(scheme.settingsCard), contentColor = scheme.onSurface),
         border = BorderStroke(1.dp, scheme.outlineVariant),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 10.dp),
     ) {
@@ -420,7 +418,7 @@ fun LinkMenuSheet(browser: Browser, menu: LinkMenu) {
     }
     val privately = menu.isPrivate
     val peekable = LinkPeek.peekableLink(target, menu.inPeek)
-    ModalBottomSheet(onDismissRequest = browser::dismissLinkMenu, containerColor = scheme.surface) {
+    GlassSheet(onDismissRequest = browser::dismissLinkMenu) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
                 (target as? PressTarget.Link)?.text?.takeIf { it.isNotBlank() } ?: link ?: target.url,

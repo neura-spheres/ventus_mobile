@@ -12,7 +12,7 @@ import zipfile
 HELP = """Checks a signed release APK of the native Android app (apps/android) before it leaves CI, prints every check,
 and exits 1 if any fails.
 
-  check-release-apk ARTIFACT --commit SHA --version RELEASE --signer SHA256 [--abis arm64-v8a] [--updater required|optional|forbidden]
+  check-release-apk ARTIFACT [--commit SHA] --version RELEASE --signer SHA256 [--abis arm64-v8a] [--updater required|optional|forbidden]
 
 It holds the APK to what phones running the published Expo app already have, so Android installs it over them as an
 update and keeps their data:
@@ -24,12 +24,12 @@ update and keeps their data:
 - one enabled launcher entry, named com.ardia.browser.android.MainActivity like every published Expo release's, so
   home screen icons and pinned shortcuts keep pointing at the app, and a browsable http and https link filter, so
   the default browser choice holds;
-- exactly --abis as native code, the Rust core and Talk to Me's engine for each, every native library 16 KB aligned
+- exactly --abis as native code, the Rust core for each, Talk to Me's engine for each or not at all, every native library 16 KB aligned
   in its ELF LOAD segments and in the zip;
-- the commit and release version stamped in its resources;
+- the commit and release version stamped in its resources, or no commit when --commit is left out;
 - ML Kit's component registrar named in the manifest, and every component registrar the manifest names still
   defined with the no-argument constructor ML Kit and Firebase build it from by reflection, or Gemini Nano never
-  starts (R8 dropped it from every Expo release through 1.0.3-nightly.1);
+  starts (R8 dropped it from every Expo release through 1.0.3-pre.1);
 - WorkManager's initializer registered with App Startup's provider, and Room's generated WorkManager database and both of WorkManager's
   input mergers still defined with the no-argument constructor they are built from by reflection. Without the
   database's, the app crashes on every launch;
@@ -377,7 +377,7 @@ def native_checks(artifact, abis, is_aab=False):
 
 
 def run(command):
-    return subprocess.run(command, check=False, capture_output=True, text=True)
+    return subprocess.run(command, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def resource_string(resources, name):
@@ -410,7 +410,7 @@ def updater_verdict(has_updater, mode):
 def main():
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("apk")
-    parser.add_argument("--commit", required=True)
+    parser.add_argument("--commit")
     parser.add_argument("--version", required=True)
     parser.add_argument("--signer", required=True)
     parser.add_argument("--abis", default="arm64-v8a")
@@ -455,7 +455,7 @@ def main():
         results.append(("the commit stamp", proto_strings.get("ardia_build_commit"), options.commit, proto_strings.get("ardia_build_commit") == options.commit))
         results.append(("the release version stamp", proto_strings.get("ardia_release_version"), options.version, proto_strings.get("ardia_release_version") == options.version))
     else:
-        verified = run([str(tools / "apksigner"), "verify", "--verbose", "--print-certs", options.apk])
+        verified = run([str(tools / ("apksigner.bat" if os.name == "nt" else "apksigner")), "verify", "--verbose", "--print-certs", options.apk])
         schemes = {scheme for scheme in ("v2", "v3") if re.search(rf"Verified using {scheme} scheme.*: true", verified.stdout)}
         results.append(("the signature", "verifies" if verified.returncode == 0 else "fails", "verifies", verified.returncode == 0))
         results.append(("a v2 or v3 signature", ", ".join(sorted(schemes)) or "none", "v2 or v3", bool(schemes)))
@@ -474,9 +474,11 @@ def main():
         results += registrar_checks(manifest, kept) + work_manager_checks(manifest, kept)
         results += native_checks(options.apk, abis)
 
+        with zipfile.ZipFile(options.apk) as archive:
+            has_engine = any(name.endswith("/libptts_ffi.so") or name.startswith("assets/phonon/") for name in archive.namelist())
         engine = run([sys.executable, "-I", str(root / "scripts/phonon/phonon-check.py"), "apk", options.apk, "--abis", options.abis])
         engine_problems = "none" if engine.returncode == 0 else "; ".join((engine.stdout + engine.stderr).strip().splitlines()) or "the check failed without saying why"
-        results.append(("Talk to Me's engine problems", engine_problems, "none", engine.returncode == 0))
+        results.append(("Talk to Me's engine problems", engine_problems, "none", engine.returncode == 0) if has_engine else ("Talk to Me's engine", "left out", "left out", True))
         aligned = run([str(tools / "zipalign"), "-c", "-P", "16", "4", options.apk])
         results.append(("the zip's 16 KB alignment of native libraries", "kept" if aligned.returncode == 0 else "broken", "kept", aligned.returncode == 0))
 

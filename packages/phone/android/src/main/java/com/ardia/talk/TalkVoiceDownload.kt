@@ -317,9 +317,7 @@ class TalkVoiceDownload(
         }
 
         private fun syncDirectory(dir: File) {
-            if (isRealDirectory(dir)) {
-                FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
-            }
+            if (isRealDirectory(dir)) flushFolder(dir)
         }
     }
 }

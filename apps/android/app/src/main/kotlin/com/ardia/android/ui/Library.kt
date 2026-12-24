@@ -42,9 +42,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -97,7 +95,6 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.TimeZone
 import com.ardia.design.Corners
-import com.ardia.design.Radius
 
 private val sectionNames = mapOf(
     LibrarySection.History to "History",
@@ -127,22 +124,18 @@ fun LibraryScreen(browser: Browser, section: LibrarySection) {
     var searching by remember(section) { mutableStateOf(false) }
     var query by remember(section) { mutableStateOf("") }
     var folders by remember { mutableStateOf(listOf<BookmarkFolderRef>()) }
-    var confirmDeleteAll by remember { mutableStateOf(false) }
-    BackHandler {
-        when {
-            searching -> {
-                searching = false
-                query = ""
-            }
-            folders.isNotEmpty() && section == LibrarySection.Bookmarks -> folders = folders.dropLast(1)
-            else -> browser.closeLibrary()
+    BackHandler(enabled = searching || (folders.isNotEmpty() && section == LibrarySection.Bookmarks)) {
+        if (searching) {
+            searching = false
+            query = ""
+        } else {
+            folders = folders.dropLast(1)
         }
     }
     val pick: (LibrarySection) -> Unit = { next ->
         searching = false
         query = ""
         folders = emptyList()
-        confirmDeleteAll = false
         browser.openLibrary(next)
     }
     val sections = LibrarySection.entries.filter { it != LibrarySection.Devices || browser.account.available }
@@ -166,12 +159,13 @@ fun LibraryScreen(browser: Browser, section: LibrarySection) {
                 }, flipped = true, tint = scheme.onSurface)
                 Text(title, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialType.titleLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (section != LibrarySection.Downloads && section != LibrarySection.Devices) BarIconButton(ArdiaSymbols.magnifyingglass, "Search", { searching = true })
-                if (section == LibrarySection.Downloads) {
+                val deleteAll = deleteAllOf(browser, section)
+                if (deleteAll != null) {
                     Box {
                         var menu by remember { mutableStateOf(false) }
                         BarIconButton(ArdiaSymbols.ellipsis, "More", { menu = true })
                         ExpressiveMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            menuItem(text = { Text("Delete All", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = { menu = false; confirmDeleteAll = true })
+                            menuItem(text = { Text("Delete All", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = { menu = false; DeleteQuestions.ask(deleteAll) })
                         }
                     }
                 }
@@ -183,7 +177,7 @@ fun LibraryScreen(browser: Browser, section: LibrarySection) {
                 LibrarySection.History -> HistoryList(browser, query)
                 LibrarySection.Bookmarks -> BookmarkList(browser, query, folders.lastOrNull()) { folders = folders + it }
                 LibrarySection.ReadingList -> ReadingListPane(browser, query)
-                LibrarySection.Downloads -> DownloadList(browser, confirmDeleteAll) { confirmDeleteAll = false }
+                LibrarySection.Downloads -> DownloadList(browser)
                 LibrarySection.Devices -> DeviceTabsList(browser)
             }
         }
@@ -468,11 +462,15 @@ private fun HistoryList(browser: Browser, query: String) {
                         if (entry is HistoryEntry.Local) {
                             menuItem(text = { Text("Delete", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
                                 menu = null
-                                scope.launch { runCatching { browser.account.forgetVisits(listOf(entry.visit.visitedMs)); browser.store.history.deleteVisits(listOf(entry.visit.id)) } }
+                                DeleteQuestions.ask(DeleteQuestion("Delete This Visit?", entry.title.ifBlank { entry.url }) {
+                                    scope.launch { runCatching { browser.account.forgetVisits(listOf(entry.visit.visitedMs)); browser.store.history.deleteVisits(listOf(entry.visit.id)) } }
+                                })
                             })
                             menuItem(text = { Text("Delete All Visits to This Site", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
                                 menu = null
-                                scope.launch { runCatching { browser.account.forgetPage(entry.url); browser.store.history.deleteUrls(listOf(entry.url), HistoryScope.Everywhere) } }
+                                DeleteQuestions.ask(DeleteQuestion("Delete All Visits?", "Every visit to ${entry.url} is deleted from your history.", everything = true) {
+                                    scope.launch { runCatching { browser.account.forgetPage(entry.url); browser.store.history.deleteUrls(listOf(entry.url), HistoryScope.Everywhere) } }
+                                })
                             })
                         }
                     }
@@ -616,7 +614,7 @@ private fun BookmarkList(browser: Browser, query: String, folder: BookmarkFolder
                                 if (item.spaceId == null) {
                                     menuItem(text = { Text("Delete", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
                                         menu = null
-                                        browser.removeBookmark(item.id)
+                                        DeleteQuestions.ask(DeleteQuestion("Delete This Bookmark?", item.title.ifBlank { url }) { browser.removeBookmark(item.id) })
                                     })
                                 }
                             }
@@ -674,8 +672,25 @@ private fun DeviceTabsList(browser: Browser) {
     }
 }
 
+/** What Delete All removes in [section], or null where there is nothing of the kind. */
 @Composable
-private fun DownloadList(browser: Browser, confirmDeleteAll: Boolean, onConfirmed: () -> Unit) {
+private fun deleteAllOf(browser: Browser, section: LibrarySection): DeleteQuestion? {
+    val scope = rememberCoroutineScope()
+    val account by browser.account.state.collectAsState()
+    val everywhere = account.signedIn && SyncKind.History in account.on
+    return when (section) {
+        LibrarySection.History -> DeleteQuestion("Delete All History?", if (everywhere) "Every page you visited is deleted from this phone and every device signed in to your Ventus account." else "Every page you visited is deleted from this phone.", action = "Delete All", everything = true) {
+            scope.launch { if (!browser.clearBrowsingData(null, history = true, cookies = false, cache = false)) browser.notice("Your history couldn’t be deleted") }
+        }
+        LibrarySection.Downloads -> DeleteQuestion("Delete All Downloads?", "They’re removed from this list. Files stay in your Downloads folder.", action = "Delete All", everything = true) {
+            scope.launch { runCatching { browser.store.downloads.remove(browser.store.downloads.list(500u).map { it.id }) } }
+        }
+        else -> null
+    }
+}
+
+@Composable
+private fun DownloadList(browser: Browser) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val revision by browser.store.downloadRevision.collectAsState()
@@ -683,23 +698,13 @@ private fun DownloadList(browser: Browser, confirmDeleteAll: Boolean, onConfirme
     var records by remember(revision) { mutableStateOf<List<DownloadRecord>?>(null) }
     val scope = rememberCoroutineScope()
     val opener = rememberDownloadOpener({ browser.library.value == LibrarySection.Downloads }, browser::notice)
+    val remove = { record: DownloadRecord ->
+        DeleteQuestions.ask(DeleteQuestion("Remove This Download?", "${record.fileName} is removed from this list. The file stays in your Downloads folder.", action = "Remove") {
+            scope.launch { runCatching { browser.store.downloads.remove(listOf(record.id)) } }
+        })
+    }
     LaunchedEffect(revision) {
         records = runCatching { browser.store.downloads.list(500u) }.getOrDefault(emptyList())
-    }
-    if (confirmDeleteAll) {
-        AlertDialog(
-            onDismissRequest = onConfirmed,
-            title = { Text("Delete All Downloads?") },
-            text = { Text("They’re removed from this list. Files stay in your Downloads folder.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onConfirmed()
-                    val ids = records.orEmpty().map { it.id }
-                    scope.launch { runCatching { browser.store.downloads.remove(ids) } }
-                }) { Text("Delete All", color = scheme.error) }
-            },
-            dismissButton = { TextButton(onClick = onConfirmed) { Text("Cancel") } },
-        )
     }
     val finished = records.orEmpty().filter { it.state != DownloadState.RUNNING }
     if (records != null && finished.isEmpty() && running.isEmpty()) {
@@ -730,7 +735,7 @@ private fun DownloadList(browser: Browser, confirmDeleteAll: Boolean, onConfirme
                     headline = record.fileName,
                     supporting = shownHost(record.sourceUrl),
                     onClick = { },
-                    onLongClick = { scope.launch { runCatching { browser.store.downloads.remove(listOf(record.id)) } } },
+                    onLongClick = { remove(record) },
                     trailingContent = {
                         FilledTonalButton(onClick = {
                             browser.openTab(record.sourceUrl, TabOrigin.TYPED, isPrivate = false, select = false)
@@ -749,7 +754,7 @@ private fun DownloadList(browser: Browser, confirmDeleteAll: Boolean, onConfirme
                     supporting = listOfNotNull(shownHost(record.sourceUrl), record.receivedBytes.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }).joinToString(" · "),
                     trailing = record.finishedMs?.let { DateUtils.getRelativeTimeSpanString(it).toString() },
                     onClick = { opener.tap(record) },
-                    onLongClick = { scope.launch { runCatching { browser.store.downloads.remove(listOf(record.id)) } } },
+                    onLongClick = { remove(record) },
                 )
             }
         }
@@ -762,7 +767,6 @@ fun ArchiveScreen(browser: Browser) {
     val snapshot by browser.snapshot.collectAsState()
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
     val tabs = remember(snapshot.revision, query) { mutableStateListOf<Tab>() }
     var cursor by remember(snapshot.revision, query) { mutableStateOf<ArchiveCursor?>(null) }
     var done by remember(snapshot.revision, query) { mutableStateOf(false) }
@@ -780,7 +784,7 @@ fun ArchiveScreen(browser: Browser) {
         if (query.isNotEmpty()) delay(150)
         more()
     }
-    BackHandler { if (searching) { searching = false; query = "" } else browser.closeArchive() }
+    BackHandler(enabled = searching) { searching = false; query = "" }
     Column(Modifier.fillMaxSize().background(scheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
         Row(Modifier.fillMaxWidth().height(Bar.topAppBar).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIconButton(ArdiaSymbols.arrowRight, "Close Archive", { if (searching) { searching = false; query = "" } else browser.closeArchive() }, flipped = true, tint = scheme.onSurface)
@@ -796,19 +800,13 @@ fun ArchiveScreen(browser: Browser) {
                     var menu by remember { mutableStateOf(false) }
                     BarIconButton(ArdiaSymbols.ellipsis, "More", { menu = true })
                     ExpressiveMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        menuItem(text = { Text("Clear Archive", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = { menu = false; confirmClear = true })
+                        menuItem(text = { Text("Clear Archive", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
+                            menu = false
+                            DeleteQuestions.ask(DeleteQuestion("Clear Archive?", "Every archived tab is deleted.", action = "Clear", everything = true, delete = browser::clearArchive))
+                        })
                     }
                 }
             }
-        }
-        if (confirmClear) {
-            AlertDialog(
-                onDismissRequest = { confirmClear = false },
-                title = { Text("Clear Archive?") },
-                text = { Text("Every archived tab is deleted.") },
-                confirmButton = { TextButton(onClick = { confirmClear = false; browser.clearArchive() }) { Text("Clear", color = scheme.error) } },
-                dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
-            )
         }
         if (tabs.isEmpty() && !loading) {
             EmptyState(ArdiaSymbols.archivebox, if (query.isBlank()) "Archive Is Empty" else "No Results", if (query.isBlank()) "Tabs you haven’t used for a while move here." else null)
@@ -840,7 +838,7 @@ private fun LazyListScope.archiveRows(tabs: List<Tab>, browser: Browser) {
                 headline = tab.title.ifBlank { tab.url },
                 supporting = shownHost(tab.url),
                 onClick = { browser.restoreArchived(tab.id) },
-                onLongClick = { browser.deleteArchived(listOf(tab.id)) },
+                onLongClick = { DeleteQuestions.ask(DeleteQuestion("Delete This Tab?", "${tab.title.ifBlank { tab.url }} is removed from your archive.") { browser.deleteArchived(listOf(tab.id)) }) },
             )
         }
     }

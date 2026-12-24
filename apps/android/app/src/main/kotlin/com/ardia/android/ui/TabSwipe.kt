@@ -384,21 +384,23 @@ fun rememberTabSwipeController(): TabSwipeController {
 fun Modifier.tabSwipeGesture(
     pager: TabSwipeController,
     onStep: (Int) -> Unit,
-    onSwipeUp: (() -> Unit)? = null,
+    onSwipeToTabs: (() -> Unit)? = null,
+    down: Boolean = false,
 ): Modifier = composed {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val currentStep by rememberUpdatedState(onStep)
-    val currentSwipeUp by rememberUpdatedState(onSwipeUp)
+    val currentSwipeToTabs by rememberUpdatedState(onSwipeToTabs)
+    val awayFromEdge = if (down) 1f else -1f
     var dragSpan by remember { mutableFloatStateOf(0f) }
     val rubberLimit = with(density) { TabSwipePhysics.RUBBER_LIMIT_DP.dp.toPx() }
     val opposingVelocity = with(density) { TabSwipePhysics.OPPOSING_VELOCITY_DP.dp.toPx() }
     val maxVelocity = with(density) { TabSwipePhysics.MAX_VELOCITY_DP.dp.toPx() }
     val landedWithin = with(density) { TabSwipePhysics.LANDED_WITHIN_DP.dp.toPx() }
-    val upAt = with(density) { 36.dp.toPx() }
+    val tabsAt = with(density) { 36.dp.toPx() }
     this
         .onSizeChanged { dragSpan = it.width.toFloat() }
-        .pointerInput(pager) {
+        .pointerInput(pager, down) {
             val tracker = VelocityTracker()
             val slop = viewConfiguration.touchSlop
             awaitEachGesture {
@@ -433,7 +435,7 @@ fun Modifier.tabSwipeGesture(
                                 )
                             }
                             BarGestureKind.DECK_PULL -> {
-                                if (-totalY > upAt) currentSwipeUp?.invoke()
+                                if (totalY * awayFromEdge > tabsAt) currentSwipeToTabs?.invoke()
                             }
                             BarGestureKind.NONE -> {}
                         }
@@ -446,8 +448,8 @@ fun Modifier.tabSwipeGesture(
                         if (hypot(totalX, totalY) > slop) {
                             intent = barGestureIntent(
                                 dx = totalX.toDouble(),
-                                dy = totalY.toDouble(),
-                                pullEnabled = currentSwipeUp != null,
+                                dy = (-totalY * awayFromEdge).toDouble(),
+                                pullEnabled = currentSwipeToTabs != null,
                                 pagerEnabled = true,
                             )
                             when (intent) {
@@ -490,7 +492,7 @@ fun TabSwipeCard(
     }
     val title = tab.title.ifBlank { shownHost(tab.url).ifBlank { "Untitled Tab" } }
     val liveState = browser.pageOf(tab.id)?.state?.collectAsState()?.value
-    val tone = (liveState?.themeColor ?: liveState?.backgroundColor ?: parseTone(tab.themeColor))?.let { Color(it) }
+    val tone = (liveState?.tone() ?: parseTone(tab.themeColor))?.let { Color(it) }
     Box(modifier.fillMaxSize()) {
         if (edgeShadowSide != 0) {
             val colors = if (edgeShadowSide > 0) {
@@ -511,7 +513,7 @@ fun TabSwipeCard(
             )
         }
         Column(Modifier.fillMaxSize().background(scheme.surface)) {
-            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(tone ?: scheme.surface))
+            if (!AddressBarPlace.top) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(tone ?: scheme.surface))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 val shown = picture
                 if (shown != null) {

@@ -14,23 +14,23 @@ class AppUpdateHandoffTest {
 
     @Test
     fun takesOnlyThisRepositorysReleaseApk() {
-        assertEquals("Ventus-1.0.2.apk", AppUpdateHandoff.releaseApkName("$base/android-v1.0.2/Ventus-1.0.2.apk"))
-        assertEquals("Ventus-1.0.3-nightly.2.apk", AppUpdateHandoff.releaseApkName("$base/android-v1.0.3-nightly.2/Ventus-1.0.3-nightly.2.apk"))
+        assertEquals("Ventus-1.0.2.apk", AppUpdateHandoff.releaseApkName("$base/v1.0.2/Ventus-1.0.2.apk"))
+        assertEquals("Ventus-1.0.3-pre.2.apk", AppUpdateHandoff.releaseApkName("$base/v1.0.3-pre.2/Ventus-1.0.3-pre.2.apk"))
         listOf(
-            "$base/android-v1.0.2/Ventus-1.0.3.apk",
-            "$base/android-v1.0.02/Ventus-1.0.02.apk",
-            "$base/android-v1.0.2/Ventus-1.0.2.apk?x=1",
-            "$base/android-v1.0.2/Ventus-1.0.2.apk#x",
-            "$base/android-v1.0.2/Ventus-1.0.2.apk\n",
-            "$base/android-v1.0.2/../android-v1.0.2/Ventus-1.0.2.apk",
-            "http://github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.2/Ventus-1.0.2.apk",
-            "https://github.com.evil.example/neura-spheres/ventus_mobile/releases/download/android-v1.0.2/Ventus-1.0.2.apk",
-            "https://user@github.com/neura-spheres/ventus_mobile/releases/download/android-v1.0.2/Ventus-1.0.2.apk",
-            "https://github.com/someone/ardia/releases/download/android-v1.0.2/Ventus-1.0.2.apk",
+            "$base/v1.0.2/Ventus-1.0.3.apk",
+            "$base/v1.0.02/Ventus-1.0.02.apk",
+            "$base/v1.0.2/Ventus-1.0.2.apk?x=1",
+            "$base/v1.0.2/Ventus-1.0.2.apk#x",
+            "$base/v1.0.2/Ventus-1.0.2.apk\n",
+            "$base/v1.0.2/../v1.0.2/Ventus-1.0.2.apk",
+            "http://github.com/neura-spheres/ventus_mobile/releases/download/v1.0.2/Ventus-1.0.2.apk",
+            "https://github.com.evil.example/neura-spheres/ventus_mobile/releases/download/v1.0.2/Ventus-1.0.2.apk",
+            "https://user@github.com/neura-spheres/ventus_mobile/releases/download/v1.0.2/Ventus-1.0.2.apk",
+            "https://github.com/someone/ardia/releases/download/v1.0.2/Ventus-1.0.2.apk",
             "javascript:alert(1)",
             "file:///sdcard/Download/Ventus-1.0.2.apk",
             "",
-            "$base/android-v1.0.2/Ventus-1.0.2.apk" + "x".repeat(300),
+            "$base/v1.0.2/Ventus-1.0.2.apk" + "x".repeat(300),
         ).forEach { assertNull(it, AppUpdateHandoff.releaseApkName(it)) }
     }
 

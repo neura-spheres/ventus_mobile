@@ -64,7 +64,7 @@ class PageScriptsTest {
     fun everyScriptThePagesReadIsAnAsset() {
         val sources = File(System.getProperty("ardia.phonePackage"), "android/src/main/java/com/ardia/browser/PageScripts.kt").readText()
         val names = Regex("read\\(\"([^\"]+)\"\\)").findAll(sources).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("night-shade.js", "readable-content.js", "page-look.js"), names)
+        assertEquals(listOf("night-shade.js", "readable-content.js", "page-look.js", "device-posture.js"), names)
         for (name in names) assertTrue(name, File(assets, name).isFile)
     }
 

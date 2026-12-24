@@ -1,5 +1,6 @@
 {
   "app": [
+    "com/ardia/browser/NodeArgument.kt",
     "com/ardia/browser/SharedHostileInputs.kt",
     "com/ardia/chatgpt/*.kt",
     "com/ardia/phone/AppIconChoicesTest.kt",

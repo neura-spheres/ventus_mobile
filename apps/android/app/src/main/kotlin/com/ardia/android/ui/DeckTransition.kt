@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -238,7 +239,7 @@ fun DeckFlyingCard(
     browser: Browser,
     transition: ActiveDeckTransition,
     progress: Float,
-    statusBarHeightPx: Float,
+    headHeightPx: Float,
     pictureRevision: Long,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -251,13 +252,13 @@ fun DeckFlyingCard(
     val frame = transition.pose.frame(progress)
     val cornerDp = transition.pose.cornerDp(progress)
     val elevationDp = transition.pose.shadowElevationDp(progress, transition.cardElevationDp)
-    val statusHeightPx = (statusBarHeightPx * (1f - progress.coerceIn(0f, 1f))).coerceAtLeast(0f)
+    val headHeightPx = (headHeightPx * (1f - progress.coerceIn(0f, 1f))).coerceAtLeast(0f)
     val title = tab.title.ifBlank { shownHost(tab.url).ifBlank { "Untitled Tab" } }
     val liveState = browser.pageOf(tab.id)?.state?.collectAsState()?.value
-    val tone = (liveState?.let { it.themeColor ?: it.backgroundColor } ?: parseTone(tab.themeColor))?.let { Color(it) }
+    val tone = (liveState?.tone() ?: parseTone(tab.themeColor))?.let { Color(it) }
     val widthDp = with(density) { frame.width.toDp() }
     val heightDp = with(density) { frame.height.toDp() }
-    val statusHeightDp = with(density) { statusHeightPx.toDp() }
+    val headHeightDp = with(density) { headHeightPx.toDp() }
     Box(
         Modifier
             .offset { IntOffset(frame.left.roundToInt(), frame.top.roundToInt()) }
@@ -272,8 +273,8 @@ fun DeckFlyingCard(
             .background(tone ?: scheme.surfaceContainerLow),
     ) {
         Column(Modifier.fillMaxSize()) {
-            if (statusHeightPx > 0.5f) {
-                Box(Modifier.fillMaxWidth().height(statusHeightDp).background(tone ?: scheme.surface))
+            if (headHeightPx > 0.5f) {
+                Box(Modifier.fillMaxWidth().height(headHeightDp).background(tone ?: scheme.surface))
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 val shown = picture
@@ -302,6 +303,7 @@ fun DeckTransitionPageBar(browser: Browser, tab: Tab, modifier: Modifier) {
     val line = if (tab.isPrivate) snapshot.privates else snapshot.open.filter { !it.isPrivate }
     val model = barModel(browser, state, tab.url, tab.faviconUrl, tab.isPrivate, line.size)
     MaterialTheme(colorScheme = LocalBarLook.current.scheme ?: MaterialTheme.colorScheme) {
+        GlassInk(((state.tone() ?: parseTone(tab.themeColor))?.let { Color(it) } ?: MaterialTheme.colorScheme.surface).takeIf { AddressBarPlace.top }) {
         PageBar(
             model = model,
             recentTabs = emptyList(),
@@ -312,8 +314,9 @@ fun DeckTransitionPageBar(browser: Browser, tab: Tab, modifier: Modifier) {
             onAddress = browser::editAddress,
             onMenu = browser::openPageMenu,
             onStep = browser::step,
-            onSwipeUp = browser::showDeck,
-            modifier = modifier,
+            onSwipeToTabs = browser::showDeck,
+            modifier = if (AddressBarPlace.top) modifier.padding(top = Bar.topInset) else modifier,
         )
+        }
     }
 }

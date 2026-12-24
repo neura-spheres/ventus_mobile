@@ -7,6 +7,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.ardia.browser.Page
 import com.ardia.browser.WebViewPage
 import com.ardia.logins.LoginFillChip
@@ -27,6 +30,13 @@ class PageFrame(context: Context) : FrameLayout(context) {
     private var loginWatch: CoroutineScope? = null
 
     init {
+        // The app already ends the page above the keyboard and the system's bars. A web view that also made room for them
+        // would do it twice, and the site would see its page shrink and grow again while the keyboard opens.
+        ViewCompat.setOnApplyWindowInsetsListener(host) { _, insets ->
+            WindowInsetsCompat.Builder(insets).apply {
+                for (type in HANDLED) setInsets(type, insets.getInsets(type).let { Insets.of(it.left, 0, it.right, 0) })
+            }.build()
+        }
         addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         gestures = PageGestures(this, host)
         gestures.install()
@@ -54,6 +64,9 @@ class PageFrame(context: Context) : FrameLayout(context) {
         set(value) {
             gestures.pullToRefresh = value
         }
+
+    /** The room the app's own bar takes at the bottom of the page. */
+    var bottomRoomDp: Int by fillChip::bottomRoomDp
 
     var onSwipedPastBack: (() -> Unit)? = null
         set(value) {
@@ -138,5 +151,9 @@ class PageFrame(context: Context) : FrameLayout(context) {
     override fun requestDisallowInterceptTouchEvent(disallow: Boolean) {
         super.requestDisallowInterceptTouchEvent(disallow)
         if (disallow) gestures.contentTookTheDrag()
+    }
+
+    private companion object {
+        val HANDLED = intArrayOf(WindowInsetsCompat.Type.ime(), WindowInsetsCompat.Type.statusBars(), WindowInsetsCompat.Type.navigationBars(), WindowInsetsCompat.Type.displayCutout())
     }
 }

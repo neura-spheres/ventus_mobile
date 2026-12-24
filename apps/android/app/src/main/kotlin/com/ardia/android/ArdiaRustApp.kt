@@ -160,7 +160,7 @@ class ArdiaRustApp : Application(), SyncOwner {
         scope.launch { store.maintain() }
         browser.runAutoArchive()
         browser.engine.prepareNewWebView()
-        AppUpdates.start(this, scope, browser::openSettings)
+        AppUpdates.start(this, scope, saveTabs = browser::persistShown, open = browser::openSettings)
     }
 
     private suspend fun dropUnlistedIcons(browser: Browser, sync: AndroidSync) {

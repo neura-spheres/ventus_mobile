@@ -13,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class TalkVoiceFolderRecoveryTest {
@@ -63,6 +64,7 @@ class TalkVoiceFolderRecoveryTest {
 
     @Test
     fun aCopiedFileChangedBeforeCommitFailsTheInstall() {
+        assumeTrue("Windows has no change times, folder links or read locks like Android's", File.separatorChar == '/')
         val failure = runCatching {
             TalkVoiceFolder.install(store, pinned) { pin ->
                 if (pin.path == "voices/Harper.safetensors") {
@@ -82,6 +84,7 @@ class TalkVoiceFolderRecoveryTest {
 
     @Test
     fun aReadFailureWhileHashingKeepsTheInstalledCopy() {
+        assumeTrue("Windows has no change times, folder links or read locks like Android's", File.separatorChar == '/')
         val installed = install()
         TalkVoiceFolder.resetLeasesForTests(store)
         val model = File(installed, "model.q8.gguf")
@@ -150,6 +153,7 @@ class TalkVoiceFolderRecoveryTest {
 
     @Test
     fun aSecurityFailureReadingMetadataAfterHashingKeepsTheInstalledCopy() {
+        assumeTrue("Windows has no change times, folder links or read locks like Android's", File.separatorChar == '/')
         val installed = install()
         TalkVoiceFolder.resetLeasesForTests(store)
         var hashed = false

@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ardia.android.browse.Browser
 import com.ardia.android.theme.MaterialType
-import com.ardia.android.ui.SettingsBadgeTints
 import com.ardia.android.ui.SettingsGroup
 import com.ardia.android.ui.SettingsGroupScope
 import com.ardia.android.ui.SettingsIconBadge

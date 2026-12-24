@@ -7,9 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -18,11 +16,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -31,12 +31,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,33 +45,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.zIndex
 import com.ardia.android.browse.SearchOrigin
 import com.ardia.android.theme.LocalBarLook
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
 import com.ardia.design.LocalReduceMotion
-import kotlin.math.abs
+import kotlin.math.roundToInt
 
 val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -80,34 +83,47 @@ val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 fun tabCountLabel(count: Int): String = if (count > 99) "99+" else count.toString()
 
 @Composable
-fun BoxScope.BarPlace(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun BoxScope.BarPlace(modifier: Modifier = Modifier, top: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = modifier
-            .align(Alignment.BottomCenter)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = Bar.edge, end = Bar.edge, bottom = Bar.inset)
+            .align(if (top) Alignment.TopCenter else Alignment.BottomCenter)
+            .windowInsetsPadding(if (top) WindowInsets.statusBars else WindowInsets.navigationBars)
+            .padding(horizontal = if (top) Bar.topEdge else Bar.edge)
+            .padding(bottom = if (top) 0.dp else Bar.inset)
             .widthIn(max = 640.dp)
             .fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter,
+    ) {
+        CompositionLocalProvider(LocalFlatBar provides top) { content() }
+    }
+}
+
+/** A row of separate pieces of glass, each made with [barPiece]. */
+@Composable
+fun BarSurface(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier.fillMaxWidth().height(barHeight()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(barGap()),
         content = content,
     )
 }
 
 @Composable
-fun BarSurface(modifier: Modifier = Modifier, plain: Boolean = false, content: @Composable RowScope.() -> Unit) {
-    Surface(
-        modifier = modifier.fillMaxWidth().height(Bar.height),
-        shape = CircleShape,
-        color = if (plain) Color.Transparent else barFill(),
-        shadowElevation = if (plain) 0.dp else 2.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxHeight().padding(horizontal = Bar.pad),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Bar.gap),
-            content = content,
-        )
-    }
+internal fun barHeight(): Dp = if (LocalFlatBar.current) Bar.topHeight else Bar.height
+
+@Composable
+private fun barGap(): Dp = if (LocalFlatBar.current) Bar.gap / 2 else Bar.gap
+
+/**
+ * One floating piece of the bar. All of them share a single glass and a single color. In a flat bar only the [field] has a
+ * fill, which leaves with [shown].
+ */
+@Composable
+fun Modifier.barPiece(field: Boolean = false, shown: () -> Float = { 1f }): Modifier {
+    if (!LocalFlatBar.current) return glass(CircleShape, barFill())
+    val fill = MaterialTheme.colorScheme.onSurface
+    return clip(CircleShape).drawBehind { if (field) drawRect(fill.copy(alpha = 0.08f * shown())) }
 }
 
 @Composable
@@ -134,6 +150,12 @@ data class PageBarModel(
     val loading: Boolean,
 )
 
+private val open: State<Float> = mutableFloatStateOf(0f)
+
+/**
+ * Tabs, the address and a new tab, each its own piece of glass. As [fold] goes from 0 to 1 the round buttons slip into the
+ * address while it shrinks to a small capsule. The address itself is one text that stays in the middle and only scales.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PageBar(
@@ -146,189 +168,169 @@ fun PageBar(
     onAddress: () -> Unit,
     onMenu: () -> Unit,
     onStep: (Int) -> Unit,
-    onSwipeUp: () -> Unit,
+    onSwipeToTabs: () -> Unit,
     pager: TabSwipeController? = null,
     modifier: Modifier = Modifier,
+    fold: State<Float> = open,
+    collapsed: Boolean = false,
+    onExpand: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     var tabsMenu by remember { mutableStateOf(false) }
-    val swipeAt = with(density) { 72.dp.toPx() }
-    val upAt = with(density) { 36.dp.toPx() }
-    BarSurface(
-        modifier = modifier.pointerInput(Unit) {
-            var travelled = 0f
-            detectVerticalDragGestures(
-                onDragStart = { travelled = 0f },
-                onVerticalDrag = { _, amount -> travelled += amount },
-                onDragEnd = { if (travelled < -upAt) onSwipeUp() },
-            )
-        },
-    ) {
-        Box {
-            Box(
-                modifier = Modifier
-                    .size(Bar.touchTarget)
-                    .clip(CircleShape)
-                    .combinedClickable(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onTabs()
-                        },
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            tabsMenu = true
-                        },
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = false, radius = 20.dp),
-                    )
-                    .semantics { contentDescription = "Tabs, ${model.tabCount} ${if (model.tabCount == 1) "tab" else "tabs"}" },
-                contentAlignment = Alignment.Center,
-            ) {
+    val top = LocalFlatBar.current
+    val whole = barHeight()
+    val gap = barGap()
+    Layout(
+        content = {
+            Box(Modifier.pressLift { 1.08f }.barPiece()) {
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
-                        .height(20.dp)
-                        .border(2.dp, scheme.onSurfaceVariant, Corners.control)
-                        .padding(horizontal = 2.dp),
+                        .fillMaxSize()
+                        .combinedClickable(
+                            enabled = !collapsed,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTabs()
+                            },
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                tabsMenu = true
+                            },
+                        )
+                        .semantics { contentDescription = "Tabs, ${model.tabCount} ${if (model.tabCount == 1) "tab" else "tabs"}" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(tabCountLabel(model.tabCount), style = MaterialType.labelSmall, color = scheme.onSurfaceVariant)
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                            .height(20.dp)
+                            .border(1.75.dp, scheme.onSurface, Corners.control)
+                            .padding(horizontal = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(tabCountLabel(model.tabCount), style = MaterialType.labelSmall, color = scheme.onSurface)
+                    }
                 }
-            }
-            ExpressiveMenu(expanded = tabsMenu, onDismissRequest = { tabsMenu = false }) {
-                recentTabs.forEach { (id, title) ->
-                    menuItem(text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = {
+                ExpressiveMenu(expanded = tabsMenu, onDismissRequest = { tabsMenu = false }) {
+                    recentTabs.forEach { (id, title) ->
+                        menuItem(text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = {
+                            tabsMenu = false
+                            onPickTab(id)
+                        })
+                    }
+                    if (recentTabs.isNotEmpty()) nextGroup()
+                    menuItem(text = { Text(if (model.isPrivate) "New Incognito Tab" else "New Tab") }, leadingIcon = { Symbol(ArdiaSymbols.plus) }, onClick = {
                         tabsMenu = false
-                        onPickTab(id)
+                        onNewTab()
+                    })
+                    menuItem(text = { Text("Close Tab") }, leadingIcon = { Symbol(ArdiaSymbols.xmark) }, onClick = {
+                        tabsMenu = false
+                        onCloseTab()
                     })
                 }
-                if (recentTabs.isNotEmpty()) nextGroup()
-                menuItem(text = { Text(if (model.isPrivate) "New Incognito Tab" else "New Tab") }, leadingIcon = { Symbol(ArdiaSymbols.plus) }, onClick = {
-                    tabsMenu = false
-                    onNewTab()
-                })
-                menuItem(text = { Text("Close Tab") }, leadingIcon = { Symbol(ArdiaSymbols.xmark) }, onClick = {
-                    tabsMenu = false
-                    onCloseTab()
-                })
             }
-        }
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(Bar.field)
-                .searchAnchor(SearchOrigin.Page)
-                .clip(CircleShape)
-                .background(scheme.surfaceContainerHigh)
-                .then(
-                    if (pager != null) {
-                        Modifier.tabSwipeGesture(pager, onStep, onSwipeUp)
-                    } else {
-                        Modifier.pointerInput(Unit) {
-                            var travelled = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { travelled = 0f },
-                                onDragEnd = {
-                                    if (abs(travelled) > swipeAt) {
-                                        onStep(if (travelled < 0) 1 else -1)
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    travelled = 0f
-                                },
-                                onDragCancel = { travelled = 0f },
-                                onHorizontalDrag = { change, amount ->
-                                    change.consume()
-                                    travelled += amount
-                                },
-                            )
-                        }
-                    },
-                )
-                .combinedClickable(
-                    onClick = onAddress,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onMenu()
-                    },
-                )
-                .semantics { contentDescription = "Address, ${model.host}" },
-        ) {
-            LoadWash(model.progress, model.loading, Modifier.matchParentSize())
+            Box(Modifier.barPiece().then(LocalBarLook.current.plusTint?.takeUnless { top }?.let { Modifier.background(it) } ?: Modifier), contentAlignment = Alignment.Center) {
+                BarIconButton(ArdiaSymbols.plus, if (model.isPrivate) "New Incognito Tab" else "New Tab", { if (!collapsed) onNewTab() }, tint = scheme.onSurface)
+            }
+            Box(
+                Modifier
+                    .pressLift { lerp(1.02f, 1.05f, fold.value.coerceIn(0f, 1f)) }
+                    .searchAnchor(SearchOrigin.Page)
+                    .barPiece(field = true) { 1f - fold.value.coerceIn(0f, 1f) }
+                    .then(if (pager != null) Modifier.tabSwipeGesture(pager, onStep, onSwipeToTabs, down = top) else Modifier)
+                    .combinedClickable(
+                        onClick = if (collapsed) onExpand else onAddress,
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onMenu()
+                        },
+                    )
+                    .semantics { contentDescription = if (collapsed) "Show Toolbar, ${model.host}" else "Address, ${model.host}" },
+            ) {
+                LoadWash(model.progress, model.loading, Modifier.matchParentSize())
+            }
             Row(
-                modifier = Modifier.fillMaxHeight().padding(start = 12.dp, end = 4.dp),
+                Modifier.clearAndSetSemantics {},
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AddressGlyph(model)
-                Text(
-                    model.host,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialType.bodyLarge,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                BarIconButton(ArdiaSymbols.ellipsis, "Page Menu", onMenu, size = Bar.fieldIcon, modifier = Modifier.rotate(90f), width = 40.dp)
+                Text(model.host, style = MaterialType.bodyLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            BarIconButton(ArdiaSymbols.ellipsis, "Page Menu", onMenu, tint = scheme.onSurface, size = Bar.fieldIcon, modifier = Modifier.rotate(90f))
+        },
+        modifier = modifier
+            .pointerInput(top) {
+                var travelled = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { travelled = 0f },
+                    onVerticalDrag = { _, amount -> travelled += amount },
+                    onDragEnd = { if ((if (top) travelled else -travelled) > 36.dp.toPx()) onSwipeToTabs() },
+                )
+            }
+            .graphicsLayer {
+                // The spring runs a little past its end. The glass stretches with it instead of changing size.
+                val past = fold.value.coerceIn(0f, 1f) - fold.value
+                scaleX = 1f + past * 0.8f
+                scaleY = 1f - past * 0.4f
+            },
+    ) { pieces, constraints ->
+        val (tabs, plus, field, address, menu) = pieces
+        val t = fold.value.coerceIn(0f, 1f)
+        val tall = whole.roundToPx()
+        val beside = tall + gap.roundToPx()
+        val inset = Bar.pillSideInset.roundToPx()
+        val menuSize = Bar.touchTarget.roundToPx()
+        val wide = constraints.maxWidth
+        // The icons in the buttons are smaller than their touch area, so a name may reach a little way into it.
+        val room = minOf(wide - beside * 2 - inset - (menuSize - 10.dp.roundToPx()), ((Bar.pillMaxWidth.roundToPx() - inset * 2) / PILL_SCALE).roundToInt())
+        val name = address.measure(Constraints(maxWidth = room.coerceAtLeast(0)))
+        // A flat field has no shape left when it's folded, so it keeps its width and stays easy to tap.
+        val folded = if (top) wide - beside * 2 else minOf((name.width * PILL_SCALE).roundToInt() + inset * 2, wide)
+        val width = if (top) wide else lerp(wide, folded, t)
+        val height = lerp(tall, (if (top) Bar.topFolded else Bar.pillHeight).roundToPx(), t)
+        val fieldWidth = lerp(wide - beside * 2, folded, t)
+        val middle = field.measure(Constraints.fixed(fieldWidth, height))
+        val round = Constraints.fixed(tall, tall)
+        val sides = 1f - smoothStep(t / 0.55f)
+        layout(width, height) {
+            fun side(piece: Placeable, x: Int) = piece.placeRelativeWithLayer(x, (height - tall) / 2) {
+                alpha = sides
+                // Glass throws its shadow past its own edge, which any other way of fading would cut off.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                scaleX = lerp(1f, 0.6f, t)
+                scaleY = scaleX
+            }
+            val left = tabs.measure(round)
+            val right = plus.measure(round)
+            if (sides > 0f) {
+                side(left, 0)
+                side(right, width - tall)
+            }
+            middle.placeRelative((width - fieldWidth) / 2, 0)
+            // Centered, unless a long address would then run under the menu button.
+            val centered = (width - name.width) / 2
+            val clear = (width + fieldWidth) / 2 - menuSize + 10.dp.roundToPx() - name.width
+            name.placeRelativeWithLayer(lerp(minOf(centered, clear), centered, t), (height - name.height) / 2) {
+                scaleX = lerp(1f, PILL_SCALE, t)
+                scaleY = scaleX
+            }
+            val more = menu.measure(Constraints.fixed(menuSize, menuSize))
+            if (sides > 0f && !collapsed) more.placeRelativeWithLayer((width + fieldWidth) / 2 - menuSize, (height - menuSize) / 2) { alpha = sides }
         }
-        BarIconButton(
-            ArdiaSymbols.plus,
-            if (model.isPrivate) "New Incognito Tab" else "New Tab",
-            onNewTab,
-            modifier = LocalBarLook.current.plusTint?.let { Modifier.background(it, CircleShape) } ?: Modifier,
-        )
     }
 }
 
 @Composable
-fun AddressGlyph(model: PageBarModel, size: androidx.compose.ui.unit.Dp = Bar.fieldIcon) {
+fun AddressGlyph(model: PageBarModel) {
+    val size = Bar.fieldIcon
     val scheme = MaterialTheme.colorScheme
     when {
-        model.isPrivate -> Symbol(ArdiaSymbols.eyes, size = size + 4.dp, tint = scheme.onSurfaceVariant)
+        model.isPrivate -> Symbol(ArdiaSymbols.eyes, size = size * 1.2f, tint = scheme.onSurfaceVariant)
         model.insecure -> Symbol(ArdiaSymbols.lockOpenFill, size = size, tint = scheme.error)
         model.pageUrl != null -> Favicon(model.iconUrl, model.pageUrl, size, isPrivate = model.isPrivate)
-        else -> Symbol(ArdiaSymbols.magnifyingglass, tint = scheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-fun BarPill(
-    model: PageBarModel,
-    onExpand: () -> Unit,
-    onMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-    onStep: ((Int) -> Unit)? = null,
-    pager: TabSwipeController? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val haptics = LocalHapticFeedback.current
-    Surface(
-        modifier = modifier.height(Bar.pillHeight).widthIn(max = Bar.pillMaxWidth),
-        shape = CircleShape,
-        color = barFill(),
-        shadowElevation = 2.dp,
-    ) {
-        Box(
-            Modifier
-                .then(if (pager != null && onStep != null) Modifier.tabSwipeGesture(pager, onStep) else Modifier)
-                .combinedClickableCompat(onClick = onExpand, onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onMenu()
-                })
-                .semantics { contentDescription = "Show Toolbar, ${model.host}" },
-        ) {
-            LoadWash(model.progress, model.loading, Modifier.matchParentSize())
-            Row(
-                modifier = Modifier.fillMaxHeight().padding(horizontal = Bar.pillSideInset),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AddressGlyph(model, Bar.pillIcon)
-                Text(model.host, style = MaterialType.labelLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        else -> Symbol(ArdiaSymbols.magnifyingglass, size = size * 1.2f, tint = scheme.onSurfaceVariant)
     }
 }
 
@@ -339,63 +341,36 @@ fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLongClick: (() -> Un
 internal fun foldingBarHeight(expanded: Int, folded: Int, progress: Float): Int =
     lerp(expanded, folded, progress.coerceIn(0f, 1f))
 
+/** How much smaller the address is in the folded capsule. */
+private const val PILL_SCALE = 0.875f
+
 @Composable
-fun FoldingPageBar(
-    playerRoom: Dp,
-    collapsed: Boolean,
-    model: PageBarModel,
-    bar: @Composable (Modifier) -> Unit,
-    onExpand: () -> Unit,
-    onMenu: () -> Unit,
-    beside: @Composable () -> Unit = {},
-    onStep: ((Int) -> Unit)? = null,
-    pager: TabSwipeController? = null,
-) {
-    val reduceMotion = LocalReduceMotion.current
-    val motion = if (reduceMotion) BrowserMotion.fade else BrowserMotion.reveal
+fun FoldingPageBar(playerRoom: Dp, collapsed: Boolean, beside: @Composable () -> Unit = {}, bar: @Composable (State<Float>) -> Unit) {
+    val flat = LocalFlatBar.current
+    val motion = when {
+        LocalReduceMotion.current -> BrowserMotion.fade
+        flat -> BrowserMotion.settle
+        else -> BrowserMotion.glass
+    }
     val fold = animateFloatAsState(if (collapsed) 1f else 0f, motion.spec(), label = "fold")
-    val showBar by remember(fold) { derivedStateOf { fold.value < 1f } }
-    val showPill by remember(fold) { derivedStateOf { fold.value > 0f } }
-    val pillInFront by remember(fold) { derivedStateOf { fold.value >= 0.5f } }
-    val foreground = Modifier.zIndex(1f)
-    val background = Modifier.clearAndSetSemantics {}
-    val pillScale = Bar.pillHeight / Bar.height
-    Box(
+    Row(
         modifier = Modifier.layout { measurable, constraints ->
             val child = measurable.measure(constraints)
+            if (flat) {
+                val t = fold.value.coerceIn(0f, 1f)
+                val height = lerp(AddressBarPlace.strip.roundToPx(), AddressBarPlace.foldedStrip.roundToPx(), t)
+                return@layout layout(child.width, height) { child.place(0, lerp(Bar.topInset.roundToPx(), 0, t)) }
+            }
             val height = constraints.constrainHeight(
                 foldingBarHeight(Bar.height.roundToPx() + playerRoom.roundToPx(), Bar.pillHeight.roundToPx(), fold.value),
             )
             layout(child.width, height) { child.place(0, height - child.height) }
         },
-        contentAlignment = Alignment.BottomCenter,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showBar) {
-            bar(
-                (if (pillInFront) background else foreground).graphicsLayer {
-                    val scale = if (reduceMotion) 1f else lerp(1f, pillScale, fold.value)
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = 1f - fold.value
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                },
-            )
-        }
-        if (showPill) {
-            Row(
-                modifier = (if (pillInFront) foreground else background).graphicsLayer {
-                    val scale = if (reduceMotion) 1f else lerp(1f / pillScale, 1f, fold.value)
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = fold.value
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BarPill(model, onExpand, onMenu, Modifier.weight(1f, fill = false), onStep = onStep, pager = pager)
-                beside()
-            }
-        }
+        Box(Modifier.weight(1f, fill = false)) { bar(fold) }
+        beside()
     }
 }
 
@@ -424,8 +399,9 @@ fun DeckBar(
         Box {
             Box(
                 Modifier
-                    .size(Bar.touchTarget)
-                    .clip(CircleShape)
+                    .size(Bar.height)
+                    .pressLift { 1.08f }
+                    .barPiece()
                     .combinedClickable(
                         onClick = onIncognito,
                         onLongClick = if (privateCount > 0) ({
@@ -436,7 +412,7 @@ fun DeckBar(
                     .semantics { contentDescription = "Incognito, ${if (incognito) "On" else "Off"}" },
                 contentAlignment = Alignment.Center,
             ) {
-                IncognitoMark(Bar.icon, if (incognito) scheme.primary else scheme.onSurfaceVariant, closed = incognito)
+                Symbol(ArdiaSymbols.eyes, size = Bar.icon, tint = if (incognito) scheme.primary else scheme.onSurface)
             }
             ExpressiveMenu(expanded = incognitoMenu, onDismissRequest = { incognitoMenu = false }) {
                 menuItem(text = { Text("Close Incognito Tabs", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.xmark, tint = scheme.error) }, onClick = {
@@ -448,10 +424,9 @@ fun DeckBar(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(Bar.field)
-                .clip(CircleShape)
-                .background(scheme.surfaceContainerHigh)
-                .padding(start = 12.dp, end = 4.dp),
+                .fillMaxHeight()
+                .barPiece()
+                .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -475,9 +450,10 @@ fun DeckBar(
         Box {
             Box(
                 Modifier
-                    .size(Bar.touchTarget)
+                    .size(Bar.height)
+                    .pressLift { 1.08f }
                     .searchAnchor(SearchOrigin.Deck)
-                    .clip(CircleShape)
+                    .barPiece()
                     .then(barLook.plusTint?.let { Modifier.background(it) } ?: Modifier)
                     .combinedClickable(onClick = onNewTab, onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -486,7 +462,7 @@ fun DeckBar(
                     .semantics { contentDescription = if (incognito) "New Incognito Tab" else "New Tab" },
                 contentAlignment = Alignment.Center,
             ) {
-                Symbol(ArdiaSymbols.plus, tint = scheme.onSurfaceVariant)
+                Symbol(ArdiaSymbols.plus, tint = scheme.onSurface)
             }
             ExpressiveMenu(
                 expanded = plusMenu,

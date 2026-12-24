@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -57,10 +56,9 @@ import com.ardia.android.browse.duplicateTabIds
 import com.ardia.android.browse.recentlyClosedTabs
 import com.ardia.android.browse.reopenClosedTab
 import com.ardia.android.browse.restoreClosedTabs
+import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
-import com.ardia.design.Corners
-import com.ardia.design.Radius
 import com.ardia.mobile.Tab
 import com.ardia.mobile.TabGroup
 import kotlinx.coroutines.launch
@@ -108,7 +106,7 @@ internal fun DeckTopBar(browser: Browser, incognito: Boolean, groups: List<TabGr
                 BarIconButton(ArdiaSymbols.ellipsis, "More", { menu = true }, modifier = Modifier.graphicsLayer { rotationZ = 90f })
                 ExpressiveMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (tabIds.size > 1) {
-                        menuItem(text = { Text(TabGroupWords.tidyTabs) }, leadingIcon = { Symbol(ArdiaSymbols.sparkles) }, onClick = {
+                        menuItem(text = { Text(TabGroupWords.tidyTabs) }, leadingIcon = { Symbol(AiMark) }, onClick = {
                             menu = false
                             val grouped = browser.tidyTabs(tabIds)
                             scope.launch {
@@ -180,7 +178,7 @@ private fun RecentlyClosedSheet(browser: Browser, onDismiss: () -> Unit) {
             browser.reopenClosedTab(tab.id)
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, shape = Corners.top(Radius.panel), containerColor = scheme.surface) {
+    GlassSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Text(
             DeckMenuWords.recentlyClosed,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),

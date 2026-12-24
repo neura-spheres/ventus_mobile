@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -57,6 +56,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ardia.android.theme.MaterialType
+import com.ardia.android.ui.DeleteQuestion
+import com.ardia.android.ui.DeleteQuestions
 import com.ardia.android.ui.SettingsBadgeTints
 import com.ardia.android.ui.SettingsButtonRow
 import com.ardia.android.ui.SettingsGroup
@@ -466,7 +467,6 @@ private fun SyncPhraseEntry(sync: AndroidSync, onDone: () -> Unit) {
 private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, useDrive: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
     val now by rememberMinuteClock()
-    var confirmStop by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     val pairing = state.pairing ?: return
     val scheme = MaterialTheme.colorScheme
@@ -577,23 +577,12 @@ private fun PairedPage(sync: AndroidSync, state: SyncState, choose: () -> Unit, 
                 enabled = !state.stopping,
                 busy = state.stopping,
                 leading = { SettingsIconBadge(ArdiaSymbols.stopCircleFill) },
-                onClick = { confirmStop = true },
+                onClick = {
+                    val detail = if (pairing.usesDrive) "This phone leaves sync, forgets its recovery phrase and signs out of Google Drive. To sync again, you’ll need your recovery phrase. Tabs already here stay." else "This phone leaves sync and forgets its recovery phrase. To sync again, you’ll need your recovery phrase. Tabs already here stay."
+                    DeleteQuestions.ask(DeleteQuestion("Stop syncing?", detail, "Stop syncing", everything = true, delete = sync::stop))
+                },
             )
         }
-    }
-    if (confirmStop) {
-        AlertDialog(
-            onDismissRequest = { confirmStop = false },
-            title = { Text("Stop syncing?") },
-            text = { Text(if (pairing.usesDrive) "This phone leaves sync, forgets its recovery phrase and signs out of Google Drive. To sync again, you’ll need your recovery phrase. Tabs already here stay." else "This phone leaves sync and forgets its recovery phrase. To sync again, you’ll need your recovery phrase. Tabs already here stay.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmStop = false
-                    sync.stop()
-                }) { Text("Stop syncing", color = scheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
-        )
     }
     if (naming) {
         var name by remember { mutableStateOf(pairing.deviceName) }

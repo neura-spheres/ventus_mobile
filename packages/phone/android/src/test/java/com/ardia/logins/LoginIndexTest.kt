@@ -106,7 +106,7 @@ class LoginIndexTest {
         val directory: File = Files.createTempDirectory("index").toFile()
         val files = LoginFiles(directory)
         assertTrue(files.writeState(StateFile(activation = "a".repeat(22), connection = "s1", serial = 1, digest = "d")))
-        assertTrue(directory.setExecutable(false, false) && directory.setReadable(false, false))
+        org.junit.Assume.assumeTrue("folders can't be locked this way on Windows", directory.setExecutable(false, false) && directory.setReadable(false, false))
         try {
             org.junit.Assume.assumeFalse("running as a user who can read anything", File(directory, LoginFiles.STATE).canRead())
             assertEquals(Read.Unreadable, files.readState())

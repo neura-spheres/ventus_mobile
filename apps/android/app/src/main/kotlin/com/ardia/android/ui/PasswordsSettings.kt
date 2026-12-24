@@ -122,7 +122,9 @@ internal fun PasswordsPane(syncOffered: Boolean, openSync: (() -> Unit)? = null)
                     }
                     if (shown.neverSaved > 0) {
                         item {
-                            SettingsButtonRow(PasswordsWords.clearNeverSaved) { ask { NativeLogins.clearNeverSaved(app) } }
+                            SettingsButtonRow(PasswordsWords.clearNeverSaved) {
+                                DeleteQuestions.ask(DeleteQuestion("Clear Never-Saved Sites?", "Ventus offers to save passwords on them again.", action = "Clear", everything = true) { ask { NativeLogins.clearNeverSaved(app) } })
+                            }
                         }
                     }
                 }
@@ -146,13 +148,15 @@ internal fun PasswordsPane(syncOffered: Boolean, openSync: (() -> Unit)? = null)
         SettingsGroup(header = PasswordsWords.leftTitle, footer = PasswordsWords.leftFooter) {
             item {
                 SettingsButtonRow(PasswordsWords.leftAction, destructive = true, enabled = !removing, busy = removing) {
-                    removing = true
-                    val asked = latest.incrementAndGet()
-                    scope.launch {
-                        val read = runCatching { withContext(Dispatchers.IO) { NativeLogins.removeFromPhone(app) } }.getOrNull()
-                        if (read != null && asked == latest.get()) state = read
-                        removing = false
-                    }
+                    DeleteQuestions.ask(DeleteQuestion("Remove Passwords?", "Every password kept on this phone is deleted.", action = "Remove", everything = true) {
+                        removing = true
+                        val asked = latest.incrementAndGet()
+                        scope.launch {
+                            val read = runCatching { withContext(Dispatchers.IO) { NativeLogins.removeFromPhone(app) } }.getOrNull()
+                            if (read != null && asked == latest.get()) state = read
+                            removing = false
+                        }
+                    })
                 }
             }
         }

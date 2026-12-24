@@ -49,7 +49,7 @@ fun WatchesTalkToMe(session: BrowseForMe, talk: TalkToMe) {
     val settings by talk.settings.collectAsState()
     val ready = settings.download is TalkToMeVoice.State.Ready
     LaunchedEffect(session.id, session.phase, session.answer, settings.on, ready) {
-        talk.watch(session.id, session.phase == BrowseForMe.Phase.Done, session.answer)
+        talk.watch(session.id, session.phase == BrowseForMe.Phase.Done, ResultsLayout.spoken(session.answer))
     }
 }
 

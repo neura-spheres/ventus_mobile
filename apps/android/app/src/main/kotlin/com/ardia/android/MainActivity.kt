@@ -66,6 +66,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        com.ardia.android.ui.GlassLook.load(this)
+        com.ardia.android.ui.AddressBarPlace.load(this)
+        com.ardia.android.ui.DeleteQuestions.load(this)
         preferHighRefreshRate()
         if (savedInstanceState == null) app.pendingIntent.value = intent
         NativePictureInPicture.created(this)
@@ -202,6 +205,7 @@ class MainActivity : ComponentActivity() {
         ready.closeSettings()
         ready.closeLibrary()
         ready.closeArchive()
+        ready.reading.closeResearch()
     }
 
     private fun perform(ready: Browser, action: LinkAction) {

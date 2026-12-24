@@ -52,11 +52,11 @@ object TelemetryWords {
                     listOf("data_cleared_on_leaving", "pull_refresh_timeouts"),
                 ),
                 SentItem(
-                    "In the same daily counts: how often you opened Browse for Me, how many of its answers ChatGPT wrote or Gemini Nano wrote on this phone, how many asked you to continue with ChatGPT because Gemini Nano couldn’t be used and ChatGPT wasn’t connected, how many it couldn’t write, and how often ChatGPT couldn’t answer. Counts only, never what you searched for, which page or what the answer said, and never from a private tab",
+                    "In the same daily counts: how often you opened Browse for Me, how many of its answers your AI provider wrote or Gemini Nano wrote on this phone, how many asked you to continue with your AI provider because Gemini Nano couldn’t be used and your AI provider wasn’t connected, how many it couldn’t write, and how often your AI provider couldn’t answer. Counts only, never what you searched for, which page or what the answer said, and never from a private tab",
                     listOf("browse_for_me_opened", "browse_answers_chatgpt", "browse_answers_on_device", "browse_answers_need_chatgpt", "browse_answers_failed", "browse_chatgpt_fallbacks"),
                 ),
                 SentItem(
-                    "In the same daily counts: how often you summarized a page by pinching in or from the page menu, how many summaries ChatGPT or Gemini Nano wrote or were the page’s own lines, how many couldn’t be written, and how often ChatGPT couldn’t summarize so the phone did. Counts only, never which page or what the summary said, and never from a private tab",
+                    "In the same daily counts: how often you summarized a page by pinching in or from the page menu, how many summaries your AI provider or Gemini Nano wrote or were the page’s own lines, how many couldn’t be written, and how often your AI provider couldn’t summarize so the phone did. Counts only, never which page or what the summary said, and never from a private tab",
                     listOf("page_summaries_pinched", "page_summaries_from_menu", "page_summaries_chatgpt", "page_summaries_on_device", "page_summaries_excerpts", "page_summaries_failed", "page_summaries_chatgpt_fallbacks"),
                 ),
                 SentItem(

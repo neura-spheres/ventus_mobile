@@ -89,9 +89,11 @@ internal class PageScriptSources(private val assets: AssetManager) {
     val nightShade: String by lazy { read("night-shade.js") }
     val reader: String by lazy { read("readable-content.js") }
     val pageLook: String by lazy { read("page-look.js") }
+    val devicePosture: String by lazy { read("device-posture.js") }
 
     fun preload() {
         nightShade
+        devicePosture
         pageLook
         reader
     }

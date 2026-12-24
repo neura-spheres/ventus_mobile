@@ -1,0 +1,83 @@
+#!/bin/bash
+# release [version] [--publish] [--title TEXT] [--notes FILE] [--abi arm64-v8a] [--phonon DIR] [--allow-changes] [--replace]
+# Makes a Ventus Mobile release from start to finish: checks the version is above every published one, builds the
+# direct APK, signs it, checks the signed file and writes its SHA-256. The files land in target/release-<version>.
+# The version defaults to VENTUS_VERSION in version.env: 1.0.1 is a stable release and 1.0.1-pre.1 a pre-release.
+# --publish then puts it on GitHub as v<version>, marked as a pre-release when it is one. Installed apps find it there:
+# stable versions go to everyone, pre-releases to people who turned on beta updates. Nothing is pushed: GitHub puts the
+# tag on its own newest commit, so push first if the tag should hold this source.
+# --replace builds the newest published version again and, with --publish, swaps its files and notes. Phones that already
+# have that version aren't offered it, so it is only for a release hardly anyone has installed yet.
+# The signing key is release.p12 in ~/.ventus-mobile, or VENTUS_KEYS, with its password in release.password beside it.
+# Without a key there, --new-key makes one. Back it up: phones refuse an update signed with any other key.
+set -euo pipefail
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+fi
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../../.." && pwd)"
+repo="neura-spheres/ventus_mobile"
+version="" publish=0 title="" notes="" abis="arm64-v8a" new_key=0
+build_args=() plan_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --publish) publish=1 ;;
+    --title) title="$2"; shift ;;
+    --notes) notes="$2"; shift ;;
+    --abi) abis="$2"; shift ;;
+    --phonon) build_args+=(--phonon "$2"); shift ;;
+    --allow-changes) build_args+=(--allow-changes) ;;
+    --replace) plan_args+=(--replace) ;;
+    --new-key) new_key=1 ;;
+    -*) echo "unknown option $1" >&2; exit 64 ;;
+    *) version="$1" ;;
+  esac
+  shift
+done
+if [ -z "${ANDROID_HOME:-}" ]; then
+  if [ -n "${LOCALAPPDATA:-}" ]; then ANDROID_HOME="$(cygpath -m "$LOCALAPPDATA")/Android/Sdk"; else ANDROID_HOME="$HOME/Library/Android/sdk"; fi
+fi
+export ANDROID_HOME
+python="$(command -v python3 || command -v python)"
+[ "$publish" = 0 ] || [ -f "$notes" ] || { echo "release: --publish needs --notes FILE" >&2; exit 64; }
+[ -f "$root/cloud.env" ] || { echo "release: cloud.env is missing, so this build would have no Ventus account" >&2; exit 1; }
+
+keys="${VENTUS_KEYS:-$HOME/.ventus-mobile}"
+if [ ! -f "$keys/release.p12" ]; then
+  [ "$new_key" = 1 ] || { echo "release: no signing key in $keys. Restore the backup, or use --new-key for the very first release" >&2; exit 1; }
+  [ ! -e "$keys/release.password" ] || { echo "release: $keys has a password but no key, so a key existed. Restore its backup instead of making a new one" >&2; exit 1; }
+  (umask 077 && mkdir -p "$keys" && openssl rand -hex 24 | tr -dc 0-9a-f > "$keys/release.password")
+  VENTUS_KEY_PASSWORD="$(cat "$keys/release.password")" keytool -genkeypair -storetype PKCS12 -keystore "$keys/release.p12" -alias ventus \
+    -keyalg RSA -keysize 4096 -validity 12000 -dname "CN=Ventus, O=Neura Spheres" -storepass:env VENTUS_KEY_PASSWORD
+  echo "made a new signing key in $keys. Back it up now"
+fi
+
+plan="$(bash "$here/release-plan" ${version:+"$version"} ${plan_args[@]+"${plan_args[@]}"})"
+field() { sed -n "s/^$1=//p" <<<"$plan"; }
+name="$(field name)" tag="$(field tag)" channel="$(field channel)"
+out="$root/target/release-$name"
+rm -rf "$out"
+mkdir -p "$out"
+TMPDIR="$root/target" bash "$here/build-release-apk" "$out" --version "$name" --abi "$abis" ${build_args[@]+"${build_args[@]}"}
+apk="$out/Ventus-$name.apk"
+ANDROID_RELEASE_KEYSTORE_B64="$(base64 < "$keys/release.p12" | tr -d '\r\n')"
+ANDROID_RELEASE_KEYSTORE_PASSWORD="$(cat "$keys/release.password")"
+export ANDROID_RELEASE_KEYSTORE_B64 ANDROID_RELEASE_KEYSTORE_PASSWORD ANDROID_RELEASE_KEY_ALIAS=ventus
+signer="$(TMPDIR="$root/target" bash "$here/sign-release-apk" "$out/android-$name.apk" "$apk")"
+unset ANDROID_RELEASE_KEYSTORE_B64 ANDROID_RELEASE_KEYSTORE_PASSWORD
+commit=()
+if grep -q '^dirty: no' "$out/android-$name.txt"; then commit=(--commit "$(git -C "$root" rev-parse HEAD)"); fi
+"$python" -I "$here/check-release-apk" "$apk" --version "$name" --signer "$signer" --abis "$abis" ${commit[@]+"${commit[@]}"}
+(cd "$out" && sha256sum "Ventus-$name.apk" | sed 's/ \*/  /' > "Ventus-$name.apk.sha256" && cat "Ventus-$name.apk.sha256")
+echo "ready: $apk"
+if [ "$publish" = 1 ] && [ ${#plan_args[@]} -gt 0 ]; then
+  gh release upload "$tag" -R "$repo" --clobber "$apk" "$apk.sha256"
+  gh release edit "$tag" -R "$repo" --notes-file "$notes" ${title:+--title "Ventus Mobile $tag - $title"}
+elif [ "$publish" = 1 ]; then
+  flags=(--latest)
+  if [ "$channel" = pre ]; then flags=(--prerelease); fi
+  # The files go up while it is a draft, so no phone can find a release without them.
+  gh release create "$tag" -R "$repo" --draft --title "Ventus Mobile $tag${title:+ - $title}" --notes-file "$notes" "$apk" "$apk.sha256"
+  gh release edit "$tag" -R "$repo" --draft=false "${flags[@]}"
+fi

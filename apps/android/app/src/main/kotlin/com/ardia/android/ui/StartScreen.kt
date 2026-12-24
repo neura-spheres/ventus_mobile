@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -113,6 +115,8 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
         }
     }
     val useBackdrop = !incognito && backdropLook != null
+    val now = rememberNow()
+    val photo = if (incognito) null else Wallpapers.photo(startPreferences.wallpaper, now.toLocalDate())
     val washed = material && !incognito && !useBackdrop
     val gradientOf = { look: ProfileLook, theme: StoredTheme? ->
         when {
@@ -125,10 +129,8 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
     val searching = search != null
     val hasTabs = if (incognito) snapshot.privates.isNotEmpty() else snapshot.open.any { !it.isPrivate }
     var spacesOpen by rememberSaveable { mutableStateOf(false) }
-    var customizing by rememberSaveable { mutableStateOf(false) }
-    var airTrafficOpen by rememberSaveable { mutableStateOf(false) }
     val spacesRequested by browser.syncedSpacesRequested.collectAsState()
-    val showsOwnScreen = spacesRequested || spacesOpen || airTrafficOpen || customizing
+    val showsOwnScreen = spacesRequested || spacesOpen
     StartHomeEffect(browser, startPreferences, active = !incognito && !searching && !showsOwnScreen)
     DisposableEffect(browser, showsOwnScreen) {
         browser.startShowsOwnScreen = showsOwnScreen
@@ -142,10 +144,11 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
     }
     val lookOf = { space: ViewProfile? -> backdropLook ?: space?.let { spaceLook(colorChoice, it) } ?: appLook }
     val leading = when {
-        hasTabs -> StartLeading(StartGlyphs.tabs, "Tabs", browser::showDeck)
-        syncState?.isEnabled == true -> StartLeading(StartGlyphs.laptop, "Spaces") { spacesOpen = true }
-        else -> StartLeading(StartGlyphs.archive, "Archive", browser::openArchive)
+        hasTabs -> StartLeading(ArdiaSymbols.squareStack, "Tabs", browser::showDeck)
+        syncState?.isEnabled == true -> StartLeading(ArdiaSymbols.laptopcomputer, "Spaces") { spacesOpen = true }
+        else -> StartLeading(ArdiaSymbols.archivebox, "Archive", browser::openArchive)
     }
+    val glass = rememberGlassSource()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("startPage")) {
         val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val barCenter = StartLayout.barCenterFromBottom(navigationInset)
@@ -154,15 +157,33 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
         val pager = rememberPagerState(initialPage = spaces.indexOfFirst { it.syncId == shownSpace?.syncId }.coerceAtLeast(0)) { spaces.size }
         val currentSpace = if (paged) spaces.getOrNull(pager.currentPage) else shownSpace
         val stops = gradientOf(lookOf(currentSpace), themeOf(currentSpace))
-        if (paged) {
-            SpacePager(browser, spaces, shownSpace, pager, searching, themeOf, { if (washed) lookOf(it) else null }) { gradientOf(lookOf(it), themeOf(it)) }
-        } else {
-            StartBackdrop(stops, themeOf(currentSpace), if (washed) lookOf(currentSpace) else null, Modifier.fillMaxSize())
+        val themed = @Composable { StartBackdrop(stops, themeOf(currentSpace), if (washed) lookOf(currentSpace) else null, Modifier.fillMaxSize()) }
+        if (photo != null) {
+            val tomorrow = Wallpapers.photo(startPreferences.wallpaper, now.toLocalDate().plusDays(1)).takeIf { it != photo }
+            WallpaperBackdrop(photo, tomorrow, Modifier.glassSource(glass), fallback = themed)
         }
-        val plate = if (washed) startCard(dark) else startPlate(stops, dark, incognito)
-        val ink = if (washed) scheme.onSurface else startInk(dark, incognito)
-        val obscured = searching || spacesOpen || airTrafficOpen
+        if (paged) {
+            SpacePager(browser, spaces, shownSpace, pager, searching) { space ->
+                if (photo == null) StartBackdrop(gradientOf(lookOf(space), themeOf(space)), themeOf(space), if (washed) lookOf(space) else null, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize())
+            }
+        } else if (photo == null) {
+            themed()
+        }
+        val plate = when {
+            photo != null -> photoPlate(GlassLook.on)
+            washed -> startCard(dark)
+            else -> startPlate(stops, dark, incognito)
+        }
+        val ink = when {
+            photo != null -> Color.White
+            washed -> scheme.onSurface
+            else -> startInk(dark, incognito)
+        }
+        val obscured = searching || spacesOpen
         val shelfMax = maxHeight * SHELF_SHARE
+        // A phone on its side has no room for the shelves under the clock, so they go next to it.
+        val lying = maxHeight < StartLayout.lyingHeight && maxWidth > maxHeight
+        CompositionLocalProvider(LocalGlass provides glass.takeIf { photo != null }) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -175,23 +196,38 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
                     scaleY = scale
                 },
         ) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                StartMark(
-                    incognito = incognito,
-                    ink = ink,
-                    reduceMotion = reduceMotion,
-                    enabled = !obscured,
-                    onOpen = browser::newTab,
-                )
+            if (incognito) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    StartMark(ink = ink, reduceMotion = reduceMotion, enabled = !obscured, onOpen = browser::newTab)
+                }
+            } else {
+                val head = @Composable { place: Modifier ->
+                    StartHead(startPreferences, now, plate, ink, onPhoto = photo != null, enabled = !obscured, onSearch = browser::newTab, modifier = place)
+                }
+                val shelf = @Composable { place: Modifier -> StartShelf(browser, startPreferences, shownSpace, plate, ink, place) }
+                val belowStatus = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = StartLayout.customizeRoom)
+                if (lying) {
+                    Row(Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), verticalAlignment = Alignment.CenterVertically) {
+                        head(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars))
+                        shelf(Modifier.weight(1f).then(belowStatus).padding(vertical = Spacing.small))
+                    }
+                } else {
+                    head(Modifier.fillMaxWidth().weight(1f).then(belowStatus))
+                    shelf(Modifier.fillMaxWidth().heightIn(max = shelfMax).padding(bottom = Spacing.page))
+                }
             }
-            if (!incognito) StartShelf(browser, startPreferences, shownSpace, plate, ink, Modifier.fillMaxWidth().heightIn(max = shelfMax).padding(bottom = Spacing.page))
         }
         if (!incognito) {
             StartCustomizeButton(
                 plate,
                 ink,
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(Spacing.page).hiddenWhile(obscured).graphicsLayer { alpha = 1f - searchProgress.value },
-            ) { if (!obscured) customizing = true }
+            ) {
+                if (!obscured) {
+                    SettingsNav.request(SettingsPane.HomeScreen)
+                    browser.openSettings()
+                }
+            }
         }
         if (paged && !incognito) {
             Row(
@@ -232,12 +268,9 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
                 .hiddenWhile(obscured)
                 .graphicsLayer { alpha = 1f - searchProgress.value },
         )
-        BrowserOverlay(visible = spacesOpen) {
-            SyncedSpacesScreen(browser) { spacesOpen = false }
         }
-        if (customizing) StartCustomizeSheet(startStore, onAirTraffic = { customizing = false; airTrafficOpen = true }) { customizing = false }
-        BrowserOverlay(visible = airTrafficOpen) {
-            AirTrafficPane(browser) { airTrafficOpen = false }
+        BrowserOverlay(visible = spacesOpen, onBack = { spacesOpen = false }) {
+            SyncedSpacesScreen(browser) { spacesOpen = false }
         }
     }
 }
@@ -249,9 +282,7 @@ private fun SpacePager(
     shownSpace: ViewProfile?,
     pager: PagerState,
     searching: Boolean,
-    themeOf: (ViewProfile) -> StoredTheme?,
-    washOf: (ViewProfile) -> ProfileLook?,
-    gradientOf: (ViewProfile) -> List<Color>,
+    backdrop: @Composable (ViewProfile) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -292,12 +323,12 @@ private fun SpacePager(
         userScrollEnabled = !searching,
         beyondViewportPageCount = 1,
     ) { page ->
-        StartBackdrop(gradientOf(spaces[page]), themeOf(spaces[page]), washOf(spaces[page]), Modifier.fillMaxSize())
+        backdrop(spaces[page])
     }
 }
 
 @Composable
-private fun StartBackdrop(stops: List<Color>, theme: StoredTheme?, wash: ProfileLook?, modifier: Modifier) {
+internal fun StartBackdrop(stops: List<Color>, theme: StoredTheme?, wash: ProfileLook?, modifier: Modifier) {
     if (wash != null) {
         ClassicDeckBackdrop(wash, LocalAppDark.current, null, modifier)
         return
@@ -342,10 +373,10 @@ private fun StartButtons(
             val pressed by presses.collectIsPressedAsState()
             Box(
                 Modifier
+                    .pressLift { 1.04f }
                     .size(StartLayout.plusWidth, StartLayout.control)
                     .searchAnchor(SearchOrigin.Start)
-                    .clip(CircleShape)
-                    .background(plate)
+                    .startPane(CircleShape, plate)
                     .combinedClickable(
                         interactionSource = presses,
                         indication = null,
@@ -361,7 +392,7 @@ private fun StartButtons(
                     .semantics { contentDescription = if (incognito) "New Incognito Tab" else "New Tab" },
                 contentAlignment = Alignment.Center,
             ) {
-                Symbol(StartGlyphs.add, size = StartLayout.plusGlyph, tint = ink, modifier = Modifier.startPress(pressed))
+                Symbol(ArdiaSymbols.plus, size = StartLayout.plusGlyph, tint = ink, modifier = Modifier.startPress(pressed))
             }
             ExpressiveMenu(expanded = menu && !searching, onDismissRequest = { menu = false }, containerColor = plusMenuFill()) {
                 if (incognito) {
@@ -375,7 +406,7 @@ private fun StartButtons(
                 }
             }
         }
-        StartCircle(StartGlyphs.settings, "Settings", plate, ink, enabled = !searching, dot = rememberUpdateDot()) {
+        StartCircle(ArdiaSymbols.gearshape, "Settings", plate, ink, enabled = !searching, dot = rememberUpdateDot()) {
             haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
             browser.openSettings()
         }
@@ -388,9 +419,9 @@ private fun StartCircle(glyph: ImageVector, label: String, plate: Color, ink: Co
     val pressed by presses.collectIsPressedAsState()
     Box(
         Modifier
+            .pressLift { 1.06f }
             .size(StartLayout.control)
-            .clip(CircleShape)
-            .background(plate)
+            .startPane(CircleShape, plate)
             .clickable(interactionSource = presses, indication = null, enabled = enabled, role = Role.Button, onClick = onPress)
             .semantics { contentDescription = if (dot) "$label, $UPDATE_DOT_WORDS" else label },
         contentAlignment = Alignment.Center,

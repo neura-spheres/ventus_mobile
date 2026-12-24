@@ -36,7 +36,10 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ardia.android.browse.Surface
+import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.MaterialType
+import com.ardia.android.ui.AddressBarPlace
 import com.ardia.android.ui.Bar
 import com.ardia.android.ui.BarIconButton
 import com.ardia.android.ui.Symbol
@@ -63,7 +66,7 @@ fun SummaryCard(session: PageSummary, onClose: () -> Unit, modifier: Modifier = 
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val phase = session.phase
-    Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = Bar.height + Bar.inset * 2), contentAlignment = Alignment.BottomCenter) {
+    Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = AddressBarPlace.bottomRoom(Surface.Browsing) + Bar.inset * 2), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier
                 .widthIn(max = 560.dp)
@@ -75,7 +78,7 @@ fun SummaryCard(session: PageSummary, onClose: () -> Unit, modifier: Modifier = 
                 .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Symbol(ArdiaSymbols.sparkles, size = 20.dp, tint = scheme.primary)
+                Symbol(AiMark, size = 22.dp)
                 Text(session.title.ifBlank { "Summary" }, modifier = Modifier.weight(1f), style = MaterialType.titleMedium, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BarIconButton(ArdiaSymbols.xmark, "Close Summary", onClose, tint = scheme.onSurfaceVariant, size = 20.dp)
             }
@@ -109,18 +112,18 @@ fun SummaryCard(session: PageSummary, onClose: () -> Unit, modifier: Modifier = 
                         TextButton(onClick = { shareText(context, session.shareText(), session.title) }) { Text("Share") }
                     }
                     if (session.canUseChatGPTOnPrivate) {
-                        TextButton(onClick = session::useChatGPTOnPrivate) { Text("Use ChatGPT") }
+                        TextButton(onClick = session::useChatGPTOnPrivate) { Text("Use ${session.cloudName}") }
                     }
                 }
                 if (session.canUseChatGPTOnPrivate) {
-                    Text("Use ChatGPT sends this page’s text to ChatGPT on your plan.", modifier = Modifier.padding(end = 12.dp), style = MaterialType.bodySmall, color = scheme.onSurfaceVariant)
+                    Text("This sends the page’s text to ${session.cloudName}.", modifier = Modifier.padding(end = 12.dp), style = MaterialType.bodySmall, color = scheme.onSurfaceVariant)
                 }
             }
         }
     }
 }
 
-private fun writingLabel(session: PageSummary): String = if (session.sentToCloud && session.writer == null && !session.chatGPTFellBack) "Writing with ChatGPT…" else "Writing the summary…"
+private fun writingLabel(session: PageSummary): String = if (session.sentToCloud && session.writer == null && !session.chatGPTFellBack) "Writing with ${session.cloudName}…" else "Writing the summary…"
 
 @Composable
 fun Working(label: String) {
