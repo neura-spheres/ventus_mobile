@@ -51,7 +51,6 @@ internal class PageCard(away: Float, private val forward: Float, private val cal
     /** How far the swipe back has made the page a card, from 0 to 1. */
     val pull = Animatable(0f)
 
-    private var side by mutableFloatStateOf(forward)
     private var lift by mutableFloatStateOf(0f)
     private var touchedAt = 0f
 
@@ -79,10 +78,7 @@ internal class PageCard(away: Float, private val forward: Float, private val cal
             touchedAt = event.touchY
             return
         }
-        if (!held) {
-            held = true
-            side = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-        }
+        held = true
         lift = event.touchY - touchedAt
         pull.snapTo(FOLLOW.transform(event.progress.coerceIn(0f, 1f)))
     }
@@ -96,7 +92,6 @@ internal class PageCard(away: Float, private val forward: Float, private val cal
         pull.snapTo(0f)
         this.away.snapTo(away)
         held = false
-        side = forward
         lift = 0f
     }
 
@@ -113,7 +108,8 @@ internal class PageCard(away: Float, private val forward: Float, private val cal
         val scale = 1f - (1f - CARD_SCALE) * card
         scaleX = scale
         scaleY = scale
-        translationX = side * (room * card + size.width * gone)
+        // It leaves the way it came in, whichever edge the finger started from.
+        translationX = forward * (room * card + size.width * gone)
         translationY = (lift / size.height).coerceIn(-1f, 1f) * (size.height * (1f - CARD_SCALE) / 2f - margin) * card
         if (held) alpha = 1f - ((gone - 0.45f) / 0.5f).coerceIn(0f, 1f)
         val round = maxOf(card, min(1f, gone * 5f))
@@ -125,7 +121,7 @@ internal class PageCard(away: Float, private val forward: Float, private val cal
 
     /** The page below it, which gives way a little when another slides over it. */
     fun under(): Modifier = Modifier
-        .graphicsLayer { if (!calm && !held) translationX = -side * size.width * GIVE_WAY * (1f - away.value) }
+        .graphicsLayer { if (!calm && !held) translationX = -forward * size.width * GIVE_WAY * (1f - away.value) }
         .drawWithContent {
             drawContent()
             drawRect(Color.Black, alpha = dim())

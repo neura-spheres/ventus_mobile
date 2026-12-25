@@ -2,13 +2,10 @@ package com.ardia.android
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.IntentSender
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.speech.RecognizerIntent
-import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,20 +29,16 @@ import com.ardia.android.ui.AppRoot
 import com.ardia.android.ui.ElementZapLayer
 import com.ardia.android.update.AppUpdates
 import com.ardia.browser.PageMediaFloat
-import com.ardia.browser.PageRequest
 import com.ardia.mobile.TabOrigin
 import com.ardia.mobile.validateExternalUrl
 import com.ardia.phone.HostTrips
-import com.ardia.phone.InsetHold
 import com.ardia.phone.NativePictureInPicture
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
-    private val app get() = application as ArdiaRustApp
+class MainActivity : PageActivity() {
     private var browser: Browser? = null
-    private var choosing: PageRequest? = null
 
     @Volatile
     private var away = false
@@ -55,12 +48,6 @@ class MainActivity : ComponentActivity() {
             val words = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!words.isNullOrBlank()) browser?.submit(words)
         }
-    }
-
-    private val chooseFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val request = choosing ?: return@registerForActivityResult
-        choosing = null
-        request.answer(if (uris.isNullOrEmpty()) PageRequest.Answer.Dismissed else PageRequest.Answer.Files(uris))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,7 +83,7 @@ class MainActivity : ComponentActivity() {
         browser = ready
         ready.attachActivity(this)
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            ready.engine.hostStarted()
+            ready.engine.hostStarted(this)
             ready.becameActive()
         }
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) ready.engine.enterFront()
@@ -117,19 +104,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun chooseFor(request: PageRequest) {
-        val kind = request.kind as? PageRequest.Kind.FileChooser ?: return
-        choosing?.dismiss()
-        choosing = request
-        val types = kind.acceptTypes.filter { it.contains('/') }.ifEmpty { listOf("*/*") }
-        try {
-            chooseFiles.launch(types.toTypedArray())
-        } catch (error: ActivityNotFoundException) {
-            choosing = null
-            request.dismiss()
-        }
-    }
-
     private fun openOutside(url: String) {
         val intent = runCatching { Intent.parseUri(url, Intent.URI_INTENT_SCHEME) }.getOrNull() ?: Intent(Intent.ACTION_VIEW, Uri.parse(url))
         intent.addCategory(Intent.CATEGORY_BROWSABLE)
@@ -140,16 +114,6 @@ class MainActivity : ComponentActivity() {
         } catch (error: ActivityNotFoundException) {
             browser?.notice("No app can open this link")
         }
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
-        HostTrips.forRequest(requestCode) { super.startActivityForResult(intent, requestCode, options) }
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override fun startIntentSenderForResult(intent: IntentSender, requestCode: Int, fillInIntent: Intent?, flagsMask: Int, flagsValues: Int, extraFlags: Int, options: Bundle?) {
-        HostTrips.forRequest(requestCode) { super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -264,11 +228,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        InsetHold.window.configurationChanged(newConfig)
-        super.onConfigurationChanged(newConfig)
-    }
-
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         NativePictureInPicture.userLeaving()
@@ -287,17 +246,17 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         away = false
         super.onStart()
-        browser?.engine?.hostStarted()
+        browser?.engine?.hostStarted(this)
         browser?.becameActive()
     }
 
     override fun onResume() {
         super.onResume()
-        preferHighRefreshRate()
-        HostTrips.returned()
         NativePictureInPicture.resumed(this)
         AppUpdates.cameToFront(this)
         browser?.let {
+            it.attachActivity(this)
+            it.cameBack()
             it.engine.enterFront()
             it.runAutoArchive()
         }
@@ -315,8 +274,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) NativePictureInPicture.stopped(isInPictureInPictureMode)
         browser?.let { ready ->
-            if (!isInPictureInPictureMode) ready.engine.hostStopped()
-            if (!isChangingConfigurations && !isInPictureInPictureMode && !HostTrips.awaitingResult) app.scope.launch { ready.clearOnLeaving() }
+            if (!isInPictureInPictureMode) ready.engine.hostStopped(this)
+            if (!isChangingConfigurations && !isInPictureInPictureMode && !HostTrips.awaitingResult && !ready.engine.hasStartedHost) app.scope.launch { ready.clearOnLeaving() }
         }
         super.onStop()
         if (isChangingConfigurations) return
@@ -327,19 +286,5 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         browser?.detachActivity(this)
         super.onDestroy()
-    }
-
-    private fun preferHighRefreshRate() {
-        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else null
-        val current = activeDisplay?.mode ?: return
-        val best = activeDisplay.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .maxByOrNull { it.refreshRate }
-            ?: return
-        val params = window.attributes
-        if (params.preferredDisplayModeId == best.modeId && params.preferredRefreshRate == best.refreshRate) return
-        params.preferredDisplayModeId = best.modeId
-        params.preferredRefreshRate = best.refreshRate
-        window.attributes = params
     }
 }

@@ -2,6 +2,12 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## 1.0.3 - 2026-12-25
+
+- Added installing websites as apps. A site that supports it shows a small prompt above the address bar for a few seconds. Close it and it stays away for months. Install App is also in the page menu.
+- Installed websites open in their own window without the address bar and have their own place in the recent apps list. A slim bar with the address appears when a link leaves the site.
+- Fixed the back swipe in Settings, History, Bookmarks and Archive. The page always slides out to the right, whichever edge you swipe from.
+
 ## 1.0.2 - 2026-12-25
 
 - Rebuilt account sync. A change on one device now shows on the others within seconds while both are open, instead of every five minutes. It needs the matching version of Ventus on your computer.

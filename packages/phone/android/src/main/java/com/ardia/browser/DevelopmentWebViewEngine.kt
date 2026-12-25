@@ -173,14 +173,23 @@ class DevelopmentWebViewEngine(
         shownPage.leaveFront()
     }
 
-    fun hostStarted() {
+    private val startedHosts = HashSet<Any>()
+
+    /** Whether one of the app's windows is on screen. */
+    val hasStartedHost: Boolean get() = startedHosts.isNotEmpty()
+
+    fun hostStarted(host: Any = this) {
+        startedHosts += host
         webViewLifecycle.enterFront()
         sound.cameBack()
         mediaAway.cameBack()
         sound.soundChanged()
     }
 
-    fun hostStopped() {
+    /** The next window starts before the last one stops, and its pages have to keep running. */
+    fun hostStopped(host: Any = this) {
+        startedHosts -= host
+        if (hasStartedHost) return
         spare.discard()
         mediaAway.left()
         holdPlayingVideo(SystemClock.uptimeMillis())

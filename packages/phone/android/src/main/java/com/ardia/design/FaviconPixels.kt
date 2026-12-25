@@ -79,6 +79,7 @@ class HttpFaviconFetcher(
     private val timeoutMillis: Long = TIMEOUT_MILLIS,
     private val cache: Cache? = null,
     private val httpsOnly: Boolean = false,
+    private val accept: String = "image/*",
     builder: () -> OkHttpClient.Builder = { SystemTrust.client() },
 ) {
     private val publicWeb = ResearchFetch(ResearchDns(names), sockets, cache, MAX_BYTES.toLong()) { builder().addNetworkInterceptor(::keepingRedirects) }
@@ -87,7 +88,7 @@ class HttpFaviconFetcher(
 
     suspend fun answer(url: String): FaviconAnswer {
         val icon = address(url) ?: return FaviconAnswer.Gone
-        val request = runCatching { Request.Builder().url(icon).header("User-Agent", userAgent).header("Accept", "image/*").header("Accept-Encoding", "identity").build() }.getOrNull() ?: return FaviconAnswer.Gone
+        val request = runCatching { Request.Builder().url(icon).header("User-Agent", userAgent).header("Accept", accept).header("Accept-Encoding", "identity").build() }.getOrNull() ?: return FaviconAnswer.Gone
         return try {
             publicWeb.exchange(request, timeoutMillis, ::isPublicWeb, ::read)
         } catch (cancelled: CancellationException) {

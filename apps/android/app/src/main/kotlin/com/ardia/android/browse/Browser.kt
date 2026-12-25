@@ -261,10 +261,16 @@ class Browser(
         CountedOutcomes.videoAssistant(action)?.let { NativeTelemetry.countPublic(it, isPrivate) }
     }
 
+    /** The page of the installed website that was used last. It stays loaded like the one of the browser itself. */
+    var webAppPageId: String? = null
+
+    /** The browser's own window is in front again, after the one of an installed website was. */
+    fun cameBack() = engine.show(peekState.value?.id ?: shownPageState.value?.id.takeIf { surfaceState.value == Surface.Browsing })
+
     fun start() {
         blocking.startPreparing()
         NativePictureInPicture.bind({ engine }, { hostActivity?.get() }, ::handlePictureInPictureEvent, ::handleVideoAssistantUsage)
-        engine.shownPage.visible = { setOfNotNull(shownPageState.value?.id, peekState.value?.id) }
+        engine.shownPage.visible = { setOfNotNull(shownPageState.value?.id, peekState.value?.id, webAppPageId) }
         engine.onPrivateBrowsingEnded = {
             blocking.endPrivateBrowsing()
             clearPrivateSession()
@@ -781,6 +787,10 @@ class Browser(
         }
     }
 
+    fun installWebApp(app: WebApp) {
+        scope.launch { if (!WebApps.install(context, app)) notice("Couldn’t install ${app.name}") }
+    }
+
     fun removeBookmark(id: String) {
         scope.launch {
             val removed = runCatching { account.removeBookmark(id) }.isSuccess
@@ -789,6 +799,7 @@ class Browser(
     }
 
     suspend fun clearBrowsingData(fromMs: Long?, history: Boolean, cookies: Boolean, cache: Boolean, onlyHere: Boolean = false): Boolean {
+        if (history) WebAppOffers.forget(context)
         if (history && !onlyHere) account.forgetRange(fromMs ?: 0, System.currentTimeMillis() + 1)
         val historyGone = !history || runCatching {
             if (fromMs == null) store.history.clear() else store.history.deleteRange(fromMs, System.currentTimeMillis())
@@ -902,7 +913,7 @@ class Browser(
         }
     }
 
-    private suspend fun followFullscreen(id: String, page: Page) {
+    internal suspend fun followFullscreen(id: String, page: Page) {
         var shown: FullscreenVideo? = null
         page.fullscreen.drop(1).collect { video ->
             if (video != null) {

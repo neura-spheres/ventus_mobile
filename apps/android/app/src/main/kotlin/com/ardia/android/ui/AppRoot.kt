@@ -111,7 +111,7 @@ private fun OpenFailed(reason: String, retry: () -> Unit) {
 }
 
 @Composable
-private fun themeChoice(browser: Browser): ThemeChoice {
+internal fun themeChoice(browser: Browser): ThemeChoice {
     val values by browser.store.settingValues.collectAsState()
     return remember(values) { appearanceOf(values) }
 }
@@ -209,6 +209,9 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
         val pageCovers = browsing && (pageMenu || fullscreen != null || request != null || peek != null)
         val overlayVisible = covered || search != null || linkMenu != null || readingCovers || pageCovers
         val miniPlayer = rememberMiniPlayer(browser, overlayVisible)
+        val webApp = rememberWebApp(page.takeIf { browsing })
+        val finding by browser.finding.collectAsState()
+        val install = rememberInstallOffer(webApp, quiet = !overlayVisible && !finding && snackbar.currentSnackbarData == null)
         val pageUnderStatus by remember(deckTransition, surface) {
             derivedStateOf {
                 val activeDeck = deckTransition.active
@@ -296,7 +299,7 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
                 browser.showTab(tab.id)
             }
             val glass = rememberGlassSource()
-            Box(Modifier.fillMaxSize().glassSource(glass, live = shownSearch != null || miniPlayer.shows).then(if (browsing && peek != null) Modifier.clearAndSetSemantics {} else Modifier)) {
+            Box(Modifier.fillMaxSize().glassSource(glass, live = shownSearch != null || miniPlayer.shows || install.shows).then(if (browsing && peek != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (surface == Surface.Browsing) {
                     BrowsingSurface(browser, page, miniPlayer, deckTransition, trayColor)
                 }
@@ -324,7 +327,7 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
                 shownSearch?.let { SearchSheet(browser, it, searchProgress, leaving = search == null, onGone = { shownSearch = null }, onVoiceSearch = startVoiceSearch) }
             }
             val tab = selected
-            if (pageMenu && tab != null && surface == Surface.Browsing) PageMenuSheet(browser, tab, page)
+            if (pageMenu && tab != null && surface == Surface.Browsing) PageMenuSheet(browser, tab, page, webApp)
             linkMenu?.let { LinkMenuSheet(browser, it) }
             if (request != null && surface == Surface.Browsing) PageRequestDialog(request, chooseFiles)
             if (request == null && surface == Surface.Browsing && !covered) page?.let { UntrustedCertificatePrompt(it, dismissedCertificates) }
@@ -333,10 +336,9 @@ private fun BrowserRoot(browser: Browser, chooseFiles: (PageRequest) -> Unit) {
             DownloadConfirmHost(browser)
             UpdatePrompt(browser, quiet = !overlayVisible)
             ReadingOverlays(browser.reading, page, browsing = surface == Surface.Browsing)
-            SnackbarHost(
-                snackbar,
-                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = AddressBarPlace.bottomRoom(surface) + Bar.inset * 2 + miniPlayerRoom(miniPlayer, surface, barCollapsed)),
-            ) { Snackbar(it) }
+            val aboveBar = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = AddressBarPlace.bottomRoom(surface) + Bar.inset * 2 + miniPlayerRoom(miniPlayer, surface, barCollapsed))
+            CompositionLocalProvider(LocalGlass provides glass) { InstallPrompt(browser, install, aboveBar.padding(horizontal = Bar.edge)) }
+            SnackbarHost(snackbar, modifier = aboveBar) { Snackbar(it) }
         }
     }
     ArdiaRustTheme(choice, synced) {
@@ -384,7 +386,7 @@ private fun RootSystemBarInk(
 }
 
 @Composable
-private fun SystemBarInk(lightIcons: Boolean, lightNavigationIcons: Boolean) {
+internal fun SystemBarInk(lightIcons: Boolean, lightNavigationIcons: Boolean) {
     val view = LocalView.current
     // Android picks its own icon color when the phone unfolds, turns or switches between light and dark, so set it again.
     var applied by remember(view, LocalConfiguration.current) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }

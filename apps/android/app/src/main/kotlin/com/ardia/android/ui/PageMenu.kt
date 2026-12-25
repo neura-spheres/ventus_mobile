@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ardia.mobile.cleanUrl
 import com.ardia.android.browse.Browser
+import com.ardia.android.browse.WebApp
 import com.ardia.android.browse.ElementZapController
 import com.ardia.android.browse.LinkMenu
 import com.ardia.android.browse.LinkPeek
@@ -163,7 +164,7 @@ private fun BookmarkButton(browser: Browser, url: String, title: String, favicon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
+internal fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?, webApp: WebApp? = null) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
@@ -324,9 +325,11 @@ fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
                     }
                     if (!tab.isPrivate && isWeb && ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
                         item {
-                            MenuRow(ArdiaSymbols.appsIphoneBadgePlus, PageMenuWords.ADD_TO_HOME_SCREEN) {
+                            MenuRow(ArdiaSymbols.appsIphoneBadgePlus, if (webApp != null) PageMenuWords.INSTALL else PageMenuWords.ADD_TO_HOME_SCREEN) {
                                 dismiss {
-                                    if (!pinPageToHomeScreen(context, page, url, state.title)) {
+                                    if (webApp != null) {
+                                        browser.installWebApp(webApp)
+                                    } else if (!pinPageToHomeScreen(context, page, url, state.title)) {
                                         browser.notice(PageMenuWords.SHORTCUT_UNAVAILABLE)
                                     }
                                 }

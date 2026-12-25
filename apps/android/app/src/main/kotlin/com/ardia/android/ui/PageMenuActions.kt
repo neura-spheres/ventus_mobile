@@ -56,6 +56,7 @@ object PageMenuWords {
     const val REVOKE = "Revoke"
     const val PRINT = "Print"
     const val ADD_TO_HOME_SCREEN = "Add to Home Screen"
+    const val INSTALL = "Install App"
     const val PRINT_UNAVAILABLE = "Couldn't Print Page"
     const val SHORTCUT_ADDED = "Added to Home Screen"
     const val SHORTCUT_UNAVAILABLE = "Couldn't Add to Home Screen"
@@ -63,7 +64,7 @@ object PageMenuWords {
     fun showHidden(count: Int): String = "Show Hidden Items ($count)"
 }
 
-private fun findWebView(view: View?): WebView? {
+internal fun findWebView(view: View?): WebView? {
     if (view == null) return null
     if (view is WebView) return view
     if (view is ViewGroup) {

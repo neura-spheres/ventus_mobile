@@ -81,6 +81,13 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".WebAppActivity"
+            android:exported="false"
+            android:documentLaunchMode="intoExisting"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />
+        <activity
             android:name=".share.ShareActivity"
             android:exported="true"
             android:excludeFromRecents="true"
