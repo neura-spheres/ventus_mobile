@@ -51,6 +51,7 @@ val sharePageEngine = tasks.register<SharePageEngine>("sharePageEngine") {
             "com/ardia/sync/core/SyncKeys.kt",
             "com/ardia/sync/core/Base32.kt",
             "com/ardia/phone/PageGestures.kt",
+            "com/ardia/phone/DownloadNotices.kt",
             "com/ardia/phone/PullCurtain.kt",
             "com/ardia/phone/MotionPlan.kt",
             "com/ardia/phone/SitePermissionGate.kt",

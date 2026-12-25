@@ -1,192 +1,164 @@
 package com.ardia.android.ui
 
-import com.ardia.mobile.ScrollDirection as MobileScrollDirection
-import com.ardia.mobile.ScrollOfferInput
-import com.ardia.mobile.ScrollOfferResult
-import com.ardia.mobile.ScrollTrackerState
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import com.ardia.browser.Page
+import com.ardia.browser.PageScroll
+import com.ardia.design.LocalReduceMotion
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-object ScrollFoldPhysics {
-    const val DEFAULT_THRESHOLD = 24.0
-    const val PROJECTION_SECONDS = 0.12
+/**
+ * How far the bar is folded while a page scrolls, from 0 for the whole bar to 1 for the capsule. It moves with the finger, and
+ * [settle] takes it to one of its ends afterwards. Only scrolling that a finger started counts: a page also moves when it is
+ * laid out anew, when it goes back to where it was read, and when it scrolls by itself.
+ */
+class ScrollFold {
+    var progress = 0f
+        private set
 
-    fun initial(threshold: Double, resizeSettleMs: Long): ScrollTrackerState = ScrollTrackerState(
-        direction = MobileScrollDirection.UP,
-        anchor = 0.0,
-        threshold = if (threshold.isFinite() && threshold > 0.0) threshold else DEFAULT_THRESHOLD,
-        resizeSettleMs = resizeSettleMs.coerceAtLeast(0L),
-        settlesUntilMs = Long.MIN_VALUE,
-        fingerY = 0.0,
-        dragDirection = null,
-    )
+    /** Which end the bar is closer to. It turns where the buttons are out of sight, so they never take a tap unseen. */
+    var folded by mutableStateOf(false)
+        private set
 
-    private fun thresholdOf(state: ScrollTrackerState): Double =
-        if (state.threshold.isFinite() && state.threshold > 0.0) state.threshold else DEFAULT_THRESHOLD
+    private var scroller: String? = null
+    private var offset = 0.0
+    private var anchor = 0.0
+    private var goingDown = false
+    private var held = false
+    private var coastsUntil = Long.MIN_VALUE
+    private var end: Double? = null
 
-    private fun turnTo(state: ScrollTrackerState, anchor: Double, next: MobileScrollDirection): ScrollOfferResult =
-        ScrollOfferResult(state.copy(anchor = anchor, direction = next), if (next == state.direction) null else next)
-
-    fun offer(state: ScrollTrackerState, input: ScrollOfferInput): ScrollOfferResult {
-        if (!input.offset.isFinite() || !input.contentHeight.isFinite() || !input.viewportHeight.isFinite()) {
-            return ScrollOfferResult(state, null)
+    fun scrolled(scroll: PageScroll, density: Float, nowMs: Long) {
+        val next = scroll.offset / density
+        val driven = scroll.touched || held || nowMs < coastsUntil
+        held = scroll.touched
+        if (driven) coastsUntil = nowMs + COAST_MS
+        val counts = driven && scroll.scroller == scroller
+        if (!counts) anchor = next
+        scroller = scroll.scroller
+        offset = next
+        if (scroll.atEnd) end = next
+        if (next <= 1.0 || scroll.atEnd) {
+            anchor = next
+            return foldTo(0f)
         }
-        val hasBounds = input.contentHeight > 0.0 || input.viewportHeight > 0.0
-        val maxOffset = (input.contentHeight - input.viewportHeight).coerceAtLeast(0.0)
-        if (input.offset <= 0.0 || (hasBounds && maxOffset <= 0.0)) {
-            return turnTo(state, 0.0, MobileScrollDirection.UP)
+        if (!counts) return
+        // The anchor trails by a little on the way down, so a thumb that isn't quite still moves nothing.
+        val pulled = when {
+            next < anchor -> next
+            next > anchor + SLACK_DP -> next - SLACK_DP
+            else -> anchor
         }
-        val reachedEnd = input.atEnd || (hasBounds && input.offset >= maxOffset - 1.0)
-        if (input.unfoldAtEnd && reachedEnd) {
-            return turnTo(state, input.offset, MobileScrollDirection.UP)
-        }
-        val projected = if (input.velocity.isFinite()) input.velocity * PROJECTION_SECONDS else 0.0
-        val delta = input.offset - state.anchor + projected
-        val heading = if (delta > 0.0) MobileScrollDirection.DOWN else MobileScrollDirection.UP
-        val movedByResize = input.nowMs < state.settlesUntilMs && state.dragDirection != heading
-        val bouncedOffEnd = !input.unfoldAtEnd && reachedEnd && heading == MobileScrollDirection.UP
-        if (movedByResize || bouncedOffEnd) {
-            return ScrollOfferResult(state.copy(anchor = input.offset), null)
-        }
-        val threshold = thresholdOf(state)
-        val turned = when (state.direction) {
-            MobileScrollDirection.UP -> delta > threshold
-            MobileScrollDirection.DOWN -> delta < -threshold
-        }
-        if (turned) return turnTo(state, input.offset, heading)
-        val continuing = when (state.direction) {
-            MobileScrollDirection.DOWN -> delta > 0.0
-            MobileScrollDirection.UP -> delta < 0.0
-        }
-        return ScrollOfferResult(if (continuing) state.copy(anchor = input.offset) else state, null)
+        val step = pulled - anchor
+        anchor = pulled
+        if (step == 0.0) return
+        goingDown = step > 0
+        // The bar came back for the end of the page. The rest of the way there, and a page that grows for it, leave it be.
+        if (end?.let { abs(next - it) > END_ROOM_DP } == true) end = null
+        if (goingDown && end != null) return
+        foldTo(progress + (step / TRAVEL_DP).toFloat())
     }
 
-    fun resized(state: ScrollTrackerState, nowMs: Long): ScrollTrackerState =
-        state.copy(settlesUntilMs = saturatingAdd(nowMs, state.resizeSettleMs), dragDirection = null)
-
-    fun touch(state: ScrollTrackerState, y: Double): ScrollTrackerState =
-        state.copy(settlesUntilMs = Long.MIN_VALUE, fingerY = if (y.isFinite()) y else state.fingerY)
-
-    fun drag(state: ScrollTrackerState, y: Double): ScrollTrackerState {
-        if (!y.isFinite()) return state
-        val travel = state.fingerY - y
-        if (abs(travel) <= thresholdOf(state)) return state
-        val direction = if (travel > 0.0) MobileScrollDirection.DOWN else MobileScrollDirection.UP
-        return state.copy(dragDirection = direction, fingerY = y)
+    /** The finger is up and the page stands still. A short way in the direction of the last scroll is enough to get there. */
+    fun settle() {
+        if (progress == 0f || progress == 1f) return
+        val folds = if (goingDown) progress >= ENOUGH else progress > 1f - ENOUGH
+        foldTo(if (folds) 1f else 0f)
     }
 
-    fun release(state: ScrollTrackerState): ScrollTrackerState = state.copy(dragDirection = null)
+    /** Shows the whole bar until the page is scrolled by a new touch. */
+    fun open() {
+        held = false
+        coastsUntil = Long.MIN_VALUE
+        end = null
+        foldTo(0f)
+    }
 
-    fun reset(state: ScrollTrackerState): ScrollTrackerState = state.copy(direction = MobileScrollDirection.UP, anchor = 0.0)
+    private fun foldTo(value: Float) {
+        progress = value.coerceIn(0f, 1f)
+        folded = progress > BUTTONS_GONE
+    }
 
-    fun snapTo(state: ScrollTrackerState, offset: Double): ScrollTrackerState =
-        state.copy(direction = MobileScrollDirection.UP, anchor = if (offset.isFinite()) offset else state.anchor)
+    companion object {
+        /** How far the page scrolls while the bar folds all the way. */
+        const val TRAVEL_DP = 48.0
+        const val SLACK_DP = 4.0
+        const val SETTLE_MS = 80L
 
-    fun moveAnchor(state: ScrollTrackerState, offset: Double): ScrollTrackerState =
-        if (offset.isFinite()) state.copy(anchor = offset) else state
-
-    private fun saturatingAdd(a: Long, b: Long): Long {
-        val sum = a + b
-        return when {
-            b > 0L && sum < a -> Long.MAX_VALUE
-            b < 0L && sum > a -> Long.MIN_VALUE
-            else -> sum
-        }
+        /** The round buttons have faded out by here. */
+        const val BUTTONS_GONE = 0.55f
+        private const val ENOUGH = 0.3f
+        private const val COAST_MS = 150L
+        private const val END_ROOM_DP = 48.0
     }
 }
 
-class ScrollFoldTracker(thresholdDp: Double = 24.0, resizeSettleMs: Long = 1_000L) {
-    private var state: ScrollTrackerState = ScrollFoldPhysics.initial(thresholdDp, resizeSettleMs)
-    private var lastOffset = Double.NaN
-    private var lastTimeMs = Long.MIN_VALUE
-    private var lastViewportHeight: Double? = null
-    private var awaitingPostNavigationScroll = false
+/** What is on screen of a [ScrollFold]: right behind the finger, and with a spring to either end. */
+class BarFold internal constructor(private val scrolled: ScrollFold, private val scope: CoroutineScope) {
+    private val shown = Animatable(0f)
+    private var target = 0f
+    internal var flat = false
+    internal var calm = false
+    val value: State<Float> = shown.asState()
 
-    val direction: MobileScrollDirection
-        get() = state.direction
-
-    fun noteViewportHeight(viewportHeightDp: Double, nowMs: Long) {
-        if (viewportHeightDp <= 0.0) return
-        val prev = lastViewportHeight
-        if (prev != null && abs(viewportHeightDp - prev) > 0.5) {
-            state = ScrollFoldPhysics.resized(state, nowMs)
-        }
-        lastViewportHeight = viewportHeightDp
+    fun open() {
+        scrolled.open()
+        show()
     }
 
-    fun offer(
-        offsetDp: Double,
-        atEnd: Boolean,
-        nowMs: Long,
-        contentHeightDp: Double = 0.0,
-        viewportHeightDp: Double = 0.0,
-    ): MobileScrollDirection {
-        noteViewportHeight(viewportHeightDp, nowMs)
-        val velocity = if (lastOffset.isFinite() && lastTimeMs != Long.MIN_VALUE) {
-            val dtMs = nowMs - lastTimeMs
-            if (dtMs in 1..250) (offsetDp - lastOffset) * 1000.0 / dtMs.toDouble() else 0.0
-        } else {
-            0.0
+    internal fun show() {
+        val next = if (calm) (if (scrolled.folded) 1f else 0f) else scrolled.progress
+        if (next == target) return
+        target = next
+        val motion = when {
+            calm -> BrowserMotion.fade
+            next > 0f && next < 1f -> BrowserMotion.follow
+            flat -> BrowserMotion.snap
+            else -> BrowserMotion.land
         }
-        lastOffset = offsetDp
-        lastTimeMs = nowMs
-        state = ScrollFoldPhysics.offer(
-            state,
-            ScrollOfferInput(
-                offset = offsetDp,
-                contentHeight = contentHeightDp,
-                viewportHeight = if (contentHeightDp > 0.0) viewportHeightDp else 0.0,
-                velocity = velocity,
-                atEnd = atEnd,
-                unfoldAtEnd = true,
-                nowMs = nowMs,
-            ),
-        ).state
-        return state.direction
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { shown.animateTo(next, motion.spec()) }
     }
+}
 
-    fun sample(
-        offsetDp: Double,
-        atEnd: Boolean,
-        engineDirection: MobileScrollDirection,
-        nowMs: Long,
-        viewportHeightDp: Double = 0.0,
-    ): MobileScrollDirection {
-        noteViewportHeight(viewportHeightDp, nowMs)
-        if (awaitingPostNavigationScroll && offsetDp > state.threshold && engineDirection == MobileScrollDirection.UP) {
-            snapTo(offsetDp)
-            return MobileScrollDirection.UP
-        }
-        if (lastOffset.isFinite() && abs(offsetDp - lastOffset) < 0.01) {
-            if (atEnd || engineDirection == MobileScrollDirection.UP) {
-                snapTo(offsetDp)
-                return MobileScrollDirection.UP
+/** Folds the bar as [page] scrolls while it [mayFold]. A new page, by its [generation], starts with the whole bar. */
+@Composable
+fun rememberFold(scrolled: ScrollFold, page: Page?, mayFold: Boolean, generation: Long): BarFold {
+    val scope = rememberCoroutineScope()
+    val fold = remember(scrolled) { BarFold(scrolled, scope) }
+    fold.flat = AddressBarPlace.top
+    fold.calm = LocalReduceMotion.current
+    val density by rememberUpdatedState(LocalDensity.current.density)
+    LaunchedEffect(fold, mayFold, generation) { fold.open() }
+    LaunchedEffect(fold, mayFold, page) {
+        if (!mayFold || page == null) return@LaunchedEffect
+        // Heard at once and not on the next turn of the main thread, which would leave the bar a frame behind the page.
+        withContext(Dispatchers.Main.immediate) {
+            page.scroll.collectLatest { scroll ->
+                scrolled.scrolled(scroll, density, SystemClock.uptimeMillis())
+                fold.show()
+                if (scroll.touched) return@collectLatest
+                delay(ScrollFold.SETTLE_MS)
+                scrolled.settle()
+                fold.show()
             }
-            state = state.copy(direction = MobileScrollDirection.DOWN, anchor = offsetDp)
-            lastOffset = offsetDp
-            lastTimeMs = Long.MIN_VALUE
-            return MobileScrollDirection.DOWN
         }
-        awaitingPostNavigationScroll = false
-        return offer(offsetDp = offsetDp, atEnd = atEnd, nowMs = nowMs)
     }
-
-    fun snapTo(offsetDp: Double) {
-        state = ScrollFoldPhysics.snapTo(state, offsetDp)
-        lastOffset = offsetDp
-        lastTimeMs = Long.MIN_VALUE
-    }
-
-    fun moveAnchor(offsetDp: Double) {
-        state = ScrollFoldPhysics.moveAnchor(state, offsetDp)
-        lastOffset = offsetDp
-        lastTimeMs = Long.MIN_VALUE
-    }
-
-    fun reset() {
-        state = ScrollFoldPhysics.reset(state)
-        lastOffset = Double.NaN
-        lastTimeMs = Long.MIN_VALUE
-        lastViewportHeight = null
-        awaitingPostNavigationScroll = true
-    }
+    return fold
 }

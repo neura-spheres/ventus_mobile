@@ -66,6 +66,8 @@ pub struct Visit {
     pub visited_ms: i64,
     pub space_id: Option<String>,
     pub transition: Transition,
+    /// The other device it was made on, empty when that is not known. None: made here.
+    pub device: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,6 +170,7 @@ pub fn build_visit(id: i64, visit: &VisitInput) -> Option<Visit> {
         visited_ms: visit.visited_ms,
         space_id: visit.space_id.clone(),
         transition: visit.transition,
+        device: None,
     })
 }
 
@@ -259,6 +262,7 @@ mod tests {
             visited_ms,
             space_id: None,
             transition: Transition::Link,
+            device: None,
         }
     }
 
@@ -365,6 +369,7 @@ mod tests {
                 visited_ms: 1_000,
                 space_id: Some("space-1".to_owned()),
                 transition: Transition::Typed,
+                device: None,
             })
         );
     }

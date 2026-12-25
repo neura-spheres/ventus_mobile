@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeckGeometryTest {
-    private val phone = DeckGeometry.of(width = 1080f, height = 2400f, bandTop = 300f, bandBottom = 2100f, statusHeight = 90f, density = 3f)
+    private val phone = DeckGeometry.of(width = 1080f, height = 2400f, bandTop = 300f, bandBottom = 2100f, head = 90f, density = 3f)
 
     @Test
     fun theMountWindowMatchesEveryVisibleCardEvenBetweenSlotsAndPastTheEdges() {
@@ -23,7 +23,7 @@ class DeckGeometryTest {
         for (deck in listOf(phone, wide, short)) {
             for (count in listOf(0, 1, 7, 16, 1000)) {
                 for (scroll in listOf(-1.8f, -0.1f, 0f, 0.5f, 8.99f, 9f, 9.01f, 450.3f, count - 1f, count + 0.25f)) {
-                    val expected = (0 until count).filter { DeckPhysics.mounted(it - scroll, deck.leading(it - scroll), deck.width) }
+                    val expected = (0 until count).filter { DeckPhysics.mounted(it - scroll, deck.leading(it - scroll, scroll), deck.width) }
                     assertEquals(expected, deck.mountedIndices(scroll, count).toList())
                 }
             }
@@ -35,12 +35,10 @@ class DeckGeometryTest {
         val lift = mutableFloatStateOf(-12f)
         fun currentFrame() = requireNotNull(phone.backFrame(2, 12, 1.5f, lift))
         val frame = currentFrame()
-        assertEquals(phone.leading(0.5f), frame.left, 0.01f)
-        assertEquals(phone.cardTop - 12f, frame.top, 0.01f)
+        assertEquals(phone.leading(0.5f, 1.5f), frame.left, 0.01f)
+        assertEquals(phone.frame(0.5f, 1.5f).top - 12f, frame.top, 0.01f)
         lift.floatValue = -4f
-        assertEquals(phone.cardTop - 4f, currentFrame().top, 0.01f)
-        lift.floatValue = 0f
-        assertEquals(phone.cardTop, currentFrame().top, 0.01f)
+        assertEquals(frame.top + 8f, currentFrame().top, 0.01f)
         assertEquals(null, phone.backFrame(-1, 12, 0f, null))
         assertEquals(null, phone.backFrame(11, 12, 0f, null))
         assertEquals(null, phone.backFrame(0, 12, 11f, null))
@@ -56,29 +54,69 @@ class DeckGeometryTest {
     }
 
     @Test
-    fun focusedCardIsCenteredAndTheNextOneOverlapsIt() {
-        assertEquals((1080f - phone.cardWidth) / 2f, phone.leading(0f), 0.01f)
-        assertEquals(phone.focusLeading + phone.spacing, phone.leading(1f), 0.01f)
-        assertEquals(phone.spacing, phone.visible(0f, isLast = false), 0.01f)
-        assertEquals(phone.cardWidth, phone.visible(0f, isLast = true), 0.01f)
+    fun theFirstCardIsCenteredAndLaterOnesMoveOverForThoseBehindThem() {
+        assertEquals((1080f - phone.cardWidth) / 2f, phone.leading(0f, scroll = 0f), 0.01f)
+        assertEquals(phone.focusLeading + phone.shift, phone.leading(0f, scroll = 1f), 0.01f)
+        assertEquals(phone.leading(0f, scroll = 1f), phone.leading(0f, scroll = 7f), 0.01f)
+        assertTrue(phone.leading(0f, scroll = 1f) + phone.cardWidth <= phone.width)
+        val next = phone.leading(1f, scroll = 1f)
+        assertTrue("the next card comes in over the one in front", next < phone.leading(0f, 1f) + phone.cardWidth)
+        assertTrue("and only its edge can be seen", next in phone.width * 0.6f..phone.width * 0.99f)
+        assertEquals(phone.cardWidth, phone.shown(0f, isLast = true), 0.01f)
+        assertEquals(phone.spacing, phone.shown(0f, isLast = false), 0.01f)
     }
 
     @Test
     fun earlierCardsPileUpOnTheLeftWithoutLeavingTheScreen() {
-        val steps = (1..12).map { phone.leading(-it.toFloat()) }
-        steps.zipWithNext().forEach { (nearer, farther) -> assertTrue(farther <= nearer) }
-        assertTrue(steps[1] < steps[0])
-        assertTrue(steps.last() > phone.focusLeading - phone.leftReach - 0.5f)
-        assertTrue(phone.visible(-6f, isLast = false) < phone.visible(-1f, isLast = false))
+        val places = (0..12).map { phone.leading(-it.toFloat(), scroll = 12f) }
+        places.zipWithNext().forEach { (nearer, farther) -> assertTrue(farther <= nearer) }
+        assertTrue(places.last() > 0f)
+        assertTrue(phone.shown(-6f, isLast = false) < phone.shown(-1f, isLast = false))
+    }
+
+    @Test
+    fun everythingFollowsTheFingerWithoutAJump() {
+        val steps = (-400..200).map { it / 100f }
+        fun follows(name: String, most: Float, value: (Float) -> Float) = steps.zipWithNext().forEach { (a, b) ->
+            assertTrue("$name jumps at $a", kotlin.math.abs(value(a) - value(b)) <= most)
+        }
+        follows("place", phone.spacing * 0.02f) { phone.leading(it, scroll = 5f - it) }
+        follows("size", 0.001f, DeckGeometry::scale)
+        follows("dim", 0.005f, DeckGeometry::dim)
+        follows("title", 0.05f, DeckGeometry::titleShown)
+        follows("icon", 0.05f, DeckGeometry::iconShown)
+    }
+
+    @Test
+    fun onlyTheCardInFrontIsWholeAndNamed() {
+        assertEquals(1f, DeckGeometry.scale(0f), 0f)
+        assertEquals(0f, DeckGeometry.dim(0f), 0f)
+        assertEquals(1f, DeckGeometry.titleShown(0f), 0f)
+        for (behind in listOf(-1f, -2f, -3f)) {
+            assertTrue(DeckGeometry.scale(behind) < DeckGeometry.scale(behind + 1f))
+            assertTrue(DeckGeometry.dim(behind) > DeckGeometry.dim(behind + 1f))
+            assertEquals(0f, DeckGeometry.titleShown(behind), 0f)
+        }
+        assertEquals(0f, DeckGeometry.titleShown(1f), 0f)
+        val behind = phone.frame(-1f, scroll = 3f)
+        assertEquals("smaller about its middle", phone.cardTop + phone.cardHeight / 2f, behind.top + behind.height / 2f, 0.01f)
+    }
+
+    @Test
+    fun aCardIsThrownAwayByAFlickUpOrByLiftingItFarEnough() {
+        assertTrue(DeckGeometry.throwsAway(lifted = -0.05f, velocity = -900f))
+        assertTrue(DeckGeometry.throwsAway(lifted = -0.3f, velocity = 0f))
+        assertFalse(DeckGeometry.throwsAway(lifted = -0.1f, velocity = 0f))
+        assertFalse("on its way back down", DeckGeometry.throwsAway(lifted = -0.3f, velocity = 400f))
+        assertFalse("pulled down", DeckGeometry.throwsAway(lifted = 0.1f, velocity = -900f))
     }
 
     @Test
     fun phoneCardsFitTheWebViewportAndLeaveSpaceAboveAndBelow() {
         assertEquals(2310f / 1080f, phone.cardHeight / phone.cardWidth, 0.001f)
-        assertTrue(phone.cardTop >= 324f)
-        assertTrue(phone.cardTop <= 360f)
-        assertTrue(phone.cardTop + phone.cardHeight <= 2076.5f)
-        assertTrue(phone.cardWidth <= 1080f * 326f / 440f + 0.01f)
+        assertTrue(phone.cardTop >= 323.9f)
+        assertTrue(phone.cardTop + phone.cardHeight <= 2076.1f)
+        assertTrue(phone.cardWidth <= 1080f * 0.7f + 0.01f)
     }
 
     @Test

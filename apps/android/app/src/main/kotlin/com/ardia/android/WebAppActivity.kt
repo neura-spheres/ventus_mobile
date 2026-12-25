@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
@@ -38,12 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ardia.android.browse.Browser
+import com.ardia.android.browse.DownloadService
 import com.ardia.android.theme.ArdiaRustTheme
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.theme.ThemeChoice
 import com.ardia.android.ui.AddressBarPlace
 import com.ardia.android.ui.BarIconButton
 import com.ardia.android.ui.DownloadConfirmHost
+import com.ardia.android.ui.DownloadPill
+import com.ardia.android.ui.DownloadPillHost
 import com.ardia.android.ui.FontChoice
 import com.ardia.android.ui.GlassLook
 import com.ardia.android.ui.PageHost
@@ -200,6 +204,9 @@ class WebAppActivity : PageActivity() {
         request?.let { PageRequestDialog(it, ::chooseFor) }
         if (request == null) UntrustedCertificatePrompt(page, rememberDismissedCertificates())
         DownloadConfirmHost(ready)
+        Box(Modifier.fillMaxSize().padding(bottom = room + 16.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
+            DownloadPillHost(ready, remember { DownloadPill() }, quiet = false, hasMenu = false, Modifier) { startActivity(DownloadService.listIntent(this@WebAppActivity)) }
+        }
     }
 
     @Composable

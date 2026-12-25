@@ -98,6 +98,15 @@ object ArdiaSymbols {
             fill(evenOdd = true) { roundRect(4f, 9.4f, 16f, 11.6f, 2.4f); roundRect(9f, 11.8f, 6f, 2.2f, 1.1f) }
         }
     }
+    val house by lazy {
+        symbol("house") {
+            stroke {
+                svg("M3.5 11.2 10.7 4.6a1.9 1.9 0 0 1 2.6 0l7.2 6.6")
+                svg("M5.5 9.6V18A2.5 2.5 0 0 0 8 20.5h8a2.5 2.5 0 0 0 2.5-2.5V9.6")
+                svg("M10 20.3V15.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4.8")
+            }
+        }
+    }
     val squareStack by lazy {
         symbol("square.stack") { stroke { roundRect(4f, 8.5f, 16f, 12.5f, 3f); line(6.5f, 5.5f, 17.5f, 5.5f); line(9f, 2.8f, 15f, 2.8f) } }
     }

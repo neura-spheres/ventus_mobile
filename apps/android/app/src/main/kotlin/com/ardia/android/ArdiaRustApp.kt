@@ -12,6 +12,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewStartUpConfig
 import com.ardia.android.browse.Browser
 import com.ardia.android.browse.DownloadCenter
+import com.ardia.android.browse.DownloadService
 import com.ardia.android.browse.TabPictures
 import com.ardia.android.core.CoreStore
 import com.ardia.android.filtering.AndroidBlocking
@@ -105,6 +106,7 @@ class ArdiaRustApp : Application(), SyncOwner {
                 engine.warmUp()
                 browser.clearLeftFromLastSession()
                 browser.start()
+                DownloadService.watch(this@ArdiaRustApp, downloads, scope)
                 browser
             } catch (error: Throwable) {
                 Log.e("ArdiaRust", "core failed to open", error)

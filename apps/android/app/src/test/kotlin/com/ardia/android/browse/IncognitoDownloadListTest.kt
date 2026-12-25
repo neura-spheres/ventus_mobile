@@ -78,11 +78,11 @@ class IncognitoDownloadListTest {
             started.await(20, TimeUnit.SECONDS)
             DownloadResponse(200, headers, "hello".byteInputStream())
         }
-        val finished = async(start = CoroutineStart.UNDISPATCHED) { downloads.finished.first() }
+        val finished = async(start = CoroutineStart.UNDISPATCHED) { downloads.ended.first() }
         assertTrue(downloads.start(PageDownload("blob:https://shop.example/$name", name, "text/plain", 5, null, null, null, isPrivate, source = source)))
         started.countDown()
         withTimeout(30_000) {
-            assertEquals(name, finished.await())
+            assertEquals(name, finished.await().notice.fileName)
             job.children.filter { it !in listeners }.toList().joinAll()
         }
     }
@@ -96,5 +96,21 @@ class IncognitoDownloadListTest {
         assertEquals(emptyList<DownloadRecord>(), saved.toList())
         download("open.txt", isPrivate = false)
         assertEquals(setOf("open.txt" to DownloadState.RUNNING, "open.txt" to DownloadState.FINISHED), saved.map { it.fileName to it.state }.toSet())
+    }
+
+    @Test
+    fun aCancelledDownloadIsNoFailureAndLeavesNoTraceOfIncognito() = runBlocking {
+        for (isPrivate in listOf(true, false)) {
+            val opened = CountDownLatch(1)
+            val source = DownloadSource {
+                opened.await(20, TimeUnit.SECONDS)
+                DownloadResponse(200, mapOf("content-length" to listOf("5")), "hello".byteInputStream())
+            }
+            assertTrue(downloads.start(PageDownload("blob:https://shop.example/$isPrivate", "$isPrivate.txt", "text/plain", 5, null, null, null, isPrivate, source = source)))
+            downloads.cancel(downloads.running.value.single().id)
+            opened.countDown()
+            withTimeout(30_000) { job.children.filter { it !in listeners }.toList().joinAll() }
+        }
+        assertEquals(setOf("false.txt" to DownloadState.RUNNING, "false.txt" to DownloadState.CANCELLED), saved.map { it.fileName to it.state }.toSet())
     }
 }

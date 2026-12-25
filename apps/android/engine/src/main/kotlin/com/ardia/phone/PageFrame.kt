@@ -73,6 +73,9 @@ class PageFrame(context: Context) : FrameLayout(context) {
             gestures.pullTone = value
         }
 
+    /** Holding a swipe from the edge opens the tabs. */
+    var edgeHold: EdgeHoldHost? by gestures::edgeHold
+
     /** The room the app's own bar takes at the bottom of the page. */
     var bottomRoomDp: Int by fillChip::bottomRoomDp
 

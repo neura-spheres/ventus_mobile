@@ -573,14 +573,20 @@ class VentusAccount internal constructor(
     private suspend fun takeIn(theirs: HistoryBook): Pair<List<CloudVisit>, HistoryBook> {
         val now = System.currentTimeMillis()
         val rows = store.history.page(null, "", HISTORY_PAGE, null)
-        val here = rows.filter { isWebUrl(it.url) }.map { CloudVisit(it.url, it.title, it.visitedMs, it.id) }
+        val phone = deviceId()
+        val here = rows.filter { isWebUrl(it.url) }.map { CloudVisit(it.url, it.title, it.visitedMs, it.id, device = it.device ?: phone) }
         val merged = HistoryBook(here, spansIn(readNotes())).merge(theirs, now)
         merged.deleted.filter { span -> rows.any { it.visitedMs >= span.from && it.visitedMs < span.until } }.forEach { store.history.deleteRange(it.from, it.until) }
         editNotes { it.put("spans", spansJson(joinSpans(spansIn(it) + merged.deleted))) }
         val known = here.mapTo(HashSet()) { it.url to it.visitedAt }
         val oldest = maxOf(now - KEPT_HISTORY_MS, if (rows.size.toUInt() == HISTORY_PAGE) rows.minOf { it.visitedMs } else 0)
         merged.visits.filter { it.visitedAt > oldest && (it.url to it.visitedAt) !in known }.forEach {
-            store.history.recordVisit(VisitInput(it.url, it.title, Transition.OTHER, null, it.visitedAt, false))
+            store.history.recordVisitFrom(VisitInput(it.url, it.title, Transition.OTHER, null, it.visitedAt, false), it.device)
+        }
+        val nameless = here.filter { it.device.isEmpty() }
+        if (nameless.isNotEmpty()) {
+            val devices = merged.visits.associate { (it.url to it.visitedAt) to it.device }
+            nameless.groupBy({ devices[it.url to it.visitedAt].orEmpty() }, { it.id }).filterKeys { it.isNotEmpty() }.forEach { (device, ids) -> store.history.nameVisitDevice(ids, device) }
         }
         return here to merged
     }

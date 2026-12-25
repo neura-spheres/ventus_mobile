@@ -515,6 +515,26 @@ impl History {
             .await
     }
 
+    pub async fn record_visit_from(
+        &self,
+        visit: VisitInput,
+        device: String,
+    ) -> CoreResult<Option<Visit>> {
+        let store = Arc::clone(&self.inner.store);
+        self.inner
+            .worker
+            .run(move || Ok(store.record_visit_from(&visit, Some(device))?))
+            .await
+    }
+
+    pub async fn name_visit_device(&self, ids: Vec<i64>, device: String) -> CoreResult<()> {
+        let store = Arc::clone(&self.inner.store);
+        self.inner
+            .worker
+            .run(move || Ok(store.name_visit_device(ids, device)?))
+            .await
+    }
+
     pub async fn amend_visit(
         &self,
         id: i64,

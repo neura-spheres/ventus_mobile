@@ -482,6 +482,25 @@ fn legacy_removals_keep_later_visits_across_reopen_even_if_nothing_matched() {
 }
 
 #[test]
+fn a_visit_remembers_which_device_made_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = watched_store(dir.path());
+    let record = |at: i64, device: Option<&str>| {
+        let input = visit(&format!("https://{at}.example/"), at);
+        let device = device.map(str::to_owned);
+        store.record_visit_from(&input, device).unwrap().unwrap().id
+    };
+    let ids = vec![record(1, None), record(2, Some("")), record(3, Some("pc"))];
+    let devices = || -> Vec<Option<String>> {
+        let page = store.history_page(None, "", 10).unwrap();
+        page.into_iter().rev().map(|visit| visit.device).collect()
+    };
+    assert_eq!(devices(), [None, Some(String::new()), Some("pc".into())]);
+    store.name_visit_device(ids, "laptop".into()).unwrap();
+    assert_eq!(devices(), [None, Some("laptop".into()), Some("pc".into())]);
+}
+
+#[test]
 fn legacy_removals_are_scoped_and_roll_back_with_their_receipt() {
     let dir = tempfile::tempdir().unwrap();
     let (store, seen) = watched_store(dir.path());

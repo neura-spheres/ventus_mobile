@@ -73,7 +73,6 @@ import com.ardia.android.theme.LocalBarLook
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
-import com.ardia.design.LocalReduceMotion
 import kotlin.math.roundToInt
 
 val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -258,7 +257,7 @@ fun PageBar(
                 AddressGlyph(model)
                 Text(model.host, style = MaterialType.bodyLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            BarIconButton(ArdiaSymbols.ellipsis, "Page Menu", onMenu, tint = scheme.onSurface, size = Bar.fieldIcon, modifier = Modifier.rotate(90f))
+            BarIconButton(ArdiaSymbols.ellipsis, "Page Menu", { if (!collapsed) onMenu() }, tint = scheme.onSurface, size = Bar.fieldIcon, modifier = Modifier.downloadRing().rotate(90f))
         },
         modifier = modifier
             .pointerInput(top) {
@@ -293,7 +292,7 @@ fun PageBar(
         val fieldWidth = lerp(wide - beside * 2, folded, t)
         val middle = field.measure(Constraints.fixed(fieldWidth, height))
         val round = Constraints.fixed(tall, tall)
-        val sides = 1f - smoothStep(t / 0.55f)
+        val sides = 1f - smoothStep(t / ScrollFold.BUTTONS_GONE)
         layout(width, height) {
             fun side(piece: Placeable, x: Int) = piece.placeRelativeWithLayer(x, (height - tall) / 2) {
                 alpha = sides
@@ -317,7 +316,7 @@ fun PageBar(
                 scaleY = scaleX
             }
             val more = menu.measure(Constraints.fixed(menuSize, menuSize))
-            if (sides > 0f && !collapsed) more.placeRelativeWithLayer((width + fieldWidth) / 2 - menuSize, (height - menuSize) / 2) { alpha = sides }
+            if (sides > 0f) more.placeRelativeWithLayer((width + fieldWidth) / 2 - menuSize, (height - menuSize) / 2) { alpha = sides }
         }
     }
 }
@@ -345,14 +344,8 @@ internal fun foldingBarHeight(expanded: Int, folded: Int, progress: Float): Int 
 private const val PILL_SCALE = 0.875f
 
 @Composable
-fun FoldingPageBar(playerRoom: Dp, collapsed: Boolean, beside: @Composable () -> Unit = {}, bar: @Composable (State<Float>) -> Unit) {
+fun FoldingPageBar(playerRoom: Dp, fold: State<Float>, beside: @Composable () -> Unit = {}, bar: @Composable () -> Unit) {
     val flat = LocalFlatBar.current
-    val motion = when {
-        LocalReduceMotion.current -> BrowserMotion.fade
-        flat -> BrowserMotion.settle
-        else -> BrowserMotion.glass
-    }
-    val fold = animateFloatAsState(if (collapsed) 1f else 0f, motion.spec(), label = "fold")
     Row(
         modifier = Modifier.layout { measurable, constraints ->
             val child = measurable.measure(constraints)
@@ -369,7 +362,7 @@ fun FoldingPageBar(playerRoom: Dp, collapsed: Boolean, beside: @Composable () ->
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f, fill = false)) { bar(fold) }
+        Box(Modifier.weight(1f, fill = false)) { bar() }
         beside()
     }
 }
@@ -388,6 +381,7 @@ fun DeckBar(
     onNewIncognitoTab: () -> Unit,
     onReopen: () -> Unit,
     onCloseAll: () -> Unit,
+    onHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -469,6 +463,7 @@ fun DeckBar(
                 onDismissRequest = { plusMenu = false },
                 containerColor = plusMenuFill(),
             ) {
+                menuItem(text = { Text("Open Home") }, leadingIcon = { Symbol(ArdiaSymbols.house) }, onClick = { plusMenu = false; onHome() })
                 if (incognito) {
                     menuItem(text = { Text("New Tab") }, leadingIcon = { Symbol(ArdiaSymbols.plus) }, onClick = { plusMenu = false; onNewRegularTab() })
                 } else {

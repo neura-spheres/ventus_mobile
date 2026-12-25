@@ -370,10 +370,15 @@ class Browser(
         engine.show(page.id)
     }
 
-    fun showDeck() {
+    /** Takes the picture of the page that its card shows, ahead of [showDeck]. */
+    fun picturePage() {
+        shownPageState.value?.let(::capture)
+    }
+
+    fun showDeck(pictured: Boolean = false) {
         endPeek(lingers = false)
         val page = shownPageState.value
-        if (page != null) capture(page)
+        if (page != null && !pictured) capture(page)
         closeTransient()
         searchState.value = null
         frozenSwipeState.value = null
@@ -565,6 +570,8 @@ class Browser(
     private fun clearPrivateSession() {
         clearPrivateSessionState(downloads.prompts, NightShadeController.of(store))
         com.ardia.android.ui.FaviconCache.privateBrowsingEnded()
+        downloads.privateEnds.value += 1
+        DownloadService.forgetPrivate(context)
         reading.privateBrowsingEnded()
     }
 
@@ -827,7 +834,10 @@ class Browser(
         exitClear.changed(store.flag(SettingKey.CLEAR_DATA_ON_EXIT))
     }
 
-    suspend fun clearLeftFromLastSession() = exitClear.launched()
+    suspend fun clearLeftFromLastSession() {
+        DownloadService.forgetPrivate(context)
+        exitClear.launched()
+    }
 
     suspend fun clearOnLeaving() {
         if (store.flag(SettingKey.CLEAR_DATA_ON_EXIT)) NativeTelemetry.count(Counted.DataClearedOnLeaving)

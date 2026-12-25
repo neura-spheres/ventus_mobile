@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +18,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ardia.android.browse.Browser
+import com.ardia.android.browse.DownloadService
+import com.ardia.android.browse.LibrarySection
 import com.ardia.android.browse.PrivateScreen
 import com.ardia.android.browse.SearchOrigin
 import com.ardia.android.share.PhoneSpaces
@@ -27,8 +30,10 @@ import com.ardia.android.telemetry.NativeTelemetry
 import com.ardia.appmodel.SystemLink
 import com.ardia.android.ui.AppRoot
 import com.ardia.android.ui.ElementZapLayer
+import com.ardia.android.ui.TabsHold
 import com.ardia.android.update.AppUpdates
 import com.ardia.browser.PageMediaFloat
+import com.ardia.browsing.EdgeSwipeEnd
 import com.ardia.mobile.TabOrigin
 import com.ardia.mobile.validateExternalUrl
 import com.ardia.phone.HostTrips
@@ -39,6 +44,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : PageActivity() {
     private var browser: Browser? = null
+    private val tabsHold = TabsHold()
 
     @Volatile
     private var away = false
@@ -63,12 +69,23 @@ class MainActivity : PageActivity() {
         if (AppUpdates.noteLaunchIntent(this, intent)) app.launchSearchDecided = true
         setContent {
             Box(Modifier.fillMaxSize()) {
-                AppRoot(app, ::chooseFor)
+                AppRoot(app, tabsHold, ::chooseFor)
                 ElementZapLayer(app)
             }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackStarted(backEvent: BackEventCompat) = tabsHold.backStarted(backEvent)
+
+            override fun handleOnBackProgressed(backEvent: BackEventCompat) = tabsHold.backProgressed(backEvent)
+
+            override fun handleOnBackCancelled() {
+                tabsHold.end(lifted = false, goesBack = false)
+            }
+
             override fun handleOnBackPressed() {
+                // Android also reports a finger that lifts after the person has left for the home screen.
+                val here = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (tabsHold.end(lifted = here, goesBack = here) != EdgeSwipeEnd.Back) return
                 val handled = browser?.back() ?: false
                 if (!handled) moveTaskToBack(true)
             }
@@ -136,6 +153,10 @@ class MainActivity : PageActivity() {
                 }
             }
             Intent.ACTION_VIEW -> view(ready, intent, signed)
+            DownloadService.SHOW_LIST -> {
+                dismissCovers(ready)
+                ready.openLibrary(LibrarySection.Downloads)
+            }
             Intent.ACTION_WEB_SEARCH -> {
                 val query = intent.getStringExtra("query")?.takeIf { it.isNotBlank() } ?: return
                 dismissCovers(ready)

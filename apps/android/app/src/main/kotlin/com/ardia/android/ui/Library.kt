@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.ardia.android.account.SyncKind
 import com.ardia.android.browse.Browser
 import com.ardia.android.browse.LibrarySection
+import com.ardia.android.browse.fraction
 import com.ardia.android.browse.rememberDownloadOpener
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
@@ -694,7 +695,7 @@ private fun DownloadList(browser: Browser) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val revision by browser.store.downloadRevision.collectAsState()
-    val running by browser.downloads.active.collectAsState()
+    val running by browser.downloads.running.collectAsState()
     var records by remember(revision) { mutableStateOf<List<DownloadRecord>?>(null) }
     val scope = rememberCoroutineScope()
     val opener = rememberDownloadOpener({ browser.library.value == LibrarySection.Downloads }, browser::notice)
@@ -706,7 +707,7 @@ private fun DownloadList(browser: Browser) {
     LaunchedEffect(revision) {
         records = runCatching { browser.store.downloads.list(500u) }.getOrDefault(emptyList())
     }
-    val finished = records.orEmpty().filter { it.state != DownloadState.RUNNING }
+    val finished = records.orEmpty().filter { it.state == DownloadState.FINISHED || it.state == DownloadState.FAILED }
     if (records != null && finished.isEmpty() && running.isEmpty()) {
         EmptyState(ArdiaSymbols.arrowDownCircleFill, "No Downloads", "Files you download show up here.")
         return
@@ -717,15 +718,16 @@ private fun DownloadList(browser: Browser) {
             items(running, key = { "running-${it.id}" }) { progress ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(progress.fileName, modifier = Modifier.weight(1f), style = MaterialType.bodyLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(progress.notice.fileName, modifier = Modifier.weight(1f), style = MaterialType.bodyLarge, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         BarIconButton(ArdiaSymbols.xmark, "Cancel Download", { browser.downloads.cancel(progress.id) })
                     }
-                    val fraction = progress.fraction
+                    val fraction = listOf(progress).fraction()
                     if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(DownloadWords.progress(progress), modifier = Modifier.padding(top = 6.dp), style = MaterialType.bodySmall.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
-        val failed = finished.filter { it.state == DownloadState.FAILED || it.state == DownloadState.CANCELLED }
+        val failed = finished.filter { it.state == DownloadState.FAILED }
         val done = finished.filter { it.state == DownloadState.FINISHED }
         if (failed.isNotEmpty()) {
             item(key = "failed") { SectionHeader("Failed Downloads") }

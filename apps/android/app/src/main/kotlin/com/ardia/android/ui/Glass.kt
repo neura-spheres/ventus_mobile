@@ -17,6 +17,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -299,20 +301,26 @@ fun GlassInk(over: Color? = null, content: @Composable () -> Unit) {
     val usual = scheme.surface.luminance() < 0.5f
     var dark by remember(usual) { mutableStateOf(usual) }
     var place by remember { mutableStateOf<Rect?>(null) }
+    var looked by remember(usual) { mutableStateOf(false) }
     if (source != null && window != null && GlassLook.on) {
         LaunchedEffect(source, window, usual) {
             snapshotFlow { place to source.drawings }.conflate().collect { (at, _) ->
                 // Twice, because the frame that woke this may not be on screen yet, and it can be the last one.
                 repeat(2) {
                     val sides = at?.let { window.sides(it) }
-                    if (sides != null) dark = if (dark) sides < LIGHT_PAGE else sides < DARK_PAGE
+                    if (sides != null) {
+                        dark = if (dark) sides < LIGHT_PAGE else sides < DARK_PAGE
+                        // The first look settles what the bar starts as, which isn't a change to show.
+                        withFrameNanos {}
+                        looked = true
+                    }
                     delay(INK_PAUSE_MS)
                 }
             }
         }
     }
     val turn = if (over != null) over.luminance() < 0.4f != usual else source != null && GlassLook.on && dark != usual
-    val flipped = animateFloatAsState(if (turn) 1f else 0f, tween(150), label = "ink")
+    val flipped = animateFloatAsState(if (turn) 1f else 0f, if (looked || over != null) tween(150) else snap(), label = "ink")
     val t = flipped.value
     val shown = if (t == 0f) scheme else remember(scheme, t) { scheme.turned(t, dark = !usual) }
     Box(Modifier.onGloballyPositioned { place = it.boundsInWindow() }) { MaterialTheme(colorScheme = shown, content = content) }

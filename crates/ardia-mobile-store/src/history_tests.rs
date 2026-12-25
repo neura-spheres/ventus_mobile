@@ -83,6 +83,7 @@ fn visit_at(id: i64, url: &str, title: &str, visited_ms: i64) -> Visit {
         visited_ms,
         space_id: None,
         transition: Transition::Link,
+        device: None,
     }
 }
 

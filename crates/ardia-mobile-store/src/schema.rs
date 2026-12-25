@@ -106,7 +106,23 @@ fn compatible(conn: &mut Connection) -> StoreResult<()> {
     for statement in COMPATIBLE {
         tx.execute_batch(statement)?;
     }
+    add_visit_device(&tx)?;
     tx.commit()?;
+    Ok(())
+}
+
+/// Null: visited here. Otherwise the id of the other device, or empty when it is not known.
+fn add_visit_device(conn: &Connection) -> StoreResult<()> {
+    let there = conn
+        .prepare("SELECT 1 FROM pragma_table_info('visits') WHERE name = 'device'")?
+        .exists([])?;
+    if !there {
+        // Visits from other devices were always saved as 'other', but some made here were too.
+        conn.execute_batch(
+            "ALTER TABLE visits ADD COLUMN device TEXT; \
+             UPDATE visits SET device = '' WHERE transition = 'other'",
+        )?;
+    }
     Ok(())
 }
 
@@ -169,7 +185,38 @@ mod tests {
             ["https://a.example/"],
         )
         .unwrap();
+        tx.execute(
+            "INSERT INTO visits (url, title, visited_ms, space_id, transition) VALUES (?1, 'Synced', 6, NULL, 'other')",
+            ["https://synced.example/"],
+        )
+        .unwrap();
         tx.commit().unwrap();
+    }
+
+    #[test]
+    fn the_device_column_keeps_every_visit() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        write_as_an_older_build(&mut conn);
+        migrate(&mut conn).unwrap();
+        // Made here after the upgrade: the next start must not take it for a synced one.
+        conn.execute(
+            "INSERT INTO visits (url, title, visited_ms, transition) VALUES ('https://n.example/', 'New', 7, 'other')",
+            [],
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let visits: Vec<(String, Option<String>)> = conn
+            .prepare("SELECT title, device FROM visits ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let kept = [("A", None), ("Synced", Some("")), ("New", None)];
+        assert_eq!(
+            visits,
+            kept.map(|(title, device)| (title.to_owned(), device.map(str::to_owned)))
+        );
     }
 
     #[test]

@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ardia.mobile.cleanUrl
 import com.ardia.android.browse.Browser
+import com.ardia.android.browse.fraction
 import com.ardia.android.browse.WebApp
 import com.ardia.android.browse.ElementZapController
 import com.ardia.android.browse.LinkMenu
@@ -344,7 +345,7 @@ internal fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?, webApp: WebA
                 MenuGroup {
                     item { MenuRow(ArdiaSymbols.clockArrowCirclepath, "History") { dismiss { browser.openLibrary(com.ardia.android.browse.LibrarySection.History) } } }
                     item { MenuRow(ArdiaSymbols.star, "Bookmarks") { dismiss { browser.openLibrary(com.ardia.android.browse.LibrarySection.Bookmarks) } } }
-                    item { MenuRow(ArdiaSymbols.arrowDownCircleFill, "Downloads") { dismiss { browser.openLibrary(com.ardia.android.browse.LibrarySection.Downloads) } } }
+                    item { MenuRow(ArdiaSymbols.arrowDownCircleFill, "Downloads", detail = browser.downloads.running.collectAsState().value.takeIf { it.isNotEmpty() }?.let { running -> running.fraction()?.let { "${(it * 100).toInt()}%" } ?: "Downloading" }) { dismiss { browser.openLibrary(com.ardia.android.browse.LibrarySection.Downloads) } } }
                     item { MenuRow(ArdiaSymbols.gearshapeFill, "Settings") { dismiss(browser::openSettings) } }
                 }
             }
@@ -409,7 +410,7 @@ fun MenuGroup(content: MenuGroupScope.() -> Unit) {
 }
 
 @Composable
-fun MenuRow(vector: ImageVector, title: String, tint: Color = MaterialTheme.colorScheme.onSurface, enabled: Boolean = true, onClick: () -> Unit) {
+fun MenuRow(vector: ImageVector, title: String, tint: Color = MaterialTheme.colorScheme.onSurface, enabled: Boolean = true, detail: String? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -420,7 +421,8 @@ fun MenuRow(vector: ImageVector, title: String, tint: Color = MaterialTheme.colo
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Symbol(vector, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
-        Text(title, style = MaterialType.rowTitle, color = if (enabled) tint else tint.copy(alpha = 0.38f))
+        Text(title, modifier = Modifier.weight(1f), style = MaterialType.rowTitle, color = if (enabled) tint else tint.copy(alpha = 0.38f))
+        detail?.let { Text(it, style = MaterialType.bodyMedium, color = MaterialTheme.colorScheme.primary) }
     }
 }
 

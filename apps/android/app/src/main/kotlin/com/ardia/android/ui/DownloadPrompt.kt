@@ -1,5 +1,6 @@
 package com.ardia.android.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -11,6 +12,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.ardia.android.browse.Browser
+import com.ardia.android.browse.DownloadService
+import com.ardia.android.browse.RunningDownload
 import com.ardia.android.theme.MaterialType
 import com.ardia.browser.PageDownload
 import com.ardia.design.ArdiaSymbols
@@ -60,6 +63,37 @@ object DownloadWords {
         return host.removePrefix("www.").takeIf { it.isNotEmpty() }
     }
 
+    /** "3.2 of 12 MB · 8 s left", as far as it is known. */
+    fun progress(running: RunningDownload, locale: Locale = Locale.getDefault()): String {
+        if (running.isQueued) return "Waiting…"
+        val done = size(running.bytes, locale) ?: return "Starting…"
+        val total = running.total?.let { size(it, locale) } ?: return done
+        return listOfNotNull(of(done, total), running.secondsLeft?.let(::timeLeft)).joinToString(" · ")
+    }
+
+    /** All that run at once, in one line. */
+    fun progress(running: List<RunningDownload>, locale: Locale = Locale.getDefault()): String {
+        running.singleOrNull()?.let { return progress(it, locale) }
+        val done = size(running.sumOf { it.bytes }, locale) ?: return "Starting…"
+        val total = running.sumOf { it.total ?: return done }
+        return of(done, size(total, locale) ?: return done)
+    }
+
+    /** "3.2 of 12 MB", with the unit once where both have the same. */
+    private fun of(done: String, total: String): String =
+        if (done.substringAfterLast(' ') == total.substringAfterLast(' ')) "${done.substringBeforeLast(' ')} of $total" else "$done of $total"
+
+    fun timeLeft(seconds: Long): String = when {
+        seconds < 1 -> "almost done"
+        seconds < 10 -> "$seconds s left"
+        // Bigger steps, so that the number doesn't jump around.
+        seconds < 55 -> "${(seconds + 4) / 5 * 5} s left"
+        seconds < 3600 -> "${((seconds + 59) / 60).coerceAtMost(59)} min left"
+        else -> "${(seconds + 1800) / 3600} h left"
+    }
+
+    fun title(running: List<RunningDownload>): String = running.singleOrNull()?.notice?.fileName ?: "${running.size} downloads"
+
     fun size(bytes: Long, locale: Locale = Locale.getDefault()): String? {
         if (bytes <= 0L) return null
         if (bytes < 1000L) return if (bytes == 1L) "1 byte" else "$bytes bytes"
@@ -77,10 +111,12 @@ object DownloadWords {
 @Composable
 fun DownloadConfirmHost(browser: Browser) {
     val pending by browser.downloads.pending.collectAsState()
+    val activity = LocalActivity.current
     val download = pending ?: return
     DownloadConfirmDialog(
         summary = DownloadWords.summary(download),
         onDownload = {
+            activity?.let(DownloadService::askToNotify)
             if (browser.downloads.pending.value === download && !browser.downloads.confirm(download)) browser.notice("Couldn’t start the download")
         },
         onCancel = { browser.downloads.decline(download) },

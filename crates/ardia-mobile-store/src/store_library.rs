@@ -81,6 +81,15 @@ impl Store {
     }
 
     pub fn record_visit(&self, visit: &history::VisitInput) -> StoreResult<Option<history::Visit>> {
+        self.record_visit_from(visit, None)
+    }
+
+    /// `device` is the other device the visit was made on, empty when that is not known.
+    pub fn record_visit_from(
+        &self,
+        visit: &history::VisitInput,
+        device: Option<String>,
+    ) -> StoreResult<Option<history::Visit>> {
         if visit.is_private || !history::keeps_url(&visit.url) {
             return Ok(None);
         }
@@ -88,9 +97,10 @@ impl Store {
             check_id(space)?;
         }
         let id = self.alloc_visit_id();
-        let Some(recorded) = history::build_visit(id, visit) else {
+        let Some(mut recorded) = history::build_visit(id, visit) else {
             return Ok(None);
         };
+        recorded.device = device;
         let to_store = recorded.clone();
         self.db
             .write(move |tx| history::insert_visit(tx, &to_store))?;
@@ -100,6 +110,11 @@ impl Store {
             },
         });
         Ok(Some(recorded))
+    }
+
+    pub fn name_visit_device(&self, ids: Vec<i64>, device: String) -> StoreResult<()> {
+        self.db
+            .write(move |tx| history::name_device(tx, &ids, &device))
     }
 
     pub fn amend_visit(

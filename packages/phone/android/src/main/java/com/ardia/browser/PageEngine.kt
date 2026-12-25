@@ -34,6 +34,7 @@ interface Page : AutoCloseable {
     val fullscreen: StateFlow<FullscreenVideo?>
     val events: SharedFlow<PageEvent>
     val scrollRevision: StateFlow<Long> get() = NO_SCROLL_REVISION
+    val scroll: StateFlow<PageScroll> get() = NO_SCROLL
 
     fun load(url: String)
 
@@ -82,6 +83,7 @@ interface Page : AutoCloseable {
     companion object {
         const val SNAPSHOT_WIDTH = 600
         private val NO_SCROLL_REVISION: StateFlow<Long> = MutableStateFlow(0L)
+        private val NO_SCROLL: StateFlow<PageScroll> = MutableStateFlow(PageScroll())
     }
 }
 

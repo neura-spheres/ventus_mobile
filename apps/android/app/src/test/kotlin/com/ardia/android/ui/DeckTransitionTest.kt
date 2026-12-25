@@ -11,7 +11,7 @@ import org.junit.Test
 class DeckTransitionTest {
     private val page = DeckRect(left = 0f, top = 0f, width = 1080f, height = 2400f)
     private val card = DeckRect(left = 162f, top = 360f, width = 751f, height = 1669f)
-    private val pose = DeckTransitionPose(pageFrame = page, cardFrame = card, pageCornerDp = 0f, cardCornerDp = 24f)
+    private val pose = DeckTransitionPose(pageFrame = page, cardFrame = card, cardCornerDp = 24f)
 
     private fun tab(id: String) = Tab(
         id = id,
@@ -43,20 +43,48 @@ class DeckTransitionTest {
         assertEquals(2034.5f, mid.height, 0.01f)
 
         assertEquals(0f, pose.cornerDp(0f), 0.001f)
-        assertEquals(12f, pose.cornerDp(0.5f), 0.001f)
+        assertEquals(12f, pose.cornerDp(0.15f), 0.001f)
         assertEquals(24f, pose.cornerDp(1f), 0.001f)
 
         assertEquals(0f, pose.shadowElevationDp(0f, 10f), 0.001f)
-        assertEquals(5f, pose.shadowElevationDp(0.5f, 10f), 0.001f)
+        assertEquals(5f, pose.shadowElevationDp(0.15f, 10f), 0.001f)
         assertEquals(10f, pose.shadowElevationDp(1f, 10f), 0.001f)
 
         assertEquals(0f, pose.chromeAlpha(0f), 0.001f)
-        assertEquals(0f, pose.chromeAlpha(0.35f), 0.001f)
+        assertEquals(0f, pose.chromeAlpha(0.55f), 0.001f)
+        assertEquals("the two bars never lie over each other", 0f, pose.pageBarAlpha(0.55f), 0.001f)
         assertEquals(1f, pose.chromeAlpha(1f), 0.001f)
 
         assertEquals(0f, pose.backdropAlpha(0f), 0.001f)
         assertEquals(1f, pose.backdropAlpha(0.45f), 0.001f)
         assertEquals(1f, pose.backdropAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun aHeldPageStaysWhereItIsWhenTheTabsOpen() {
+        val controller = DeckTransitionController()
+        controller.holdPage(tab("t1"), page, card, 24f, 10f)
+        controller.carry(0.4f, androidx.compose.ui.geometry.Offset(30f, 12f))
+        assertTrue(controller.isHoldingPage)
+        val held = requireNotNull(controller.frame())
+        controller.prepareEnterDeck(tab("t1"), page, card, 24f, 10f)
+        val entering = requireNotNull(controller.frame())
+        assertEquals(held.left, entering.left, 0.01f)
+        assertEquals(held.top, entering.top, 0.01f)
+        assertEquals(held.width, entering.width, 0.01f)
+    }
+
+    @Test
+    fun aHeldPageGoesOnToTheTileThatTheGridNamed() {
+        val controller = DeckTransitionController()
+        val tile = DeckRect(left = 48f, top = 420f, width = 460f, height = 1020f)
+        controller.holdPage(tab("t1"), page, card, 24f, 10f)
+        controller.carry(0.55f, androidx.compose.ui.geometry.Offset.Zero)
+        controller.retargetCard("t1", tile, 15f)
+        val held = controller.frame()
+        controller.prepareEnterDeck(tab("t1"), page, card, 24f, 10f)
+        assertEquals(tile, controller.active?.pose?.cardFrame)
+        assertEquals(held, controller.frame())
     }
 
     @Test

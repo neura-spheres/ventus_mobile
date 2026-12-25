@@ -10,11 +10,17 @@ import kotlin.math.pow
 class DeckPhysicsTest {
     private val spacing = 500f
 
+    private fun settling(speed: Float, distance: Float): List<Float> {
+        val spring = DeckPhysics.settleSpring(speed, distance)
+        val start = DeckPhysics.settleVelocity(-speed * spacing, spacing, distance, spring)
+        val animation = TargetBasedAnimation(DeckPhysics.settleSpec(false, spring), Float.VectorConverter, 0f, distance, start)
+        return (0..1500).map { animation.getValueFromNanos(it * 1_000_000L) }
+    }
+
     @Test
-    fun theDeckCoversMostOfItsTravelInTwoTenthsWithoutBouncing() {
-        val settling = TargetBasedAnimation(DeckPhysics.settleSpec(reduceMotion = false), Float.VectorConverter, 0f, 1f)
-        val positions = (0..500).map { ms -> settling.getValueFromNanos(ms * 1_000_000L) }
-        assertTrue("Position at 200 ms: ${positions[200]}", positions[200] >= 0.95f)
+    fun theDeckComesToRestWithoutBouncing() {
+        val positions = settling(speed = 0f, distance = 1f)
+        assertTrue("Position at 300 ms: ${positions[300]}", positions[300] >= 0.95f)
         assertTrue(positions.zipWithNext().all { (a, b) -> a <= b && b <= 1f })
     }
 
@@ -37,14 +43,19 @@ class DeckPhysicsTest {
     }
 
     @Test
-    fun flingsProjectWithTheIosFactorAndClamp() {
+    fun aThrownDeckTravelsWithItsSpeedAndStaysInside() {
         assertEquals(2, DeckPhysics.settleTarget(scroll = 2.2f, velocity = 0f, spacing = spacing, count = 10))
-        assertEquals(1, DeckPhysics.settleTarget(scroll = 2f, velocity = 1000f, spacing = spacing, count = 10))
-        assertEquals(3, DeckPhysics.settleTarget(scroll = 2f, velocity = -1000f, spacing = spacing, count = 10))
-        assertEquals(0, DeckPhysics.settleTarget(scroll = 5f, velocity = 1_000_000f, spacing = spacing, count = 20) - 0)
+        assertEquals(0, DeckPhysics.settleTarget(scroll = 5f, velocity = 1_000_000f, spacing = spacing, count = 20))
         assertEquals(9, DeckPhysics.settleTarget(scroll = 5f, velocity = -1_000_000f, spacing = spacing, count = 10))
         assertEquals(0, DeckPhysics.settleTarget(scroll = 0f, velocity = 0f, spacing = spacing, count = 0))
-        assertEquals(0.48f, DeckPhysics.PROJECTION, 0f)
+        assertTrue(DeckPhysics.settleTarget(2f, -5000f, spacing, 20) > DeckPhysics.settleTarget(2f, -2500f, spacing, 20))
+    }
+
+    @Test
+    fun aShortFlickAlwaysReachesTheNextCard() {
+        assertEquals(3, DeckPhysics.settleTarget(scroll = 2.05f, velocity = -400f, spacing = spacing, count = 10))
+        assertEquals(1, DeckPhysics.settleTarget(scroll = 1.95f, velocity = 400f, spacing = spacing, count = 10))
+        assertEquals("a slow release goes to the nearest", 2, DeckPhysics.settleTarget(2.05f, -200f, spacing, 10))
     }
 
     @Test
@@ -53,29 +64,40 @@ class DeckPhysicsTest {
     }
 
     @Test
-    fun settleHandsOffTheFingerVelocityInCardsPerSecond() {
-        assertEquals(-2f, DeckPhysics.settleVelocity(1000f, spacing, -1f), 0f)
-        assertEquals(1f, DeckPhysics.settleSpring.dampingRatio, 0f)
+    fun aFlingOnlySlowsDownIntoItsCard() {
+        for (speed in listOf(0.5f, 2f, 6f, 20f)) {
+            val target = DeckPhysics.settleTarget(scroll = 0f, velocity = -speed * spacing, spacing = spacing, count = 100).toFloat()
+            if (target == 0f) continue
+            val positions = settling(speed, target)
+            assertTrue("$speed cards a second", positions.zipWithNext().all { (a, b) -> a <= b + 1e-4f && b <= target + 1e-3f })
+        }
     }
 
     @Test
     fun aFastFlingNearEitherEndCannotCarryTheDeckPastItsLastCard() {
         for (sign in listOf(-1f, 1f)) {
-            val distance = 0.06f * sign
-            val speed = DeckPhysics.settleVelocity(-6000f * sign, spacing, distance)
-            val settling = TargetBasedAnimation(DeckPhysics.settleSpec(false), Float.VectorConverter, 0f, distance, speed)
-            assertTrue(speed * sign > 0f)
-            val positions = (0..600).map { settling.getValueFromNanos(it * 1_000_000L) * sign }
-            assertTrue(positions.zipWithNext().all { (a, b) -> a <= b && b <= 0.06f })
+            val positions = settling(speed = 12f * sign, distance = 0.06f * sign).map { it * sign }
+            assertTrue(positions.zipWithNext().all { (a, b) -> a <= b + 1e-4f && b <= 0.0601f })
         }
-        assertEquals(0f, DeckPhysics.settleVelocity(1000f, spacing, 0f), 0f)
-        assertEquals(-2f, DeckPhysics.settleVelocity(1000f, spacing, 0.01f), 0f)
+    }
+
+    @Test
+    fun aFollowerNeverJumpsAndNeverPassesItsTargetFromRest() {
+        val follower = SmoothFollower(response = 0.3f)
+        val values = (0..120).map { follower.follow(1f, 1f / 60f); follower.value }
+        assertTrue(values.zipWithNext().all { (a, b) -> a <= b && b <= 1f })
+        assertTrue(values.first() < 0.2f)
+        assertTrue(follower.rests(at = 1f, within = 0.001f))
+        // A frame that comes late makes no difference to where it ends up.
+        val late = SmoothFollower(0.3f).apply { repeat(4) { follow(1f, 0.05f) } }
+        val even = SmoothFollower(0.3f).apply { repeat(20) { follow(1f, 0.01f) } }
+        assertEquals(even.value, late.value, 0.001f)
     }
 
     @Test
     fun onlyNearbyCardsMount() {
-        assertTrue(DeckPhysics.mounted(relative = -8.5f, leading = 10f, width = 1080f))
-        assertTrue(!DeckPhysics.mounted(relative = -9f, leading = 10f, width = 1080f))
-        assertTrue(!DeckPhysics.mounted(relative = 3f, leading = 1200f, width = 1080f))
+        assertTrue(DeckPhysics.mounted(relative = -3.5f, leading = 10f, width = 1080f))
+        assertTrue(!DeckPhysics.mounted(relative = -4f, leading = 10f, width = 1080f))
+        assertTrue(!DeckPhysics.mounted(relative = 3f, leading = 1700f, width = 1080f))
     }
 }

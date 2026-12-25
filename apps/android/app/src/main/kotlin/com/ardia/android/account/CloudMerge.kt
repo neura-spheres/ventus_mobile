@@ -10,7 +10,9 @@ import org.json.JSONObject
 // Change both together.
 
 private const val KEEP_DELETIONS_MS = 365L * 24 * 60 * 60 * 1000
-private const val MOST_HISTORY_DELETIONS = 500
+
+/** About 70 bytes each, so they fit in the record beside the visits. */
+private const val MOST_HISTORY_DELETIONS = 4000
 private const val MOST_HISTORY = 1000
 
 /** A record in the cloud holds 1 MiB at most, so long addresses count too. */
@@ -23,6 +25,7 @@ private const val SHORT_HISTORY = 150
 internal const val LIVE_VISITS = 40
 private const val LONGEST_TITLE = 200
 private const val LONGEST_URL = 2000
+private const val LONGEST_DEVICE_ID = 64
 
 internal fun isWebUrl(url: String?): Boolean = url?.toHttpUrlOrNull() != null
 
@@ -37,6 +40,8 @@ internal fun bookmarkKey(url: String): String =
 private fun JSONObject.textOrNull(name: String): String? = opt(name) as? String
 
 private fun JSONArray?.objects(): List<JSONObject> = this?.let { list -> (0 until list.length()).mapNotNull { list.optJSONObject(it) } }.orEmpty()
+
+private fun deviceOf(id: String?): String = id?.takeIf { it.length <= LONGEST_DEVICE_ID }.orEmpty()
 
 internal fun parseObject(text: String?): JSONObject = runCatching { JSONObject(text.orEmpty()) }.getOrDefault(JSONObject())
 
@@ -149,6 +154,8 @@ internal data class BookmarkBook(
                 continue
             }
             if (reordered) shelves[at] = shelves[at].copy(position = theirs.position)
+            // Added again after a deletion, or on two devices apart: all settle on one time.
+            shelves[at] = shelves[at].copy(createdAt = maxOf(shelves[at].createdAt, theirs.createdAt))
             if (theirs.editedAt > shelves[at].editedAt) shelves[at] = shelves[at].copy(name = theirs.name, editedAt = theirs.editedAt)
         }
 
@@ -165,6 +172,7 @@ internal data class BookmarkBook(
             var mine = items[at]
             if (mine.url != theirs.url) continue
             if (reordered) mine = mine.copy(position = theirs.position)
+            mine = mine.copy(createdAt = maxOf(mine.createdAt, theirs.createdAt))
             if (theirs.editedAt > mine.editedAt) mine = mine.copy(title = theirs.title, folderId = theirs.folderId, iconOnly = theirs.iconOnly, editedAt = theirs.editedAt)
             // Neither copy is newer. Every device has to choose the same folder, and a copy in a folder says more than one in none.
             else if (theirs.editedAt == mine.editedAt) mine = mine.copy(folderId = listOfNotNull(mine.folderId, theirs.folderId).maxOrNull())
@@ -198,9 +206,18 @@ internal data class BookmarkBook(
     }
 }
 
-data class CloudVisit(val url: String, val title: String, val visitedAt: Long, val id: Long = 0, val workspaceId: String? = null, val favicon: String? = null) {
+/** [device] is the id of the device it was visited on, empty when that is not known. */
+data class CloudVisit(
+    val url: String,
+    val title: String,
+    val visitedAt: Long,
+    val id: Long = 0,
+    val workspaceId: String? = null,
+    val favicon: String? = null,
+    val device: String = "",
+) {
     fun json(): JSONObject = JSONObject().put("id", id).put("url", url).put("title", title).put("workspace_id", workspaceId ?: JSONObject.NULL)
-        .put("visited_at", visitedAt).put("favicon", favicon ?: JSONObject.NULL)
+        .put("visited_at", visitedAt).put("favicon", favicon ?: JSONObject.NULL).putOpt("device", device.ifEmpty { null })
 }
 
 /** From the first moment up to, but not including, the second. It says nothing about which pages were deleted. */
@@ -220,8 +237,12 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
     fun merge(other: HistoryBook, now: Long): HistoryBook {
         // A clock that runs ahead must not delete what is visited later.
         val gone = joinSpans(deleted + other.deleted.map { it.copy(until = minOf(it.until, now + 1)) })
-        val all = visits + other.visits.filter { isWebUrl(it.url) }
-        val kept = all.distinctBy { it.url to it.visitedAt }.filter { visit -> gone.none { visit.visitedAt >= it.from && visit.visitedAt < it.until } }
+        val all = LinkedHashMap<Pair<String, Long>, CloudVisit>()
+        for (visit in visits + other.visits.filter { isWebUrl(it.url) }) {
+            // An older Ventus saves the history without the devices.
+            all.merge(visit.url to visit.visitedAt, visit) { mine, theirs -> if (mine.device.isEmpty()) mine.copy(device = theirs.device) else mine }
+        }
+        val kept = all.values.filter { visit -> gone.none { visit.visitedAt >= it.from && visit.visitedAt < it.until } }
         return HistoryBook(kept.sortedByDescending { it.visitedAt }, gone)
     }
 
@@ -240,7 +261,7 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
                 visits = lines.mapNotNull { line ->
                     val url = line.textOrNull("url")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                     if (!line.has("visited_at")) return@mapNotNull null
-                    CloudVisit(url, line.textOrNull("title").orEmpty(), line.optLong("visited_at"), line.optLong("id"), line.textOrNull("workspace_id"), line.textOrNull("favicon"))
+                    CloudVisit(url, line.textOrNull("title").orEmpty(), line.optLong("visited_at"), line.optLong("id"), line.textOrNull("workspace_id"), line.textOrNull("favicon"), deviceOf(line.textOrNull("device")))
                 },
                 deleted = lines.filter { it.has("until") && it.has("visited_at") }.map { DeletedSpan(it.optLong("visited_at"), it.optLong("until")) },
             )
@@ -289,7 +310,7 @@ internal object TabsBook {
                 },
                 visits = device.optJSONArray("visits").objects().mapNotNull { visit ->
                     val url = visit.textOrNull("url")?.takeIf(::isWebUrl) ?: return@mapNotNull null
-                    CloudVisit(url, visit.textOrNull("title").orEmpty(), visit.optLong("visited_at"))
+                    CloudVisit(url, visit.textOrNull("title").orEmpty(), visit.optLong("visited_at"), device = deviceOf(id))
                 },
             )
         }.sortedByDescending { it.updatedAt }.toList()

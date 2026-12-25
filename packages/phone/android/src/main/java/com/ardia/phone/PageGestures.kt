@@ -17,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.ardia.browser.Page
 import com.ardia.browser.PageState
 import com.ardia.browser.TouchScrollers
+import com.ardia.browsing.EdgeSwipeEnd
 import com.ardia.browsing.PageSwipe
 import com.ardia.browsing.PullToRefreshRules
 import com.ardia.browsing.SwipeDirection
@@ -41,6 +42,16 @@ enum class SwipeMode(val raw: String) {
     companion object {
         fun of(raw: String?): SwipeMode = entries.firstOrNull { it.raw == raw } ?: Edges
     }
+}
+
+/** Follows a swipe from the edge of the page, because holding it still opens the tabs. Places are pixels on the screen. */
+interface EdgeHoldHost {
+    /** [taken] is called when the swipe stops being one that goes back. It returns how far the page had been moved aside. */
+    fun begin(x: Float, y: Float, taken: () -> Float)
+
+    fun move(x: Float, y: Float)
+
+    fun end(lifted: Boolean, goesBack: Boolean): EdgeSwipeEnd
 }
 
 internal object PageDragDecision {
@@ -69,7 +80,8 @@ internal object PageDragDecision {
         else -> Settle.Wait
     }
 
-    data class Decided(val drag: Drag, val direction: SwipeDirection?)
+    /** With [holdOnly] there is nothing to go forward to, and the swipe is only worth following because it can be held. */
+    data class Decided(val drag: Drag, val direction: SwipeDirection?, val holdOnly: Boolean = false)
 
     fun decide(
         mode: SwipeMode,
@@ -89,10 +101,14 @@ internal object PageDragDecision {
         reopensPastForward: Boolean = false,
         systemLeft: Float = 0f,
         systemRight: Float = 0f,
+        holds: Boolean = false,
     ): Decided? {
         if (mode != SwipeMode.Off) {
             val direction = PageSwipe.direction(mode == SwipeMode.Edges, dx, dy, startX, width, edge, canGoBack, canGoForward, canScrollLeft, canScrollRight, closesPastBack, reopensPastForward, systemLeft, systemRight)
             if (direction != null) return Decided(Drag.Swipe, direction)
+            if (holds && PageSwipe.direction(true, dx, dy, startX, width, edge, false, true, canScrollLeft, canScrollRight, systemLeft = systemLeft, systemRight = systemRight) != null) {
+                return Decided(Drag.Swipe, SwipeDirection.Forward, holdOnly = true)
+            }
         }
         if (pullToRefresh && !isLoading && PullToRefreshRules.begins(dx, dy, canScrollUp)) return Decided(Drag.Pull, null)
         return null
@@ -117,9 +133,14 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
     var onSwipedPastHistory: ((SwipeDirection) -> Unit)? = null
     var onSystemBackStripYielded: (() -> Unit)? = null
 
+    /** Null where there are no tabs to open. */
+    var edgeHold: EdgeHoldHost? = null
+
     val isDragging: Boolean get() = decided != null || busy
 
     private var downX = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var downWindowX = 0f
     private var downY = 0f
     private var downAt = 0L
@@ -137,6 +158,8 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
     private var progress = 0f
     private var pull = 0f
     private var busy = false
+    private var held: EdgeHoldHost? = null
+    private var heldAway = false
     private var settling: SwipeSettle? = null
     private var settle: Job? = null
     private var animation: ValueAnimator? = null
@@ -171,11 +194,14 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
                 contentClaimed = false
                 claimedAt = -1L
                 downX = event.x
+                downRawX = event.rawX
+                downRawY = event.rawY
                 downWindowX = event.rawX - IntArray(2).also(owner.rootView::getLocationOnScreen)[0]
                 downY = event.y
                 downAt = event.downTime
                 tracker?.recycle()
-                tracker = VelocityTracker.obtain().also { it.addMovement(event) }
+                tracker = VelocityTracker.obtain()
+                track(event)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 deciding = false
@@ -184,15 +210,15 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
             MotionEvent.ACTION_MOVE -> {
                 val waiting = pending
                 if (waiting != null && waiting.drag == PageDragDecision.Drag.Pull) {
-                    tracker?.addMovement(event)
+                    track(event)
                     return settlePendingPull(current, event)
                 }
                 if (waiting != null) {
-                    tracker?.addMovement(event)
+                    track(event)
                     val dx = event.x - downX
                     val dy = event.y - downY
                     val report = scrollerReport(current)
-                    val scroller = if (mode == SwipeMode.Anywhere) PageDragDecision.scrollerTakes(waiting.direction!!, report) else false
+                    val scroller = if (mode == SwipeMode.Anywhere || waiting.holdOnly) PageDragDecision.scrollerTakes(waiting.direction!!, report) else false
                     val travelled = kotlin.math.abs(dx - pendingX)
                     val waited = event.eventTime - pendingAt
                     when (PageDragDecision.settle(contentClaimed, scroller, travelled, waited, density)) {
@@ -211,13 +237,14 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
                             decided = waiting
                             activationX = dx
                             activationY = dy
-                            beginSwipe(waiting.direction!!, current.state.value.backgroundColor)
+                            if (waiting.holdOnly) beginHoldOnly() else beginSwipe(waiting.direction!!, current.state.value.backgroundColor)
+                            offerHold(event)
                             return true
                         }
                     }
                 }
                 if (!deciding) return false
-                tracker?.addMovement(event)
+                track(event)
                 val dx = event.x - downX
                 val dy = event.y - downY
                 if (hypot(dx, dy) < slop) return false
@@ -248,6 +275,7 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
                     reopensPastForward = reopensPastForward,
                     systemLeft = strips.first,
                     systemRight = strips.second,
+                    holds = edgeHold != null,
                 )
                 lab {
                     val canScroll = "page scroll ${if (web?.canScrollHorizontally(-1) == true) "L" else "-"}${if (web?.canScrollHorizontally(1) == true) "R" else "-"}"
@@ -322,14 +350,52 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         if (PhoneLab.isOn) android.util.Log.i("PAGELAB", "PAGELAB ${line()}")
     }
 
+    /** Only a swipe that starts at an edge can be held, also where swiping works anywhere on the page. */
+    private fun offerHold(event: MotionEvent) {
+        val hold = edgeHold ?: return
+        val strips = systemGestureStrips()
+        val edge = PageSwipe.EDGE_DP * density
+        if (downWindowX > strips.first + edge && downWindowX < owner.rootView.width - strips.second - edge) return
+        held = hold
+        hold.begin(downRawX, downRawY) {
+            val aside = host.translationX
+            stopAnimation()
+            heldAway = true
+            direction = null
+            pose(0f)
+            hideTargets()
+            aside
+        }
+        hold.move(event.rawX, event.rawY)
+    }
+
+    /** By its place on the screen, because the page moves under the finger while it is held. */
+    private fun track(event: MotionEvent) {
+        val action = when (event.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> MotionEvent.ACTION_MOVE
+            else -> event.actionMasked
+        }
+        val placed = MotionEvent.obtain(event.downTime, event.eventTime, action, event.rawX, event.rawY, event.metaState)
+        tracker?.addMovement(placed)
+        placed.recycle()
+    }
+
     fun touch(event: MotionEvent): Boolean {
         val choice = decided ?: return false
         val current = page
-        tracker?.addMovement(event)
-        val dx = event.x - downX - activationX
-        val dy = event.y - downY - activationY
+        track(event)
+        // The whole page gets smaller while it is held, so places inside it say less about the finger than those on the screen.
+        val dx = event.rawX - downRawX - activationX
+        val dy = event.rawY - downRawY - activationY
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> if (choice.drag == PageDragDecision.Drag.Swipe) followSwipe(dx) else followPull(dy / density)
+            MotionEvent.ACTION_MOVE -> if (choice.drag == PageDragDecision.Drag.Swipe) {
+                if (!heldAway) followSwipe(dx)
+                held?.move(event.rawX, event.rawY)
+            } else {
+                followPull(dy / density)
+            }
+            // A second finger means something else than holding.
+            MotionEvent.ACTION_POINTER_DOWN -> if (heldAway) endSwipe(lifted = false, commits = false, current)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 decided = null
                 val ended = event.actionMasked == MotionEvent.ACTION_UP
@@ -339,7 +405,7 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
                     val swiped = direction
                     val commits = ended && swiped != null && current != null &&
                         PageSwipe.commits(PageSwipe.signed(dx, swiped), PageSwipe.signed(velocity, swiped), PageSwipe.COMMIT_DP * density, PageSwipe.FLICK_COMMIT_DP * density)
-                    finishSwipe(commits, current)
+                    endSwipe(ended, commits, current)
                 } else {
                     finishPull(current.takeIf { ended })
                 }
@@ -350,7 +416,16 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         return true
     }
 
+    private fun endSwipe(lifted: Boolean, commits: Boolean, current: Page?) {
+        decided = null
+        val end = held?.end(lifted, commits)
+        held = null
+        if (heldAway || direction == null) reset() else finishSwipe(if (end == null) commits else end == EdgeSwipeEnd.Back, current)
+    }
+
     fun detach() {
+        held?.end(lifted = false, goesBack = false)
+        held = null
         scope.cancel()
         stopAnimation()
         deciding = false
@@ -377,6 +452,13 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         forwardTarget.visibility = if (swiped == SwipeDirection.Forward) View.VISIBLE else View.GONE
         pageShade.visibility = if (swiped == SwipeDirection.Forward) View.VISIBLE else View.GONE
         pose(0f)
+    }
+
+    private fun beginHoldOnly() {
+        settle?.cancel()
+        stopAnimation()
+        reset()
+        busy = true
     }
 
     private fun followSwipe(translation: Float) {
@@ -513,12 +595,17 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         direction = null
         progress = 0f
         pull = 0f
+        heldAway = false
         host.translationX = 0f
         host.translationY = 0f
+        hideTargets()
+        curtain.reset()
+    }
+
+    private fun hideTargets() {
         backTarget.visibility = View.GONE
         forwardTarget.visibility = View.GONE
         pageShade.visibility = View.GONE
-        curtain.reset()
     }
 
     var surfaceColor: Int? = null

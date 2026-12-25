@@ -2,6 +2,19 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## 1.0.4 - 2026-12-26
+
+- Redesigned Tabs as a stack of cards. Cards tuck behind each other with depth and shadow, follow your finger as you scroll, and open and close from the page itself. The grid is still a choice under Settings, Tabs.
+- Added a gesture to open Tabs: swipe in from the edge and hold for a moment. The page shrinks into a card and the phone ticks when it switches. Let go to open Tabs, or slide back to the edge to stay. A quick swipe still goes back.
+- Added Open Home when you hold the + button in Tabs. While tabs are open, the home screen shows a Tabs button where Archive was.
+- Added download progress. A small pill shows the file, how much is done and the time left, then shrinks into a ring on the menu button. It offers Open when it finishes and Try Again when it fails.
+- Added a download notification with progress, Cancel and Try Again. Downloads keep going when you leave the app.
+- Fixed menus opening away from their button. They now open right beside it.
+- Rebuilt how the address bar shrinks. It follows your finger as you scroll, in both directions, and settles open or small when you let go. Before, it waited and then played a fixed animation.
+- Fixed the address bar staying large on websites that scroll in an area inside the page.
+- Fixed cancelled downloads coming back as failed after a restart.
+- Changed history sync to keep the device a page was visited on, so Ventus on your computer can filter your history by device.
+
 ## 1.0.3 - 2026-12-25
 
 - Added installing websites as apps. A site that supports it shows a small prompt above the address bar for a few seconds. Close it and it stays away for months. Install App is also in the page menu.

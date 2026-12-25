@@ -204,4 +204,15 @@ class PageDragDecisionTest {
         assertFalse(PageSwipe.takesTouch(busy = true, settling = SwipeSettle.PastHistory))
         assertFalse(PageSwipe.takesTouch(busy = true, settling = null))
     }
+
+    @Test
+    fun withNothingToGoForwardToASwipeFromTheRightIsOnlyForHolding() {
+        fun swipe(holds: Boolean, startX: Float, dx: Float = -60f, forward: Boolean = false, scrolls: Boolean = false) =
+            PageDragDecision.decide(SwipeMode.Edges, false, dx, 5f, startX, 1080f, 66f, false, forward, false, scrolls, false, false, holds = holds)
+        assertNull(swipe(holds = false, startX = 1060f))
+        assertEquals(PageDragDecision.Decided(PageDragDecision.Drag.Swipe, SwipeDirection.Forward, holdOnly = true), swipe(holds = true, startX = 1060f))
+        assertEquals(false, swipe(holds = true, startX = 1060f, forward = true)?.holdOnly)
+        assertNull(swipe(holds = true, startX = 500f))
+        assertNull(swipe(holds = true, startX = 1060f, scrolls = true))
+    }
 }

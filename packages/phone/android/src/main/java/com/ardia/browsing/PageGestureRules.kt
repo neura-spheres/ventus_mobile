@@ -1,6 +1,7 @@
 package com.ardia.browsing
 
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 
 enum class SwipeDirection { Back, Forward }
@@ -63,6 +64,93 @@ object PageSwipe {
         signed > commit && signedVelocity > -50f || signed > flick && signedVelocity > 600f
 
     fun takesTouch(busy: Boolean, settling: SwipeSettle?): Boolean = !busy || settling == SwipeSettle.InHistory
+}
+
+/** What lifting the finger does after a swipe from the edge. */
+enum class EdgeSwipeEnd { Cancel, Back, Tabs }
+
+/**
+ * A swipe from the edge goes back, until the finger holds still: from then on, lifting it opens the tabs, and bringing it
+ * back to the edge calls that off. Distances are in dp and times in milliseconds.
+ */
+class EdgeHold {
+    private var travel = 0f
+    private var armedTravel = 0f
+    private var restTravel = 0f
+    private var restY = 0f
+    private var restedAt = 0L
+
+    /** Whether the finger has held still for long enough. It stays so until the next swipe. */
+    var isArmed = false
+        private set
+
+    /** Whether lifting the finger now opens the tabs. */
+    var opensTabs = false
+        private set
+
+    fun begin(y: Float, at: Long) {
+        travel = 0f
+        restTravel = 0f
+        restY = y
+        restedAt = at
+        isArmed = false
+        opensTabs = false
+    }
+
+    /** [travel] is how far the finger is from where it went down, away from the edge. */
+    fun move(travel: Float, y: Float, at: Long) {
+        passTime(at)
+        this.travel = travel
+        if (isArmed) {
+            val share = share()
+            opensTabs = share > if (opensTabs) CALLED_OFF else WANTED_AGAIN
+        } else if (travel < LEAST_TRAVEL || hypot(travel - restTravel, y - restY) > STILL) {
+            restTravel = travel
+            restY = y
+            restedAt = at
+        }
+    }
+
+    /** Lets time pass without the finger moving, which is all that holding is. */
+    fun passTime(at: Long) {
+        if (isArmed || travel < LEAST_TRAVEL || at - restedAt < HOLD_MILLIS) return
+        isArmed = true
+        opensTabs = true
+        armedTravel = travel
+    }
+
+    /** How far the page is on its way to being a card, from 0 to 1. It leans a little before the hold is over, as a hint. */
+    fun pull(at: Long): Float {
+        if (isArmed) return share()
+        if (travel < LEAST_TRAVEL) return 0f
+        val waited = ((at - restedAt - HINT_AFTER_MILLIS).toFloat() / (HOLD_MILLIS - HINT_AFTER_MILLIS)).coerceIn(0f, 1f)
+        return HINT * waited
+    }
+
+    /** [lifted] is false when something else took the swipe over. [goesBack] is what the swipe alone would do. */
+    fun end(lifted: Boolean, goesBack: Boolean): EdgeSwipeEnd = when {
+        isArmed -> if (lifted && opensTabs) EdgeSwipeEnd.Tabs else EdgeSwipeEnd.Cancel
+        goesBack -> EdgeSwipeEnd.Back
+        else -> EdgeSwipeEnd.Cancel
+    }
+
+    private fun share(): Float = ((travel - CLOSED_AT) / (armedTravel - CLOSED_AT)).coerceIn(0f, 1f)
+
+    companion object {
+        /** How long the finger rests before the swipe opens the tabs. */
+        const val HOLD_MILLIS = 400L
+        const val HINT_AFTER_MILLIS = 90L
+
+        /** What the finger may tremble and still be holding. */
+        const val STILL = 9f
+        const val LEAST_TRAVEL = 28f
+        const val HINT = 0.36f
+
+        /** This close to where it went down, the page is whole again. */
+        private const val CLOSED_AT = 8f
+        private const val CALLED_OFF = 0.4f
+        private const val WANTED_AGAIN = 0.6f
+    }
 }
 
 object PullToRefreshRules {

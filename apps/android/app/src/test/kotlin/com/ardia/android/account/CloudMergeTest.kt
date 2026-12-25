@@ -59,6 +59,23 @@ class CloudMergeTest {
     }
 
     @Test
+    fun `the same import on two devices settles on one time`() {
+        fun book(id: String, created: Long) = BookmarkBook(
+            listOf(mark("same", "https://one.test/", folder = "f", created = created), mark(id, "https://two.test/", folder = "f", created = created)),
+            listOf(CloudFolder("f", "Imported", null, 0, created, 0)),
+        )
+        val a = book("a", now - 90)
+        val b = book("b", now - 50)
+        val merged = a.merge(b, now)
+        assertEquals(book("a", now - 50), merged)
+        assertEquals(merged, b.merge(a, now))
+        for (old in listOf(a, b, merged)) {
+            assertEquals(merged, merged.merge(old, now))
+            assertEquals(merged, old.merge(merged, now))
+        }
+    }
+
+    @Test
     fun `a folder survives when the other device never filed the bookmark`() {
         val filed = BookmarkBook(listOf(mark("a", "https://one.test/").copy(folderId = "f")), listOf(CloudFolder("f", "Reading", null, 0, now - 90, 0)))
         val loose = BookmarkBook(listOf(mark("b", "https://one.test/")))
@@ -95,12 +112,46 @@ class CloudMergeTest {
     }
 
     @Test
+    fun `a visit keeps its device everywhere`() {
+        val known = CloudVisit("https://one.test/", "One", now - 5, device = "pc")
+        val unknown = known.copy(device = "")
+        val phone = CloudVisit("https://two.test/", "Two", now - 9, device = "phone")
+        val both = HistoryBook(listOf(known, phone))
+        assertEquals(both, HistoryBook.parse(both.json()))
+        assertFalse(HistoryBook(listOf(unknown)).json().contains("device"))
+        fun read(id: String) = HistoryBook.parse("""[{"url":"https://one.test/","visited_at":1,"device":"$id"}]""").visits.single().device
+        assertEquals("x".repeat(64), read("x".repeat(64)))
+        assertEquals("", read("x".repeat(65)))
+
+        // An older Ventus saves the history without the devices. They come back from whoever knows them.
+        val old = HistoryBook(listOf(unknown, phone.copy(device = "")))
+        assertEquals(both, old.merge(both, now))
+        assertEquals(both, both.merge(old, now))
+        assertEquals("the first one stays", both, both.merge(HistoryBook(listOf(known.copy(device = "other"))), now))
+
+        // Or old and new versions would answer each other for ever.
+        assertTrue(both.news(old, emptyList()).isEmpty())
+        assertTrue(old.news(HistoryBook(), both.visits).isEmpty())
+        fun listed(book: HistoryBook) = DeviceTabs("phone", "Phone", "android", now, emptyList(), book.visits)
+        assertTrue(listed(old).showsSame(listed(both)))
+    }
+
+    @Test
+    fun `visits listed with the tabs of a device were made there`() {
+        fun entry(id: String) = DeviceTabs(id, "PC", "windows", now, emptyList(), listOf(CloudVisit("https://one.test/", "One", now - 5)))
+        fun read(id: String) = TabsBook.parse(TabsBook.with(null, id, entry(id), now)).single().visits.single().device
+        assertEquals("pc", read("pc"))
+        assertEquals("", read("x".repeat(65)))
+    }
+
+    @Test
     fun `deleted spans are joined and limited`() {
         fun spans(vararg pairs: Pair<Long, Long>) = pairs.map { DeletedSpan(it.first, it.second) }
         assertEquals(spans(1L to 4L, 5L to 9L), joinSpans(spans(5L to 9L, 1L to 3L, 3L to 4L, 6L to 7L, 8L to 8L)))
-        val kept = joinSpans((0L until 600L).map { DeletedSpan(1000 + it * 2, 1001 + it * 2) } + DeletedSpan(0, 900))
-        assertEquals(500, kept.size)
+        val kept = joinSpans((0L until 5000L).map { DeletedSpan(1000 + it * 2, 1001 + it * 2) } + DeletedSpan(0, 900))
+        assertEquals(4000, kept.size)
         assertEquals(DeletedSpan(0, 900), kept.first())
+        assertEquals("the oldest go first", DeletedSpan(3002, 3003), kept[1])
     }
 
     @Test

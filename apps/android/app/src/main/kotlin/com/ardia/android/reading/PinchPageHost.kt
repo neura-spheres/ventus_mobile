@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import com.ardia.phone.EdgeHoldHost
 import com.ardia.phone.PageFrame
 import com.ardia.browser.BrowserUrl
 import com.ardia.browser.Page
@@ -75,7 +76,7 @@ class PinchFrame(context: Context, private val reading: Reading) : FrameLayout(c
 }
 
 @Composable
-fun PinchPageHost(page: Page, reading: Reading, swipeMode: String, onSwipedPastBack: () -> Unit, modifier: Modifier = Modifier.fillMaxSize()) {
+fun PinchPageHost(page: Page, reading: Reading, swipeMode: String, hold: EdgeHoldHost?, onSwipedPastBack: () -> Unit, modifier: Modifier = Modifier.fillMaxSize()) {
     val view by page.view.collectAsState()
     val surface = MaterialTheme.colorScheme.surface.toArgb()
     LaunchedEffect(page, reading) {
@@ -89,6 +90,7 @@ fun PinchPageHost(page: Page, reading: Reading, swipeMode: String, onSwipedPastB
                 this.page = page
                 this.swipeMode = swipeMode
                 this.onSwipedPastBack = onSwipedPastBack
+                edgeHold = hold
                 pullToRefresh = true
                 pullTone = { it.tone() ?: surface }
                 show(view)

@@ -1,10 +1,13 @@
 package com.ardia.android.ui
 
+import com.ardia.browser.PageScroll
 import com.ardia.mobile.BarGestureKind
 import com.ardia.mobile.BarPresentation
 import com.ardia.mobile.ScrollDirection as MobileScrollDirection
 import com.ardia.mobile.barGestureIntent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BarFoldUxTest {
@@ -38,36 +41,103 @@ class BarFoldUxTest {
         assertEquals(BarPresentation.HIDDEN, present(finding = true))
     }
 
-    @Test
-    fun scrollFoldTrackerProjectsVelocityAndUnfoldsAtBottomAndReset() {
-        val tracker = ScrollFoldTracker()
-        assertEquals(MobileScrollDirection.UP, tracker.offer(offsetDp = 5.0, atEnd = false, nowMs = 100L))
-        assertEquals(MobileScrollDirection.DOWN, tracker.offer(offsetDp = 15.0, atEnd = false, nowMs = 150L))
-        assertEquals(MobileScrollDirection.UP, tracker.offer(offsetDp = 1200.0, atEnd = true, nowMs = 200L))
-        assertEquals(MobileScrollDirection.DOWN, tracker.offer(offsetDp = 1240.0, atEnd = false, nowMs = 300L))
-        tracker.reset()
-        assertEquals(MobileScrollDirection.UP, tracker.direction)
+    /** Scrolls a [ScrollFold] in steps of 10 at most, a frame each. */
+    private class Finger(var at: Double = 0.0) {
+        val fold = ScrollFold()
+        var now = 0L
+
+        fun report(touched: Boolean = true, atEnd: Boolean = false, scroller: String = "root") {
+            now += 16
+            fold.scrolled(PageScroll(scroller, at * 2, atEnd, touched), density = 2f, nowMs = now)
+        }
+
+        fun to(offset: Double, touched: Boolean = true, scroller: String = "root") {
+            report(touched, scroller = scroller)
+            while (at != offset) {
+                at += (offset - at).coerceIn(-10.0, 10.0)
+                report(touched, scroller = scroller)
+            }
+        }
     }
 
     @Test
-    fun scrollFoldTrackerPreservesInnerScrollAndHistoryRestoration() {
-        val tracker = ScrollFoldTracker()
-        assertEquals(MobileScrollDirection.DOWN, tracker.sample(offsetDp = 100.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 100L))
-        assertEquals(MobileScrollDirection.UP, tracker.sample(offsetDp = 100.0, atEnd = false, engineDirection = MobileScrollDirection.UP, nowMs = 200L))
-        assertEquals(MobileScrollDirection.DOWN, tracker.sample(offsetDp = 100.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 300L))
-        assertEquals(MobileScrollDirection.DOWN, tracker.sample(offsetDp = 110.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 400L))
+    fun theBarMovesWithTheFingerInBothDirections() {
+        val finger = Finger()
+        finger.to(28.0)
+        assertEquals("after a slack of 4 the way is 48 long", 0.5f, finger.fold.progress, 0.001f)
+        finger.to(400.0)
+        assertEquals(1f, finger.fold.progress, 0f)
+        assertTrue(finger.fold.folded)
+        finger.to(397.0)
+        assertEquals("a thumb that isn't quite still moves nothing", 1f, finger.fold.progress, 0f)
+        finger.to(372.0)
+        assertEquals(0.5f, finger.fold.progress, 0.001f)
+        finger.to(300.0)
+        assertEquals(0f, finger.fold.progress, 0f)
+        assertFalse(finger.fold.folded)
+    }
 
-        tracker.reset()
-        assertEquals(MobileScrollDirection.UP, tracker.sample(offsetDp = 500.0, atEnd = false, engineDirection = MobileScrollDirection.UP, nowMs = 500L))
-        assertEquals(MobileScrollDirection.DOWN, tracker.sample(offsetDp = 540.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 700L))
+    @Test
+    fun theBarSettlesWhereTheScrollWasGoing() {
+        fun settled(vararg stops: Double) = Finger(500.0).run {
+            stops.forEach(::to)
+            report(touched = false)
+            fold.settle()
+            fold.progress
+        }
+        assertEquals("too little to fold", 0f, settled(514.0), 0f)
+        assertEquals(1f, settled(522.0), 0f)
+        assertEquals("too little to open", 1f, settled(700.0, 686.0), 0f)
+        assertEquals(0f, settled(700.0, 678.0), 0f)
+    }
 
-        assertEquals(MobileScrollDirection.UP, tracker.offer(offsetDp = 1200.0, atEnd = true, nowMs = 800L, viewportHeightDp = 800.0))
-        assertEquals(MobileScrollDirection.UP, tracker.sample(offsetDp = 1200.0, atEnd = true, engineDirection = MobileScrollDirection.DOWN, nowMs = 850L, viewportHeightDp = 800.0))
+    @Test
+    fun onlyAFingerAndItsFlingFoldTheBar() {
+        val finger = Finger()
+        finger.to(900.0, touched = false)
+        assertEquals("a page that goes back to where it was read", 0f, finger.fold.progress, 0f)
+        finger.report(touched = true)
+        finger.to(930.0, touched = false)
+        assertTrue("a fling", finger.fold.progress > 0.5f)
+        finger.to(1_000.0, touched = false)
+        finger.now += 400
+        finger.to(800.0, touched = false)
+        assertEquals("a page that moves by itself later", 1f, finger.fold.progress, 0f)
+        finger.fold.open()
+        finger.to(900.0, touched = false)
+        assertEquals("a tap on the capsule", 0f, finger.fold.progress, 0f)
+        finger.to(1_000.0)
+        assertEquals(1f, finger.fold.progress, 0f)
+        finger.to(0.0, touched = false)
+        assertEquals("the top of the page", 0f, finger.fold.progress, 0f)
+    }
 
-        tracker.reset()
-        assertEquals(MobileScrollDirection.UP, tracker.offer(offsetDp = 5.0, atEnd = false, nowMs = 1000L, viewportHeightDp = 800.0))
-        assertEquals(MobileScrollDirection.UP, tracker.sample(offsetDp = 80.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 1100L, viewportHeightDp = 500.0))
-        assertEquals(MobileScrollDirection.DOWN, tracker.sample(offsetDp = 120.0, atEnd = false, engineDirection = MobileScrollDirection.DOWN, nowMs = 2200L, viewportHeightDp = 500.0))
+    @Test
+    fun theEndOfAPageOpensTheBarForGood() {
+        val finger = Finger()
+        finger.to(1_200.0)
+        finger.report(atEnd = true)
+        assertEquals(0f, finger.fold.progress, 0f)
+        // At the top of the screen the open bar takes room from the page, which then has a little way left to its end.
+        finger.to(1_190.0)
+        finger.to(1_230.0)
+        assertEquals(0f, finger.fold.progress, 0f)
+        // More was loaded.
+        finger.to(1_400.0)
+        assertEquals(1f, finger.fold.progress, 0f)
+    }
+
+    @Test
+    fun anAreaInsideThePageFoldsTheBarToo() {
+        val finger = Finger(700.0)
+        finger.report()
+        finger.at = 5.0
+        finger.report(scroller = "a.1")
+        assertEquals("changing over is no scroll", 0f, finger.fold.progress, 0f)
+        finger.to(100.0, scroller = "a.1")
+        assertEquals(1f, finger.fold.progress, 0f)
+        finger.to(0.0, scroller = "a.1")
+        assertEquals(0f, finger.fold.progress, 0f)
     }
 
     @Test

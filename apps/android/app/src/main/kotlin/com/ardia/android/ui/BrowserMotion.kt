@@ -9,8 +9,11 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 internal object BrowserMotion {
-    /** The glass spring from Avyra's bar: quick, with a little give at the end. */
-    val glass = ArdiaSpring(response = 0.35f, dampingFraction = 0.72f)
+    /** Keeps the bar right behind a finger that scrolls. A fling that takes it all the way in one frame still shows it move. */
+    val follow = ArdiaSpring(response = 0.14f, dampingFraction = 1f)
+
+    /** Lands the bar on either end: quick, with a little give in the glass. */
+    val land = ArdiaSpring(response = 0.26f, dampingFraction = 0.78f)
     val morph = ArdiaSpring(response = 0.42f, dampingFraction = 1f)
     val settle = ArdiaSpring(response = 0.34f, dampingFraction = 1f)
     val snap = ArdiaSpring(response = 0.2f, dampingFraction = 1f)

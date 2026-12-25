@@ -24,10 +24,11 @@ fn visit_from_row(row: &Row<'_>) -> rusqlite::Result<Visit> {
         visited_ms: row.get(3)?,
         space_id: row.get(4)?,
         transition: Transition::from_key(&row.get::<_, String>(5)?),
+        device: row.get(6)?,
     })
 }
 
-const VISIT_COLUMNS: &str = "id, url, title, visited_ms, space_id, transition";
+const VISIT_COLUMNS: &str = "id, url, title, visited_ms, space_id, transition, device";
 
 pub fn max_id(conn: &Connection) -> StoreResult<i64> {
     Ok(
@@ -39,7 +40,7 @@ pub fn max_id(conn: &Connection) -> StoreResult<i64> {
 
 pub fn insert_visit(tx: &Transaction<'_>, visit: &Visit) -> StoreResult<()> {
     tx.prepare_cached(
-        "INSERT INTO visits (id, url, title, visited_ms, space_id, transition) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO visits (id, url, title, visited_ms, space_id, transition, device) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?
     .execute(params![
         visit.id,
@@ -47,8 +48,19 @@ pub fn insert_visit(tx: &Transaction<'_>, visit: &Visit) -> StoreResult<()> {
         visit.title,
         visit.visited_ms,
         visit.space_id,
-        visit.transition.key()
+        visit.transition.key(),
+        visit.device
     ])?;
+    Ok(())
+}
+
+/// Only visits whose device is not known get one. Those made here stay as they are.
+pub fn name_device(tx: &Transaction<'_>, ids: &[i64], device: &str) -> StoreResult<()> {
+    let mut statement =
+        tx.prepare_cached("UPDATE visits SET device = ?2 WHERE id = ?1 AND device = ''")?;
+    for id in ids {
+        statement.execute(params![id, device])?;
+    }
     Ok(())
 }
 
@@ -87,6 +99,7 @@ pub fn record(tx: &Transaction<'_>, visit: &VisitInput) -> StoreResult<Option<Vi
         visited_ms: visit.visited_ms,
         space_id: visit.space_id.clone(),
         transition: visit.transition,
+        device: None,
     }))
 }
 

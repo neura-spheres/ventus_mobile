@@ -327,6 +327,7 @@ pub struct Visit {
     pub visited_ms: i64,
     pub space_id: Option<String>,
     pub transition: Transition,
+    pub device: Option<String>,
 }
 
 #[uniffi::remote(Record)]

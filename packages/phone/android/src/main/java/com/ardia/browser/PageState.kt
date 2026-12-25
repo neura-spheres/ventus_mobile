@@ -54,6 +54,12 @@ data class PageState(
         (expectedUrl == null || expectedUrl == url) && (expectedGeneration == null || expectedGeneration == navigationGeneration)
 }
 
+/**
+ * How far a page is scrolled. [scroller] names the part that moved last, the page itself or an area inside it, and [offset]
+ * is in the pixels of the screen. [touched] is whether a finger is on the page.
+ */
+data class PageScroll(val scroller: String? = null, val offset: Double = 0.0, val atEnd: Boolean = false, val touched: Boolean = false)
+
 data class FindResult(val query: String, val activeIndex: Int, val total: Int, val isDone: Boolean) {
     val hasMatches: Boolean get() = total > 0
 }

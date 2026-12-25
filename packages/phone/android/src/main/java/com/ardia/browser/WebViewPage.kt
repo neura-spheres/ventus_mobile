@@ -201,6 +201,8 @@ internal class WebViewPage(
     private var footerClearanceDp = 0f
     private val mutableScrollRevision = MutableStateFlow(0L)
     override val scrollRevision: StateFlow<Long> = mutableScrollRevision
+    private val mutableScroll = MutableStateFlow(PageScroll())
+    override val scroll: StateFlow<PageScroll> = mutableScroll
     private var toneCopies = 0
     private var lastTouchY = 0f
     internal val answeredSignIns = HashSet<String>()
@@ -786,6 +788,7 @@ internal class WebViewPage(
                 lastTouchX = event.x
                 lastTouchY = event.y
                 pageTouched.value = true
+                mutableScroll.value = mutableScroll.value.copy(touched = true)
                 scrollTracker.touched(event.rawY.toDouble())
                 if (isNavigatingHistory) {
                     isNavigatingHistory = false
@@ -799,6 +802,7 @@ internal class WebViewPage(
                 if (pageTouched.value) {
                     touchReleasedAt = SystemClock.uptimeMillis()
                     pageTouched.value = false
+                    mutableScroll.value = mutableScroll.value.copy(touched = false)
                 }
                 scrollTracker.released()
             }
@@ -1010,6 +1014,7 @@ internal class WebViewPage(
         webView = null
         touchReleasedAt = Long.MIN_VALUE
         pageTouched.value = false
+        mutableScroll.value = PageScroll()
         mutableView.value = null
         mainHandler.removeCallbacks(clearHistoryNavigationRunnable)
         isNavigatingHistory = false
@@ -1545,6 +1550,7 @@ internal class WebViewPage(
         if (web !== webView) return
         mutableScrollRevision.value += 1
         lastScrolledAt = SystemClock.uptimeMillis()
+        mutableScroll.value = PageScroll(ROOT_SCROLLER, scrollY.toDouble(), !web.canScrollVertically(1), pageTouched.value)
         val atTop = scrollY <= 1
         if (scrollSource != ROOT_SCROLLER) {
             scrollSource = ROOT_SCROLLER
@@ -1568,6 +1574,7 @@ internal class WebViewPage(
         if (web !== webView) return
         mutableScrollRevision.value += 1
         lastScrolledAt = SystemClock.uptimeMillis()
+        mutableScroll.value = PageScroll(scroll.scroller, scroll.offset, scroll.atEnd, pageTouched.value)
         if (isNavigatingHistory) {
             scrollSource = null
             return
