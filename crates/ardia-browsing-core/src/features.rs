@@ -131,16 +131,6 @@ pub const FEATURES: &[FeatureSpec] = &[
         desktop_only_reason: None,
     },
     FeatureSpec {
-        id: "air_traffic",
-        title: "Air Traffic Control",
-        area: FeatureArea::Browsing,
-        mobile_support: MobileSupport::Automatic,
-        required_capabilities: &[Capability::SharedCore],
-        desktop_setting_key: None,
-        mobile_setting_key: None,
-        desktop_only_reason: None,
-    },
-    FeatureSpec {
         id: "content_blocking",
         title: "Content Blocking",
         area: FeatureArea::Privacy,
@@ -357,7 +347,6 @@ mod tests {
     fn shared_core_features_flow_to_all_platforms() {
         for id in [
             "adaptive_dark",
-            "air_traffic",
             "content_blocking",
             "hidden_elements",
             "reading_list",

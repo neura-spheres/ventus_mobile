@@ -522,6 +522,7 @@ internal fun AppearancePane(browser: Browser, sync: AndroidSync?, open: (Setting
     if (!choice.material) AppearancePreviewCard(choice)
     InterfaceStyleGroup(browser, choice, interfaceStyle)
     if (choice.material && GlassLook.supported) GlassGroup(browser)
+    FontGroup()
     AddressBarGroup()
     ColorGroup(browser, choice, syncEnabled, open)
     SchemeGroup(browser, choice, offersSync = syncEnabled)
@@ -689,6 +690,7 @@ private val openSourceLibraries = listOf(
     Triple("Rust Standard Library", "MIT / Apache-2.0", "https://www.rust-lang.org"),
     Triple("UniFFI", "MPL-2.0", "https://mozilla.github.io/uniffi-rs"),
     Triple("Lucide", "ISC", "https://lucide.dev"),
+    Triple("Google Sans", "OFL-1.1", "https://github.com/googlefonts/googlesans"),
     Triple("Ardia Browser", "Apache-2.0", "https://github.com/ardia-browser/ardia"),
     Triple("SQLite", "Public Domain", "https://www.sqlite.org"),
     Triple("OkHttp", "Apache-2.0", "https://square.github.io/okhttp"),

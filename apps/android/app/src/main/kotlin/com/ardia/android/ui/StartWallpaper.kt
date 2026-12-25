@@ -72,6 +72,9 @@ object Wallpapers {
         "1473448912268-2022ce9509d8",
     )
 
+    /** What a new install shows. */
+    val DEFAULT = nature.first()
+
     private var web: OkHttpClient? = null
     private var kept by mutableStateOf<Pair<String, ImageBitmap>?>(null)
 

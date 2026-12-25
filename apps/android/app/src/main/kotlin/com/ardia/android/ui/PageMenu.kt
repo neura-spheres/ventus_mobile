@@ -1,15 +1,14 @@
 package com.ardia.android.ui
 
+import android.content.ClipDescription
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.PersistableBundle
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.activity.compose.BackHandler
@@ -18,6 +17,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -56,8 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
@@ -83,6 +88,7 @@ import com.ardia.design.Corners
 import com.ardia.design.LocalReduceMotion
 import com.ardia.mobile.Tab
 import com.ardia.mobile.markdownLink
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 fun cleanLink(url: String, clean: (String) -> String = ::cleanUrl): String = runCatching { clean(url) }.getOrDefault(url)
@@ -94,12 +100,15 @@ fun cleanLinkAsMarkdown(url: String, title: String, format: (String, String) -> 
 fun copyLink(context: Context, url: String, isPrivate: Boolean = false, markdownTitle: String? = null) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     val clip = ClipData.newPlainText("Link", if (markdownTitle == null) cleanLink(url) else cleanLinkAsMarkdown(url, markdownTitle))
-    if (isPrivate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = PersistableBundle().apply {
-            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-    }
+    if (isPrivate) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     clipboard.setPrimaryClip(clip)
+}
+
+/** For a password or username: Android then hides it in its preview. */
+internal fun copySecret(context: Context, text: String) {
+    val clip = ClipData.newPlainText("Ventus", text)
+    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
 }
 
 fun shareLink(context: Context, url: String, title: String?) {
@@ -109,6 +118,47 @@ fun shareLink(context: Context, url: String, title: String?) {
         if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, cleanSharedTitle(title))
     }
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+private const val FEEDBACK_MS = 2_000L
+
+/** Filled while the page is bookmarked. Another press takes the bookmark away. */
+@Composable
+private fun BookmarkButton(browser: Browser, url: String, title: String, favicon: String?, enabled: Boolean, tell: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
+    val reduceMotion = LocalReduceMotion.current
+    val scope = rememberCoroutineScope()
+    val pop = remember { Animatable(1f) }
+    val revision by browser.store.bookmarkRevision.collectAsState()
+    var saved by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url, revision) { if (enabled) saved = runCatching { browser.account.isBookmarked(url) }.getOrDefault(saved) }
+    BarIconButton(
+        if (saved) ArdiaSymbols.starFill else ArdiaSymbols.star,
+        if (saved) "Remove from Bookmarks" else "Add to Bookmarks",
+        {
+            val on = !saved
+            saved = on
+            haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+            if (!reduceMotion) {
+                scope.launch {
+                    pop.snapTo(0.6f)
+                    pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+                }
+            }
+            browser.setBookmarked(url, title, favicon, on) { worked ->
+                if (!worked) saved = !on
+                tell(if (!worked) "Couldn’t Change Bookmark" else if (on) "Bookmark Saved" else "Bookmark Removed")
+            }
+        },
+        Modifier.graphicsLayer {
+            scaleX = pop.value
+            scaleY = pop.value
+        },
+        enabled = enabled,
+        tint = if (saved) scheme.primary else scheme.onSurfaceVariant,
+        width = 40.dp,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,6 +180,12 @@ fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
         }
     }
     var feedback by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(feedback) {
+        if (feedback != null) {
+            delay(FEEDBACK_MS)
+            feedback = null
+        }
+    }
     var pane by remember { mutableStateOf(PageMenuPane.Main) }
     var askingTranslate by remember { mutableStateOf(false) }
     val isWeb = com.ardia.browser.BrowserUrl.isWeb(url)
@@ -194,10 +250,7 @@ fun PageMenuSheet(browser: Browser, tab: Tab, page: Page?) {
                             textAlign = TextAlign.Center,
                         )
                     }
-                    BarIconButton(ArdiaSymbols.star, "Add to Bookmarks", {
-                        browser.addBookmark(tab)
-                        feedback = "Bookmark Saved"
-                    }, enabled = !tab.isPrivate, width = 40.dp)
+                    BookmarkButton(browser, url, state.title ?: tab.title, tab.faviconUrl, enabled = isWeb && !tab.isPrivate) { feedback = it }
                     if (state.isLoading) {
                         BarIconButton(ArdiaSymbols.xmark, "Stop Loading", { page?.stop() }, width = 40.dp)
                     } else {

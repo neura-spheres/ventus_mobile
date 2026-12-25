@@ -11,6 +11,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.ardia.browser.Page
+import com.ardia.browser.PageState
 import com.ardia.browser.WebViewPage
 import com.ardia.logins.LoginFillChip
 import com.ardia.logins.LoginSavePrompt
@@ -63,6 +64,13 @@ class PageFrame(context: Context) : FrameLayout(context) {
         get() = gestures.pullToRefresh
         set(value) {
             gestures.pullToRefresh = value
+        }
+
+    /** The color above the page while it is pulled down. */
+    var pullTone: (PageState) -> Int?
+        get() = gestures.pullTone
+        set(value) {
+            gestures.pullTone = value
         }
 
     /** The room the app's own bar takes at the bottom of the page. */

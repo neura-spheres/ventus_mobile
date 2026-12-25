@@ -100,6 +100,7 @@ import com.ardia.android.browse.Browser
 import com.ardia.android.theme.LocalAppDark
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.account.AccountForm
+import com.ardia.design.AppFont
 import com.ardia.design.ArdiaLogoMark
 import com.ardia.design.ArdiaSymbols
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -564,12 +565,12 @@ private fun ColumnScope.DefaultBrowser(advance: () -> Unit) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnboardingLayout.browserWordsGap), horizontalAlignment = Alignment.CenterHorizontally) {
                 Heading(
                     AnnotatedString(if (status.isDefault) "Ventus is your default browser" else "Make Ventus your default browser"),
-                    TextStyle(fontSize = 28.sp, lineHeight = 34.sp),
+                    TextStyle(fontFamily = AppFont.family, fontSize = 28.sp, lineHeight = 34.sp),
                 )
                 Text(
                     if (status.isDefault) "Links from other apps open in Ventus." else "Open links from other apps in Ventus.",
                     modifier = Modifier.fillMaxWidth(),
-                    style = TextStyle(fontSize = 17.sp, lineHeight = 22.sp),
+                    style = TextStyle(fontFamily = AppFont.family, fontSize = 17.sp, lineHeight = 22.sp),
                     color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
@@ -610,12 +611,12 @@ private fun LinkBubble() {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     "The best tapas in Lisbon",
-                    style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(fontFamily = AppFont.family, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
                     color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text("timeout.com", style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp), color = scheme.onSurfaceVariant)
+                Text("timeout.com", style = TextStyle(fontFamily = AppFont.family, fontSize = 12.sp, lineHeight = 16.sp), color = scheme.onSurfaceVariant)
             }
         }
         Box(Modifier.padding(bottom = 26.dp)) {

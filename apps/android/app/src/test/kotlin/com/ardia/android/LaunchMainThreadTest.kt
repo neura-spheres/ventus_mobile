@@ -3,7 +3,6 @@ package com.ardia.android
 import android.app.Application
 import android.content.Context
 import android.os.Looper
-import com.ardia.android.browse.AirTrafficStore
 import com.ardia.android.browse.Browser
 import com.ardia.android.browse.LibrarySection
 import com.ardia.android.browse.SitePermissions
@@ -112,12 +111,12 @@ class LaunchMainThreadTest {
     @Test
     fun damagedFilesNeverStopTheLaunch() {
         File(host.cacheDir, "Blocking/Filters").apply { mkdirs() }.resolve("filters.json").writeText("{ not json")
-        File(host.dataDir, "shared_prefs").apply { mkdirs() }.resolve("${AirTrafficStore.PREFERENCES}.xml").writeText("not xml")
+        File(host.dataDir, "shared_prefs").apply { mkdirs() }.resolve("${SitePermissions.PREFERENCES}.xml").writeText("not xml")
         context.unreadable = PreferencesTelemetryStore.FILE
         app.onCreate()
         val browser = launched()
         assertEquals(null, browser.blocking.lists.state.value.lastUpdated)
-        assertTrue(browser.airTraffic.rules.value.isEmpty())
+        assertTrue(browser.sitePermissions.grants.value.isEmpty())
         assertTrue(browser.blocking.lists.state.value.lists.isNotEmpty())
     }
 

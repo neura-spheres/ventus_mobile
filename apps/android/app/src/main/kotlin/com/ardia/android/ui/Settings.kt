@@ -3,12 +3,10 @@ package com.ardia.android.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -36,13 +34,13 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.LayoutDirection
 import com.ardia.android.ArdiaRustApp
 import com.ardia.android.account.AccountPane
+import com.ardia.android.account.PasswordsPane
 import com.ardia.android.ai.AiNav
 import com.ardia.android.ai.AiPane
 import com.ardia.android.ai.AiProvider
 import com.ardia.android.ai.AiProviderPane
 import com.ardia.android.browse.Browser
 import com.ardia.android.sync.AndroidSync
-import com.ardia.android.sync.SyncSettingsPage
 import com.ardia.android.telemetry.Counted
 import com.ardia.android.telemetry.NativeTelemetry
 import com.ardia.android.telemetry.TelemetryWords
@@ -55,9 +53,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal enum class SettingsPane(val title: String) {
     Root("Settings"),
     Account("Ventus Account"),
-    Sync("Sync With Mac"),
     General("General"),
-    Passwords(PasswordsWords.title),
     Tabs("Tabs"),
     Appearance("Appearance"),
     HomeScreen("Home Screen"),
@@ -65,7 +61,6 @@ internal enum class SettingsPane(val title: String) {
     Search("Search"),
     SearchEngine("Search Engine"),
     CustomSiteSearches(SiteSearchWords.title),
-    AirTraffic("Air Traffic Control"),
     PictureInPicture("Picture in Picture"),
     SiteSettings("Site Settings"),
     FilterLists(FilterListWords.title),
@@ -73,6 +68,7 @@ internal enum class SettingsPane(val title: String) {
     MyFilters(FilterListWords.myFilters),
     Ai("AI"),
     AiProvider("Provider"),
+    Passwords("Passwords"),
     BrowseForMe("Browse for Me"),
     PinchToSummarize("Pinch to Summarize"),
     ClearData("Clear Browsing Data"),
@@ -216,15 +212,11 @@ private fun SettingsDestination(
     select: (SettingsPane) -> Unit,
 ) {
     if (pane == SettingsPane.Root) {
-        SettingsHome(browser, sync, selectedCategory, select)
+        SettingsHome(browser, selectedCategory, select)
         return
     }
     if (pane == SettingsPane.DesignSystem) {
         DesignSystemGallery(back = pop)
-        return
-    }
-    if (pane == SettingsPane.AirTraffic) {
-        AirTrafficPane(browser, onClose = pop)
         return
     }
     SettingsFrame(
@@ -233,10 +225,9 @@ private fun SettingsDestination(
         close = null,
     ) {
         when (pane) {
-            SettingsPane.Account -> AccountPane(browser)
-            SettingsPane.Sync -> sync?.let { Column(Modifier.fillMaxWidth()) { SyncSettingsPage(it) } }
+            SettingsPane.Account -> AccountPane(browser) { push(SettingsPane.Passwords) }
+            SettingsPane.Passwords -> PasswordsPane(browser) { push(SettingsPane.Account) }
             SettingsPane.General -> GeneralPane(browser, push)
-            SettingsPane.Passwords -> PasswordsPane(syncOffered = sync != null, openSync = { push(SettingsPane.Sync) })
             SettingsPane.Tabs -> TabsPane(browser)
             SettingsPane.Appearance -> CompositionLocalProvider(LocalSettingsPush provides push) { AppearancePane(browser, sync, push) }
             SettingsPane.HomeScreen -> HomeScreenPane()
@@ -266,7 +257,7 @@ private fun SettingsDestination(
             SettingsPane.WhatsSent -> WhatsSentPane()
             SettingsPane.AppIcon -> AppIconPane(browser)
             SettingsPane.Debug -> DebugPane(push)
-            SettingsPane.Root, SettingsPane.DesignSystem, SettingsPane.AirTraffic -> Unit
+            SettingsPane.Root, SettingsPane.DesignSystem -> Unit
         }
     }
 }

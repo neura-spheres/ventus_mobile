@@ -16,7 +16,7 @@ Browsing
 - Incognito tabs
 - Bookmarks, reading list, history and downloads
 - Address bar search with a choice of engines, `!bang` shortcuts and your own site searches
-- A home screen with a daily nature photo, clock, search box, recent pages and bookmarks. Choose the wallpaper and what it shows
+- A home screen with a photo, clock, recent pages and bookmarks. Choose the wallpaper and what it shows
 - The address bar at the bottom or the top
 - Reader view, page translation, find in page and dark mode for sites that lack one
 - Picture in Picture and background media controls
@@ -25,8 +25,10 @@ Ventus account
 
 - The same account as Ventus on the desktop
 - Syncs bookmarks and their folders, history, your profile, and the settings both apps share
-- Saves your open tabs, so you can pick them up on another device
+- Shows the tabs open on your other devices, so you can pick them up there
+- Changes arrive within seconds while both devices are open
 - A switch for each kind of data. Incognito tabs are never saved.
+- Syncs passwords if you set it up, locked with a passphrase that never leaves your devices
 
 Blocking
 
@@ -56,8 +58,7 @@ Foldables
 
 The browser builds and its Rust tests pass. These parts are not finished:
 
-- Ventus on the desktop doesn't save or show open tabs yet. Phones and tablets share theirs already.
-- Passwords are not part of the Ventus account. Filling them in still needs the older folder sync, which works with Ardia for Mac.
+- Filling in passwords needs a recent Android System WebView. On older ones you can still copy them from Settings.
 - Talk to Me, which reads answers aloud, is left out of the released app for now.
 
 ## Building
@@ -94,7 +95,7 @@ docs/                   Building, architecture and releases
 
 ## Privacy
 
-Tabs, history, bookmarks and settings are stored on the phone. If you sign in to a Ventus account, the kinds of data you leave switched on are also saved to the Ventus database, where only your account is meant to reach them. They are encrypted on the way there but, unlike in folder sync, not end to end. Android backup is turned off for the app, so they are not copied to your Google account.
+Tabs, history, bookmarks and settings are stored on the phone. If you sign in to a Ventus account, the kinds of data you leave switched on are also saved to the Ventus database, where only your account is meant to reach them. They are encrypted on the way there but not end to end. Passwords are the exception: they sync only after you choose a passphrase, and are locked with it on your device, so the database can't read them. If you forget it, nobody can recover it. Android backup is turned off for the app, so they are not copied to your Google account.
 
 Some features send data to other companies when you use them:
 

@@ -61,6 +61,9 @@ import com.ardia.android.theme.LocalSyncedLook
 import com.ardia.android.theme.themeAt
 import com.ardia.android.theme.schemeFor
 import com.ardia.android.theme.usesWallpaper
+import android.content.Context
+import androidx.core.content.edit
+import com.ardia.design.AppFont
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.LookRgb
 import com.ardia.design.ProfileLook
@@ -334,6 +337,28 @@ private fun StyleThumb(id: String, scheme: ColorScheme, swatch: Color) {
         ) {
             Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(barFill))
         }
+    }
+}
+
+/** Which font the app's own text uses. */
+internal object FontChoice {
+    private const val GOOGLE_SANS = "google_sans"
+
+    fun load(context: Context) {
+        AppFont.googleSans = context.getSharedPreferences(GlassLook.FILE, Context.MODE_PRIVATE).getBoolean(GOOGLE_SANS, true)
+    }
+
+    fun choose(context: Context, googleSans: Boolean) {
+        AppFont.googleSans = googleSans
+        context.getSharedPreferences(GlassLook.FILE, Context.MODE_PRIVATE).edit { putBoolean(GOOGLE_SANS, googleSans) }
+    }
+}
+
+@Composable
+internal fun FontGroup() {
+    val context = LocalContext.current
+    SettingsGroup(footer = "Websites keep their own fonts.") {
+        item { SettingsPickerRow("Font", listOf(true to "Google Sans", false to "System"), AppFont.googleSans) { FontChoice.choose(context, it) } }
     }
 }
 

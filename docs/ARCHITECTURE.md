@@ -25,7 +25,7 @@ Each area has its own package under `com.ardia.android`. The main ones are:
 | `ui` | Address field, bottom bar, tab deck, library and settings |
 | `reading` | Reader view, page summaries and Browse for Me |
 | `account` | Ventus account: sign-in, profile and account sync |
-| `sync` | Folder sync: pairing, folders and Google Drive |
+| `sync` | Folder sync, not offered in the app: pairing, folders and Google Drive |
 | `system` | Widgets, Quick Settings tiles and incoming links |
 | `telemetry` | Usage reporting from Ardia. It has no address to send to, so it stays off. |
 | `update` | Update checks in builds distributed outside Google Play |
@@ -70,24 +70,30 @@ The `account` package keeps the phone in step with the Ventus account. It uses t
 | File | Purpose |
 | --- | --- |
 | `VentusCloud.kt` | Requests: sign-in, reading and saving records, photo uploads |
+| `VentusLive.kt` | The open connection that hears about changes as they are saved |
 | `VentusAccount.kt` | Decides when to sync, and applies the result to the phone |
 | `CloudMerge.kt` | Record formats and merge rules. No Android code, so it is easy to test. |
+| `PasswordVault.kt` | The locked format passwords are synced in. No Android code either. |
+| `AccountPasswords.kt` | Keeps the unlocked list on the phone and hands it to password filling |
 | `GoogleSignIn.kt` | Sign-in with Google through the browser |
-| `AccountPane.kt` | The account screens |
+| `AccountPane.kt`, `PasswordsPane.kt` | The account and password screens |
 
-A sync reads the saved record, merges it with what is on the phone and writes the result back. The write is refused if another device saved in the meantime, and then the phone reads and merges again. Changes on the phone are sent a few seconds after they happen. While the app is open it also checks for changes every five minutes, and a sync that fails is tried again after 20 seconds.
+While the app is open, one connection tells the phone about each change as it is saved. It closes shortly after the app goes to the background. Changes made on the phone are merged with the last copy heard and saved over exactly that copy, so a save is refused if another device was faster, and then merged again. Nothing is sent when the merge changes nothing.
 
 - **Bookmarks and history** merge item by item. Deletions are recorded, so an old copy on another device can't bring an item back.
 - **Settings** cover the theme, search engine and search suggestions. Other desktop settings in the same record are left as they were.
-- **Open tabs** are stored per device under `users/{id}/sync/tabs`. A device only changes its own entry, sends at most 200 web pages and never sends incognito tabs. An entry that hasn't changed for 90 days is removed.
+- **Open tabs** are stored per device. A device only changes its own entry, sends at most 200 web pages and never sends incognito tabs. An entry that hasn't changed for 90 days is removed. The newest page visits travel with the tabs, because saving the whole history for each page would use up the database's free plan.
+- **Passwords** are locked on the device with a key made from the user's passphrase.
 
-Desktop reads the same records, so a change to a format has to be made in both apps.
+Desktop reads the same records, so a change to a format has to be made in both apps. `docs/SYNC.md` in the [desktop repository](https://github.com/neura-spheres/Ventus) describes every record, the password format, how often each is saved and the database's access rules.
+
+`VentusLiveTest` needs a local stand-in for the account service and the database. Start the Firebase emulators for the project `demo-ventus`, with accounts on port 9399 and Firestore on port 8380, then run the tests with `VENTUS_TEST_SYNC=1`. A debug build made with `-PventusStandIn=<address>` uses the same stand-in.
 
 ## Folder sync
 
 This is the sync that came with Ardia. It has no server. Each device writes encrypted change logs to a shared folder or to the app's private area in Google Drive, and reads the logs of the others. [crates/ardia-sync-merge](../crates/ardia-sync-merge/README.md) describes how conflicts are settled and tested.
 
-It works with Ardia for Mac and is separate from the Ventus account.
+It works with Ardia for Mac and is separate from the Ventus account. The app no longer offers it: `ardia_sync_offered` in the app's `strings.xml` is off and its settings page is gone. The code stays because tabs, the library and spaces are built on its types.
 
 ## Where the code comes from
 

@@ -1,5 +1,6 @@
 package com.ardia.android.account
 
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -8,6 +9,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -31,17 +33,27 @@ class VentusCloudTest {
                 path.endsWith("/token") -> json(400, """{"error":{"message":"TOKEN_EXPIRED"}}""")
                 request.getHeader("Authorization") != "Bearer id" -> json(401, "{}")
                 request.method == "GET" -> documents[path]?.let { json(200, it.toString()) } ?: json(404, "{}")
-                else -> save(path, request, body)
+                else -> save(path, body)
             }
         }
 
-        private fun save(path: String, request: RecordedRequest, body: JSONObject): MockResponse {
-            val old = documents[path]
-            val version = request.requestUrl!!.queryParameter("currentDocument.updateTime")
-            if (request.requestUrl!!.queryParameter("currentDocument.exists") == "false" && old != null) return json(409, """{"error":{"status":"ALREADY_EXISTS"}}""")
-            if (version != null && old?.optString("updateTime") != version) return json(400, """{"error":{"status":"FAILED_PRECONDITION"}}""")
+        private fun save(path: String, body: JSONObject): MockResponse {
+            if (path.endsWith(":commit")) return commit(body.getJSONArray("writes").getJSONObject(0))
             documents[path] = body.put("updateTime", "2026-01-01T00:00:00.00000${changes++}Z")
             return json(200, body.toString())
+        }
+
+        private fun commit(write: JSONObject): MockResponse {
+            val update = write.getJSONObject("update")
+            val path = "/v1/" + update.getString("name")
+            val old = documents[path]
+            val condition = write.getJSONObject("currentDocument")
+            val version = condition.optString("updateTime").ifEmpty { null }
+            if (condition.opt("exists") == false && old != null) return json(409, """{"error":{"status":"ALREADY_EXISTS"}}""")
+            if (version != null && (old == null || Instant.parse(old.optString("updateTime")) != Instant.parse(version))) return json(400, """{"error":{"status":"FAILED_PRECONDITION"}}""")
+            val time = "2026-01-01T00:00:00.00000${changes++}Z"
+            documents[path] = update.put("updateTime", time)
+            return json(200, """{"writeResults":[{"updateTime":"$time"}]}""")
         }
 
         private fun json(status: Int, body: String) = MockResponse().setResponseCode(status).setBody(body)
@@ -76,12 +88,12 @@ class VentusCloudTest {
         val session = cloud.signIn("a@b.co", "right")
         val empty = cloud.read(session, "tabs")
         assertNull(empty.version)
-        assertTrue(cloud.write(session, "tabs", "first", over = empty))
-        assertFalse("another device saved first", cloud.write(session, "tabs", "lost", over = empty))
+        assertNotNull(cloud.write(session, "tabs", "first", over = empty))
+        assertNull("another device saved first", cloud.write(session, "tabs", "lost", over = empty))
         val first = cloud.read(session, "tabs")
         assertEquals("first", first.data)
-        assertTrue(cloud.write(session, "tabs", "second", over = first))
-        assertFalse(cloud.write(session, "tabs", "lost", over = first))
+        assertNotNull(cloud.write(session, "tabs", "second", over = first))
+        assertNull(cloud.write(session, "tabs", "lost", over = first))
         assertEquals("second", cloud.read(session, "tabs").data)
         val saved = service.documents.getValue("/v1/projects/ventus-test/databases/(default)/documents/users/u1/sync/tabs").getJSONObject("fields")
         assertEquals("second", saved.getJSONObject("data").getString("stringValue"))

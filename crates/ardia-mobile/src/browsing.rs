@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use ardia_browsing_core::adaptive_dark::SiteChoice;
-use ardia_browsing_core::air_traffic::LinkCondition;
 use ardia_mobile_store::hidden_elements::HiddenElement;
 use ardia_mobile_store::now_ms;
 use ardia_mobile_store::reading_list::ReadingItem;
@@ -10,8 +9,6 @@ use ardia_omnibox::safety::{UrlKind, UrlSource, validate_external_url};
 use crate::core::{Core, Inner, Tabs, TabsChange};
 use crate::error::{CoreError, CoreResult, InvalidReason};
 use crate::library::Settings;
-
-pub const MOST_LINK_RULES: usize = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AdaptiveDarkChoice {
@@ -36,60 +33,11 @@ pub struct AdaptiveDarkSite {
     pub on: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum LinkRuleCondition {
-    Any,
-    Site { host: String },
-    Pattern { pattern: String },
-    Contains { text: String },
-    Equals { text: String },
-}
-
-impl From<LinkRuleCondition> for LinkCondition {
-    fn from(condition: LinkRuleCondition) -> Self {
-        match condition {
-            LinkRuleCondition::Any => Self::Any,
-            LinkRuleCondition::Site { host } => Self::Site(host),
-            LinkRuleCondition::Pattern { pattern } => Self::Pattern(pattern),
-            LinkRuleCondition::Contains { text } => Self::Contains(text),
-            LinkRuleCondition::Equals { text } => Self::Equals(text),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct LinkRule {
-    pub id: String,
-    pub enabled: bool,
-    pub condition: LinkRuleCondition,
-}
-
 pub(crate) fn web_page_url(url: &str) -> Option<String> {
     validate_external_url(url, UrlSource::Page)
         .ok()
         .filter(|validated| validated.kind == UrlKind::Web)
         .map(|validated| validated.url)
-}
-
-#[uniffi::export]
-#[must_use]
-pub fn match_air_traffic_rule(rules: Vec<LinkRule>, href: String) -> Option<String> {
-    let href = web_page_url(&href)?;
-    rules
-        .into_iter()
-        .take(MOST_LINK_RULES)
-        .filter(|rule| rule.enabled)
-        .find(|rule| {
-            let condition = LinkCondition::from(rule.condition.clone());
-            condition.is_valid() && condition.matches(&href)
-        })
-        .map(|rule| rule.id)
-}
-
-#[uniffi::export]
-#[must_use]
-pub fn link_rule_problem(condition: LinkRuleCondition) -> Option<String> {
-    LinkCondition::from(condition).problem().map(str::to_owned)
 }
 
 #[uniffi::export]

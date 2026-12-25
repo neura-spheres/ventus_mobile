@@ -94,7 +94,7 @@ import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
 import com.ardia.design.LocalReduceMotion
 
-private val LEAD = MaterialType.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp)
+private val LEAD get() = MaterialType.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp)
 private const val MOST_SOURCES = 8
 
 /** The page Browse for Me writes, over whatever was open before. Searching again keeps the earlier page to step back to. */

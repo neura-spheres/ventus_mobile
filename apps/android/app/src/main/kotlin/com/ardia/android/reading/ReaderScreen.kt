@@ -64,6 +64,7 @@ import com.ardia.android.ui.Bar
 import com.ardia.android.ui.BarIconButton
 import com.ardia.android.ui.Symbol
 import com.ardia.browser.ReadableContent
+import com.ardia.design.AppFont
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
 import com.ardia.design.Radius
@@ -134,12 +135,12 @@ fun ReaderScreen(session: PageReader, reading: Reading) {
             when (phase) {
                 PageReader.Phase.Reading -> Centered {
                     CircularProgressIndicator(Modifier.size(28.dp), color = ink.secondary, strokeWidth = 2.5.dp)
-                    Text(ReaderWords.loading, style = TextStyle(fontSize = 17.sp), color = ink.secondary)
+                    Text(ReaderWords.loading, style = TextStyle(fontFamily = AppFont.family, fontSize = 17.sp), color = ink.secondary)
                 }
                 is PageReader.Phase.Failed -> Centered {
                     Symbol(ArdiaSymbols.docPlaintext, size = 40.dp, tint = ink.secondary)
-                    Text(ReaderWords.noArticle, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold), color = ink.ink)
-                    Text(phase.message, style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp), color = ink.secondary)
+                    Text(ReaderWords.noArticle, style = TextStyle(fontFamily = AppFont.family, fontSize = 20.sp, fontWeight = FontWeight.SemiBold), color = ink.ink)
+                    Text(phase.message, style = TextStyle(fontFamily = AppFont.family, fontSize = 15.sp, lineHeight = 20.sp), color = ink.secondary)
                     FilledTonalButton(onClick = session::retry) { Text(ReaderWords.tryAgain) }
                 }
                 is PageReader.Phase.Ready -> Article(phase.content, session.title, look, ink)
@@ -202,7 +203,7 @@ private fun Article(content: ReadableContent, fallbackTitle: String, look: Reade
     val family = if (look.serif) FontFamily.Serif else FontFamily.SansSerif
     val title = size * ReaderLayout.TITLE_SCALE
     val body = TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = (size * ReaderLayout.LINE_HEIGHT).sp, letterSpacing = 0.sp)
-    val secondary = TextStyle(fontSize = 15.sp, lineHeight = 20.sp)
+    val secondary = TextStyle(fontFamily = AppFont.family, fontSize = 15.sp, lineHeight = 20.sp)
     SelectionContainer {
         Column(
             Modifier

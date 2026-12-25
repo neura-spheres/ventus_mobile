@@ -1,5 +1,6 @@
 package com.ardia.android.ui
 
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -417,7 +418,11 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
                     )
                 }
                 if (!incognito && typed.isBlank() && searchScope == null && pinnedTiles.isEmpty() && favorites.isNotEmpty()) {
-                    FavoriteGrid(favorites, scheme.surfaceContainerHigh, scheme.onSurface, Modifier.padding(start = Spacing.page, end = Spacing.page, top = Spacing.tight, bottom = Spacing.tight)) { browser.go(it.url, TabOrigin.TYPED) }
+                    // The tiles lie on this panel, not on the page: glass of their own would show the page as if the panel weren't there.
+                    val plate = glassLift(scheme.surfaceContainerHigh)
+                    CompositionLocalProvider(LocalGlass provides null) {
+                        FavoriteGrid(favorites, plate, scheme.onSurface, Modifier.padding(start = Spacing.page, end = Spacing.page, top = Spacing.tight, bottom = Spacing.tight)) { browser.go(it.url, TabOrigin.TYPED) }
+                    }
                 }
                 if (typed.isNotBlank() && searchScope == null) {
                     BrowseForMeRow(
@@ -585,6 +590,8 @@ private fun readClipboardQuery(context: android.content.Context): String? {
     val manager = context.getSystemService(ClipboardManager::class.java) ?: return null
     val clip = runCatching { manager.primaryClip }.getOrNull() ?: return null
     if (clip.itemCount <= 0) return null
+    // A copied password is never shown here.
+    if (clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return null
     val text = runCatching { clip.getItemAt(0).coerceToText(context)?.toString() }.getOrNull()?.trim() ?: return null
     if (text.isEmpty() || text.length > MAX_PASTE_LENGTH) return null
     return text.replace('\n', ' ').replace('\r', ' ')

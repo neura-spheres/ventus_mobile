@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ardia.android.browse.Browser
+import com.ardia.android.core.CoreStore
 import com.ardia.android.browse.LibrarySection
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
@@ -66,12 +67,12 @@ data class StartPreferences(
     val history: Boolean = true,
     val home: HomeBehavior = HomeBehavior.StartPage,
     val backdrop: String? = null,
-    val wallpaper: String = Wallpapers.DAILY,
+    val wallpaper: String = Wallpapers.DEFAULT,
     val clock: Boolean = true,
-    val clockStyle: ClockStyle = ClockStyle.Serif,
+    val clockStyle: ClockStyle = ClockStyle.Bold,
     val date: Boolean = true,
     val greeting: Boolean = true,
-    val search: Boolean = true,
+    val search: Boolean = false,
 ) {
     val backdropPreset: ProfileLook.Preset? get() = backdrop?.let { key -> ProfileLook.Preset.entries.firstOrNull { it.key == key } }
 
@@ -95,12 +96,12 @@ data class StartPreferences(
             home = HomeBehavior.of(preferences.getString(HOME, null)),
             backdrop = preferences.getString(BACKDROP, null)?.takeIf { key -> ProfileLook.Preset.entries.any { it.key == key } },
             // Someone who picked a color before there were wallpapers keeps it.
-            wallpaper = preferences.getString(WALLPAPER, null)?.takeIf(Wallpapers::known) ?: if (preferences.getString(BACKDROP, null) != null) Wallpapers.NONE else Wallpapers.DAILY,
+            wallpaper = preferences.getString(WALLPAPER, null)?.takeIf(Wallpapers::known) ?: if (preferences.getString(BACKDROP, null) != null) Wallpapers.NONE else Wallpapers.DEFAULT,
             clock = preferences.getBoolean(CLOCK, true),
             clockStyle = ClockStyle.of(preferences.getString(CLOCK_STYLE, null)),
             date = preferences.getBoolean(DATE, true),
             greeting = preferences.getBoolean(GREETING, true),
-            search = preferences.getBoolean(SEARCH, true),
+            search = preferences.getBoolean(SEARCH, false),
         )
     }
 }
@@ -222,14 +223,19 @@ internal fun rememberShelfLinks(browser: Browser, enabled: Boolean, section: Lib
             when (section) {
                 LibrarySection.ReadingList -> ReadingListActions.load(browser.store, unreadOnly = true, limit = StartShelfItems.READING_LOADED)
                     .orEmpty().map { StartLink(it.url, it.title) }
-                LibrarySection.Bookmarks -> browser.store.bookmarks.children(null, null)
-                    .filter { it.kind == BookmarkKind.BOOKMARK }.mapNotNull { item -> item.url?.let { StartLink(it, item.title) } }
+                LibrarySection.Bookmarks -> bookmarkLinks(browser.store)
                 else -> browser.store.history.page(null, "", StartShelfItems.HISTORY_LOADED, null).map { StartLink(it.url, it.title) }
             }
         }.getOrDefault(emptyList())
         links = StartShelfItems.links(synced + loaded)
     }
     return if (enabled) links else emptyList()
+}
+
+/** Every bookmark: first the ones outside folders, then folder by folder. */
+private suspend fun bookmarkLinks(store: CoreStore, folder: String? = null): List<StartLink> {
+    val (folders, bookmarks) = store.bookmarks.children(null, folder).partition { it.kind == BookmarkKind.FOLDER }
+    return bookmarks.mapNotNull { item -> item.url?.let { StartLink(it, item.title) } } + folders.flatMap { bookmarkLinks(store, it.id) }
 }
 
 @Composable

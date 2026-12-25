@@ -63,10 +63,7 @@ pub use crate::appearance::{
     StoredStop, StoredTheme, ThemeDrawing, ThemeEdit, edit_theme, own_theme, preset_theme,
     read_theme, space_theme, starting_theme, theme_texture_tile, with_preset_theme,
 };
-pub use crate::browsing::{
-    AdaptiveDarkChoice, AdaptiveDarkSite, HiddenElements, LinkRule, LinkRuleCondition, ReadingList,
-    link_rule_problem, match_air_traffic_rule,
-};
+pub use crate::browsing::{AdaptiveDarkChoice, AdaptiveDarkSite, HiddenElements, ReadingList};
 pub use crate::cancel::CancelToken;
 pub use crate::capabilities::{
     MobileCapabilitySupport, MobileCommandCheck, MobilePluginCapabilityInfo,

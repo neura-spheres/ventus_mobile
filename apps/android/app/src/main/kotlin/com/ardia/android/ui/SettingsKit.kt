@@ -80,7 +80,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ardia.android.theme.MaterialType
 import com.ardia.design.ArdiaSymbols
-import com.ardia.design.BadgePalette
 import com.ardia.design.Corners
 import com.ardia.design.LocalReduceMotion
 import com.ardia.design.Spacing
@@ -98,9 +97,6 @@ internal object SettingsLayout {
     val swatchRing = 2.dp
     val swatchGap = 2.5.dp
 }
-
-
-internal typealias SettingsBadgeTints = BadgePalette
 
 internal enum class SettingsPaneSide { Single, List, Detail }
 
@@ -254,14 +250,6 @@ internal fun SettingsIconBadge(vector: ImageVector) {
         contentAlignment = Alignment.Center,
     ) {
         Symbol(vector, size = SettingsLayout.badgeIcon, tint = scheme.onSurface)
-    }
-}
-
-@Composable
-internal fun SettingsHeroTile(vector: ImageVector, side: Dp = SettingsLayout.heroTile) {
-    val scheme = MaterialTheme.colorScheme
-    Box(Modifier.size(side).clip(Corners.field).background(scheme.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-        Symbol(vector, size = side * 0.52f, tint = scheme.primary)
     }
 }
 

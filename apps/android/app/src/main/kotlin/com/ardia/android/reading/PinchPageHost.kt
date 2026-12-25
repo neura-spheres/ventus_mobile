@@ -7,16 +7,19 @@ import android.view.MotionEvent
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ardia.phone.PageFrame
 import com.ardia.browser.BrowserUrl
 import com.ardia.browser.Page
 import com.ardia.browsing.PagePinch
+import com.ardia.android.ui.tone
 import com.ardia.phone.PagePinchWatcher
 
 @SuppressLint("ViewConstructor")
@@ -74,6 +77,7 @@ class PinchFrame(context: Context, private val reading: Reading) : FrameLayout(c
 @Composable
 fun PinchPageHost(page: Page, reading: Reading, swipeMode: String, onSwipedPastBack: () -> Unit, modifier: Modifier = Modifier.fillMaxSize()) {
     val view by page.view.collectAsState()
+    val surface = MaterialTheme.colorScheme.surface.toArgb()
     LaunchedEffect(page, reading) {
         page.state.collect { reading.sawPage(page.id, it.url, it.isLoading) }
     }
@@ -86,6 +90,7 @@ fun PinchPageHost(page: Page, reading: Reading, swipeMode: String, onSwipedPastB
                 this.swipeMode = swipeMode
                 this.onSwipedPastBack = onSwipedPastBack
                 pullToRefresh = true
+                pullTone = { it.tone() ?: surface }
                 show(view)
             }
         },

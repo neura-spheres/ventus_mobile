@@ -14,14 +14,16 @@ class StartPreferencesTest {
     private val preferences = MemorySharedPreferences()
 
     @Test
-    fun aFreshInstallShowsEverythingOverTheDailyPhoto() {
+    fun aFreshInstallShowsItsShelvesUnderABoldClock() {
         val shown = StartPreferencesStore(preferences).current.value
         assertEquals(StartPreferences(), shown)
         assertTrue(shown.readingList && shown.bookmarks && shown.history)
         assertEquals(HomeBehavior.StartPage, shown.home)
         assertNull(shown.backdropPreset)
-        assertEquals(Wallpapers.DAILY, shown.wallpaper)
-        assertTrue(shown.clock && shown.date && shown.greeting && shown.search)
+        assertEquals(Wallpapers.nature.first(), shown.wallpaper)
+        assertTrue(shown.clock && shown.date && shown.greeting)
+        assertEquals(ClockStyle.Bold, shown.clockStyle)
+        assertFalse("the address bar is right there", shown.search)
     }
 
     @Test
@@ -69,9 +71,9 @@ class StartPreferencesTest {
     }
 
     @Test
-    fun everythingOnTheHomeScreenCanBeTurnedOff() {
+    fun everyChoiceForTheHomeScreenIsKept() {
         val store = StartPreferencesStore(preferences)
-        store.update { it.copy(readingList = false, bookmarks = false, history = false, clock = false, clockStyle = ClockStyle.Mono, date = false, greeting = false, search = false, wallpaper = Wallpapers.NONE) }
+        store.update { it.copy(readingList = false, bookmarks = false, history = false, clock = false, clockStyle = ClockStyle.Mono, date = false, greeting = false, search = true, wallpaper = Wallpapers.NONE) }
         assertEquals(store.current.value, StartPreferencesStore(preferences).current.value)
     }
 

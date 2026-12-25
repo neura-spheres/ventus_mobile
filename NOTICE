@@ -20,6 +20,9 @@ Ventus Mobile includes or uses third-party work under its own licenses, includin
 - liquid-dom by Andras Prifer (MIT, see third_party/liquid-dom/LICENSE), https://github.com/AndrewPrifer/liquid-dom:
   the glass effects in LiquidGlass.kt and GlassEffects.kt, in packages/phone/android/src/main/java/com/ardia/phone, are
   ports of its shader
+- Google Sans by The Google Sans Project Authors (SIL Open Font License 1.1, see third_party/google-sans/OFL.txt),
+  https://github.com/googlefonts/googlesans, reduced to the letters of European languages, in
+  packages/phone/android/ardia-design/src/main/res/font/google_sans.ttf
 - The Public Suffix List (MPL-2.0), https://publicsuffix.org, in
   packages/phone/android/src/main/resources/com/ardia/blocking/public_suffix_list.dat
 - The filter list catalog, based on the one in uBlock Origin, https://github.com/gorhill/uBlock. The app downloads the

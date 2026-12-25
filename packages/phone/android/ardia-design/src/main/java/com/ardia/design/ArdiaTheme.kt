@@ -64,14 +64,14 @@ fun ArdiaTheme(
         LocalReduceTransparency provides reduceTransparency,
         LocalIncreasedContrast provides (increasedContrast ?: systemContrast),
     ) {
-        MaterialTheme(colorScheme = colors, typography = ArdiaMaterial.typography) {
+        MaterialTheme(colorScheme = colors, typography = remember(AppFont.googleSans) { ArdiaMaterial.typography }) {
             CompositionLocalProvider(LocalContentColor provides SystemPalette.label.resolve(darkTheme), content = content)
         }
     }
 }
 
 object ArdiaMaterial {
-    val typography = Typography(
+    val typography get() = Typography(
         displayLarge = ArdiaType.largeTitle,
         displayMedium = ArdiaType.largeTitle,
         displaySmall = ArdiaType.title,

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.Log
 import com.ardia.android.core.CoreStore
 import com.ardia.android.core.ExpoDatabase
+import com.ardia.android.system.IncomingLinks
 import com.ardia.android.telemetry.Counted
 import com.ardia.android.telemetry.NativeTelemetry
 import com.ardia.mobile.CachedSyncView
@@ -678,6 +679,8 @@ class AndroidSync(
     }
 
     private fun disconnectLogins() {
+        // The Ventus account looks after the passwords then.
+        if (!IncomingLinks.syncOffered(app)) return
         loginLink?.forget()
         loginLink = null
         loginController = null

@@ -158,8 +158,6 @@ val sharePhoneSources = tasks.register<SharePhoneSources>("sharePhoneSources") {
             "sync/SyncJoin.kt",
             "sync/core/RecoveryPhrase.kt",
             "sync/core/Wordlist.kt",
-            "settings/SyncCodeReading.kt",
-            "settings/SyncCodeCamera.kt",
             "chatgpt/ChatGPTAuth.kt",
             "chatgpt/ChatGPTResponses.kt",
             "research/EarListening.kt",
@@ -251,6 +249,9 @@ android {
             require(value.matches(Regex("[A-Za-z0-9_.:-]*"))) { "$name in cloud.env has characters that do not belong there" }
             buildConfigField("String", field, "\"$value\"")
         }
+        // -PventusStandIn=<host> points a debug build at the Firebase emulators on that computer.
+        val standIn = if (releaseTarget) "" else providers.gradleProperty("ventusStandIn").getOrElse("")
+        buildConfigField("String", "VENTUS_STAND_IN", "\"$standIn\"")
         manifestPlaceholders["ardiaLabel"] = if (releaseTarget) "Ventus" else "@string/app_name"
         minSdk = 29
         targetSdk = 36
@@ -343,11 +344,6 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.google.android.gms:play-services-auth:21.5.1")
     implementation("androidx.glance:glance-appwidget:1.2.0")
-    implementation("androidx.camera:camera-core:1.6.0")
-    implementation("androidx.camera:camera-camera2:1.6.0")
-    implementation("androidx.camera:camera-lifecycle:1.6.0")
-    implementation("androidx.camera:camera-view:1.6.0")
-    implementation("com.google.zxing:core:3.5.4")
     implementation(project(":design"))
     implementation(project(":engine"))
     implementation(project(":ardia-mobile"))

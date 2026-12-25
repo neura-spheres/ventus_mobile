@@ -12,7 +12,6 @@
 #![allow(clippy::missing_errors_doc)]
 
 pub mod adaptive_dark;
-pub mod air_traffic;
 pub mod archive;
 pub mod bookmarks;
 pub mod capabilities;

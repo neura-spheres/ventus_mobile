@@ -3,10 +3,7 @@ package com.ardia.phone
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.os.Build
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -19,7 +16,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.ardia.browser.Page
 import com.ardia.browser.PageState
-import com.ardia.browser.R
 import com.ardia.browser.TouchScrollers
 import com.ardia.browsing.PageSwipe
 import com.ardia.browsing.PullToRefreshRules
@@ -110,7 +106,7 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
     private val backTarget = Target(context)
     private val forwardTarget = Target(context)
     private val pageShade = View(context).apply { setBackgroundColor(Color.BLACK); alpha = 0f; visibility = View.GONE }
-    private val indicator = RefreshIndicator(context)
+    private val curtain = PullCurtain(context)
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     var mode: SwipeMode = SwipeMode.Edges
@@ -140,7 +136,6 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
     private var direction: SwipeDirection? = null
     private var progress = 0f
     private var pull = 0f
-    private var crossed = false
     private var busy = false
     private var settling: SwipeSettle? = null
     private var settle: Job? = null
@@ -151,8 +146,7 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         owner.addView(backTarget, 0, match)
         owner.addView(pageShade, FrameLayout.LayoutParams(match))
         owner.addView(forwardTarget, FrameLayout.LayoutParams(match))
-        val side = (INDICATOR_DP * density).toInt()
-        owner.addView(indicator, FrameLayout.LayoutParams(side, side))
+        owner.addView(curtain, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, curtain.heightPx))
         forwardTarget.elevation = 12 * density
         reset()
     }
@@ -162,10 +156,8 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
             view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, width, height)
         }
-        val side = (INDICATOR_DP * density).toInt()
-        indicator.measure(View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY))
-        val left = (width - side) / 2
-        indicator.layout(left, pageTop, left + side, pageTop + side)
+        curtain.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(curtain.heightPx, View.MeasureSpec.EXACTLY))
+        curtain.layout(0, pageTop, width, pageTop + curtain.heightPx)
     }
 
     fun intercepts(event: MotionEvent): Boolean {
@@ -297,7 +289,7 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
                 decided = PageDragDecision.Decided(PageDragDecision.Drag.Pull, null)
                 activationX = event.x - downX
                 activationY = event.y - downY
-                beginPull()
+                beginPull(current)
                 return true
             }
         }
@@ -443,48 +435,51 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         }
     }
 
-    private fun beginPull() {
+    private fun beginPull(current: Page) {
+        settle?.cancel()
+        stopAnimation()
         busy = true
-        crossed = false
-        indicator.visibility = View.VISIBLE
-        indicator.refreshing = false
+        curtain.begin(pullTone(current.state.value) ?: surface())
         showPull(0f)
     }
 
     private fun followPull(pulledDp: Float) {
         showPull(PullToRefreshRules.distance(pulledDp))
         val past = PullToRefreshRules.triggers(pull)
-        if (past && !crossed) HapticChoices.constantFor("thresholdArm", Build.VERSION.SDK_INT)?.let(owner::performHapticFeedback)
-        crossed = past
+        if (past && !curtain.armed) HapticChoices.constantFor("thresholdArm", Build.VERSION.SDK_INT)?.let(owner::performHapticFeedback)
+        curtain.armed = past
     }
 
     private fun showPull(distance: Float) {
         pull = distance
         host.translationY = distance * density
-        indicator.translationY = (distance - PullToRefreshRules.HOLD_DP) / 2f * density + 8 * density
-        indicator.turn = (distance / PullToRefreshRules.TRIGGER_DP).coerceIn(0f, 1f)
-        indicator.alpha = if (indicator.refreshing) 1f else (distance / PullToRefreshRules.TRIGGER_DP).coerceIn(0.2f, 1f)
-        if (distance <= 0.5f && !indicator.refreshing) indicator.visibility = View.INVISIBLE else indicator.visibility = View.VISIBLE
+        curtain.distance = distance
     }
 
     private fun finishPull(current: Page?) {
         val state = current?.state?.value
         if (current == null || state == null || state.isLoading || !PullToRefreshRules.triggers(pull)) {
-            animate(pull, 0f, PageSettle.pull.durationMillis, ::showPull, PageSettle.pull.interpolator) { reset() }
+            curtain.armed = false
+            closePull()
             return
         }
-        indicator.refreshing = true
+        curtain.load()
         current.reload()
-        animate(pull, PullToRefreshRules.HOLD_DP, PageSettle.pull.durationMillis, ::showPull, PageSettle.pull.interpolator) {}
+        animate(pull, PullToRefreshRules.HOLD_DP, PageSettle.hold.durationMillis, ::showPull, PageSettle.hold.interpolator) {}
         settle = scope.launch {
+            val shown = launch { delay(SHORTEST_RELOAD_MILLIS) }
             val ended = current.state.awaitPullReload(state)
             if (ended == PullEnd.TimedOut && !current.isPrivate) {
                 PendingCounts.counter(context.applicationContext, "pull_refresh_timeouts")()
             }
-            indicator.refreshing = false
-            animate(pull, 0f, PageSettle.pull.durationMillis, ::showPull, PageSettle.pull.interpolator) { reset() }
+            // A page that is back at once would only make the ring flicker.
+            shown.join()
+            curtain.close()
+            closePull()
         }
     }
+
+    private fun closePull() = animate(pull, 0f, PageSettle.pull.durationMillis, ::showPull, PageSettle.pull.interpolator) { reset() }
 
     private fun stopAnimation() {
         animation?.apply {
@@ -523,11 +518,13 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         backTarget.visibility = View.GONE
         forwardTarget.visibility = View.GONE
         pageShade.visibility = View.GONE
-        indicator.refreshing = false
-        indicator.visibility = View.INVISIBLE
+        curtain.reset()
     }
 
     var surfaceColor: Int? = null
+
+    /** The color above a page that is pulled down: the one the app shows around the page. */
+    var pullTone: (PageState) -> Int? = { it.themeColor ?: it.backgroundColor }
 
     private fun surface(): Int = surfaceColor ?: if (isDark()) Color.BLACK else Color.WHITE
 
@@ -549,93 +546,11 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         }
     }
 
-    private class RefreshIndicator(context: Context) : View(context) {
-        private val density = context.resources.displayMetrics.density
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2 * density
-            strokeCap = Paint.Cap.ROUND
-        }
-        private val refreshIcon = checkNotNull(context.getDrawable(R.drawable.phone_refresh)).mutate()
-        private val bounds = RectF()
-        private var spin: ValueAnimator? = null
-        private var spinAngle = 0f
-
-        var turn: Float = 0f
-            set(value) {
-                field = value
-                invalidate()
-            }
-
-        var refreshing: Boolean = false
-            set(value) {
-                if (field == value) return
-                field = value
-                spin?.cancel()
-                spin = if (value) {
-                    ValueAnimator.ofFloat(0f, 360f).apply {
-                        duration = 900
-                        repeatCount = ValueAnimator.INFINITE
-                        interpolator = android.view.animation.LinearInterpolator()
-                        addUpdateListener {
-                            spinAngle = it.animatedValue as Float
-                            invalidate()
-                        }
-                        start()
-                    }
-                } else {
-                    null
-                }
-                invalidate()
-            }
-
-        init {
-            visibility = INVISIBLE
-            contentDescription = context.getString(R.string.phone_reloading)
-        }
-
-        internal val isSpinning: Boolean get() = spin?.isRunning == true
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            val left = (w - refreshIcon.intrinsicWidth) / 2
-            val top = (h - refreshIcon.intrinsicHeight) / 2
-            refreshIcon.setBounds(left, top, left + refreshIcon.intrinsicWidth, top + refreshIcon.intrinsicHeight)
-        }
-
-        override fun onVisibilityChanged(changedView: View, visibility: Int) {
-            super.onVisibilityChanged(changedView, visibility)
-            if (refreshing && !isShown) spin?.pause() else if (refreshing) spin?.resume()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val color = SYSTEM_GREY
-            if (refreshing) {
-                paint.color = color
-                val inset = 6 * density
-                bounds.set(inset, inset, width - inset, height - inset)
-                canvas.drawArc(bounds, spinAngle, 270f, false, paint)
-                return
-            }
-            refreshIcon.setTint(color)
-            canvas.save()
-            canvas.rotate(turn * 360f, refreshIcon.bounds.exactCenterX(), refreshIcon.bounds.exactCenterY())
-            refreshIcon.draw(canvas)
-            canvas.restore()
-        }
-
-        override fun onDetachedFromWindow() {
-            spin?.cancel()
-            super.onDetachedFromWindow()
-        }
-    }
-
     private companion object {
-        const val INDICATOR_DP = 28f
+        const val SHORTEST_RELOAD_MILLIS = 500L
         const val SETTLE_DELAY_MILLIS = 250L
         const val FADE_MILLIS = 200L
         const val PAST_HISTORY_HOLD_MILLIS = 700L
-        val SYSTEM_GREY = 0xFF8E8E93.toInt()
     }
 }
 
@@ -652,8 +567,11 @@ internal suspend fun StateFlow<PageState>.awaitPullReload(pulled: PageState): Pu
 
 internal object PageSettle {
     const val SWIPE_RESPONSE_SECONDS = 0.15
-    const val PULL_RESPONSE_SECONDS = 0.3
+    const val PULL_RESPONSE_SECONDS = 0.36
 
     val swipe = MotionCurve.Spring(SWIPE_RESPONSE_SECONDS, 1.0)
     val pull = MotionCurve.Spring(PULL_RESPONSE_SECONDS, 1.0)
+
+    /** Where the page rests while it reloads, with a little give. */
+    val hold = MotionCurve.Spring(PULL_RESPONSE_SECONDS, 0.78)
 }

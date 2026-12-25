@@ -92,6 +92,7 @@ import com.ardia.android.ui.SettingsToggleRow
 import com.ardia.android.ui.Symbol
 import com.ardia.android.ui.settingsCard
 import com.ardia.android.ui.settingsMargins
+import com.ardia.design.AppFont
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.BrandPalette
 import com.ardia.design.Corners
@@ -110,8 +111,8 @@ import okhttp3.Request
 private object AccountWords {
     const val signInTitle = "Sign in to Ventus"
     const val createTitle = "Create your account"
-    const val offer = "Sync your bookmarks, history, open tabs, and settings securely across every device."
-    const val shortOffer = "Sync bookmarks, history, tabs, and settings across your devices."
+    const val offer = "Sync your bookmarks, history, open tabs, passwords, and settings securely across every device."
+    const val shortOffer = "Sync bookmarks, history, tabs, and passwords across your devices."
 }
 
 private val ventusGradient = Brush.linearGradient(BrandPalette.gradient)
@@ -158,7 +159,7 @@ private fun Avatar(profile: VentusProfile?, side: Dp) {
         shown != null -> Image(shown.asImageBitmap(), contentDescription = null, modifier = shape, contentScale = ContentScale.Crop)
         profile == null -> Box(shape.background(scheme.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Symbol(ArdiaSymbols.checkmarkIcloudFill, size = side * 0.5f, tint = scheme.primary) }
         else -> Box(shape.background(ventusGradient), contentAlignment = Alignment.Center) {
-            Text(profile.name.take(1).uppercase().ifEmpty { "V" }, style = TextStyle(fontSize = (side.value * 0.42f).sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+            Text(profile.name.take(1).uppercase().ifEmpty { "V" }, style = TextStyle(fontFamily = AppFont.family, fontSize = (side.value * 0.42f).sp, fontWeight = FontWeight.SemiBold), color = Color.White)
         }
     }
 }
@@ -191,7 +192,7 @@ internal fun AccountCard(browser: Browser, selected: Boolean, open: () -> Unit) 
 
 private fun syncStatus(state: AccountState): String = when {
     state.needsSignIn -> VentusCloud.SIGN_IN_AGAIN
-    state.on.isEmpty() -> "Sync is off"
+    (state.on - SyncKind.Passwords).isEmpty() && state.passwords.sync != PasswordSync.On -> "Sync is off"
     state.syncing -> "Syncing…"
     state.problem != null -> state.problem
     state.lastSyncedAt == 0L -> "Not synced yet"
@@ -200,9 +201,9 @@ private fun syncStatus(state: AccountState): String = when {
 }
 
 @Composable
-internal fun AccountPane(browser: Browser) {
+internal fun AccountPane(browser: Browser, openPasswords: () -> Unit) {
     val state by browser.account.state.collectAsState()
-    if (state.signedIn && !state.needsSignIn) AccountDetails(browser, state) else AccountForm(browser.account, state.profile.email)
+    if (state.signedIn && !state.needsSignIn) AccountDetails(browser, state, openPasswords) else AccountForm(browser.account, state.profile.email)
 }
 
 @Composable
@@ -295,7 +296,7 @@ internal fun AccountForm(account: VentusAccount, startingEmail: String = "", don
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -377,7 +378,7 @@ private val syncRows = listOf(
 )
 
 @Composable
-private fun AccountDetails(browser: Browser, state: AccountState) {
+private fun AccountDetails(browser: Browser, state: AccountState, openPasswords: () -> Unit) {
     val account = browser.account
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -414,7 +415,8 @@ private fun AccountDetails(browser: Browser, state: AccountState) {
             val (kind, title, detail) = row
             item { SettingsToggleRow(title, kind in state.on, detail = detail, leading = { SettingsIconBadge(icon) }) { account.setSyncs(kind, it) } }
         }
-        item { SettingsButtonRow("Sync Now", enabled = state.on.isNotEmpty(), busy = state.syncing) { account.syncSoon() } }
+        item { SettingsNavRow("Passwords", detail = "Locked with your own passphrase", value = state.passwords.sync.name, leading = { SettingsIconBadge(ArdiaSymbols.keyFill) }, onClick = openPasswords) }
+        item { SettingsButtonRow("Sync Now", busy = state.syncing) { account.syncSoon() } }
     }
     SettingsGroup(header = "Profile") {
         ProfileField.entries.forEach { field ->
@@ -426,8 +428,16 @@ private fun AccountDetails(browser: Browser, state: AccountState) {
         item {
             SettingsButtonRow("Sign Out", destructive = true, enabled = !working) {
                 DeleteQuestions.ask(
-                    DeleteQuestion("Sign out of Ventus?", "Your bookmarks, history, and tabs stay on this phone. They stop syncing until you sign in again.", "Sign Out", everything = true) {
-                        run("Signed out") { account.signOut() }
+                    DeleteQuestion("Sign out of Ventus?", "Your bookmarks, history, and tabs stay on this phone and stop syncing until you sign in again. Saved passwords leave this phone.", "Sign Out", everything = true) {
+                        run("Signed out") {
+                            if (account.signOut()) return@run
+                            DeleteQuestions.ask(
+                                DeleteQuestion("Sign out and lose passwords?", "Some passwords on this phone may not be in your account yet. Connect to the internet and try again, or sign out and delete them.", "Sign Out Anyway", everything = true) {
+                                    run("Signed out") { account.signOut(losePasswords = true) }
+                                },
+                            )
+                            throw CloudProblem("You’re still signed in")
+                        }
                     },
                 )
             }

@@ -4,11 +4,13 @@ import com.ardia.android.BuildConfig
 import com.ardia.android.chatgpt.ChatGPTHttp
 import com.ardia.chatgpt.ChatGPTFailure
 import java.net.URLEncoder
+import java.time.Instant
 import java.util.Locale
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** [message] is written for the person using the app. */
@@ -37,15 +39,15 @@ data class VentusProfile(
 
 internal data class CloudSession(val uid: String, val email: String, val idToken: String, val refreshToken: String, val expiresAt: Long)
 
-/** [version] is null when nothing is saved yet. */
-internal data class CloudDocument(val data: String?, val version: String?)
+/** [version] is when it was last saved, in nanoseconds. It is null when nothing is saved yet. */
+internal data class CloudDocument(val data: String?, val version: Long?)
 
 internal data class CloudKeys(val apiKey: String, val project: String, val authDomain: String, val appId: String, val photoCloud: String, val photoPreset: String) {
     val ready: Boolean get() = apiKey.isNotEmpty() && project.isNotEmpty()
     val takesPhotos: Boolean get() = photoCloud.isNotEmpty() && photoPreset.isNotEmpty()
 
     companion object {
-        val built = CloudKeys(BuildConfig.VENTUS_API_KEY, BuildConfig.VENTUS_PROJECT_ID, BuildConfig.VENTUS_AUTH_DOMAIN, BuildConfig.VENTUS_APP_ID, BuildConfig.VENTUS_PHOTO_CLOUD, BuildConfig.VENTUS_PHOTO_PRESET)
+        val built = if (BuildConfig.VENTUS_STAND_IN.isNotEmpty()) CloudKeys("demo", "demo-ventus", "", "", "", "") else CloudKeys(BuildConfig.VENTUS_API_KEY, BuildConfig.VENTUS_PROJECT_ID, BuildConfig.VENTUS_AUTH_DOMAIN, BuildConfig.VENTUS_APP_ID, BuildConfig.VENTUS_PHOTO_CLOUD, BuildConfig.VENTUS_PHOTO_PRESET)
     }
 }
 
@@ -103,18 +105,23 @@ internal class VentusCloud(
         if (status == 404) return CloudDocument(null, null)
         if (status != 200) throw databaseProblem(status, NOT_SYNCED)
         val reply = parseObject(body)
-        return CloudDocument(reply.optJSONObject("fields")?.optJSONObject("data")?.opt("stringValue") as? String, reply.optString("updateTime").ifEmpty { throw CloudProblem(NOT_SYNCED) })
+        return CloudDocument(reply.optJSONObject("fields")?.optJSONObject("data")?.opt("stringValue") as? String, versionOf(reply.optString("updateTime")))
     }
 
-    /** False when another device saved in between: read again, then try again. */
-    suspend fun write(session: CloudSession, name: String, data: String, over: CloudDocument): Boolean {
-        val condition = if (over.version == null) "currentDocument.exists=false" else "currentDocument.updateTime=${encoded(over.version)}"
+    private fun versionOf(time: String?): Long = runCatching { Instant.parse(time).let { it.epochSecond * NANOS + it.nano } }.getOrElse { throw CloudProblem(NOT_SYNCED) }
+
+    /** What is saved now. Null when another device saved in between: read again, then try again. */
+    suspend fun write(session: CloudSession, name: String, data: String, over: CloudDocument): CloudDocument? {
+        // In the body: the local stand-in ignores a version given in the address.
+        val condition = JSONObject().apply { over.version?.let { put("updateTime", Instant.ofEpochSecond(0, it).toString()) } ?: put("exists", false) }
         val fields = JSONObject().put("data", text(data)).put("updated_at", number(now()))
-        val request = authorized(session, "${userUrl(session)}/sync/$name?$condition").patch(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build()
+        val update = JSONObject().put("name", "${userUrl(session).substringAfter("/v1/")}/sync/$name").put("fields", fields)
+        val writes = JSONArray().put(JSONObject().put("update", update).put("currentDocument", condition))
+        val request = authorized(session, "${userUrl(session).substringBefore("/users/")}:commit").post(JSONObject().put("writes", writes).toString().toRequestBody(JSON)).build()
         val (body, status) = send(request)
-        if (status == 200) return true
+        if (status == 200) return CloudDocument(data, versionOf(parseObject(body).optJSONArray("writeResults")?.optJSONObject(0)?.optString("updateTime")))
         val reason = parseObject(body).optJSONObject("error")?.optString("status")
-        if (status == 409 || reason == "FAILED_PRECONDITION" || reason == "NOT_FOUND") return false
+        if (status == 409 || reason == "FAILED_PRECONDITION" || reason == "NOT_FOUND") return null
         throw databaseProblem(status, NOT_SYNCED)
     }
 
@@ -185,6 +192,7 @@ internal class VentusCloud(
     private fun encoded(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     companion object {
+        private const val NANOS = 1_000_000_000L
         private const val TIMEOUT_SECONDS = 30L
         private const val LARGEST_REPLY = 8L * 1024 * 1024
         private const val UNEXPECTED = "Something went wrong. Please try again."
@@ -192,6 +200,11 @@ internal class VentusCloud(
         const val SIGN_IN_AGAIN = "Please sign in again to keep syncing."
         private val JSON = "application/json; charset=utf-8".toMediaType()
         private val FORM: okhttp3.MediaType = "application/x-www-form-urlencoded".toMediaType()
+
+        fun built(keys: CloudKeys): VentusCloud {
+            val host = BuildConfig.VENTUS_STAND_IN.ifEmpty { return VentusCloud(keys) }
+            return VentusCloud(keys, "http://$host:9399/identitytoolkit.googleapis.com/v1/accounts", "http://$host:9399/securetoken.googleapis.com/v1/token", "http://$host:8380/v1")
+        }
 
         fun usernameFor(email: String, fullName: String, now: Long): String {
             val base = fullName.ifBlank { email.substringBefore('@') }.lowercase(Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }

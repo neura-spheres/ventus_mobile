@@ -7,10 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.ardia.android.chatgpt.ChatGPTAccount
@@ -27,14 +27,19 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -46,10 +51,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class SyncKind { Bookmarks, History, Settings, Tabs }
+/** Passwords have no switch: without their passphrase there is nothing to read. */
+enum class SyncKind { Bookmarks, History, Settings, Passwords, Tabs }
 
 data class AccountState(
     val signedIn: Boolean = false,
@@ -60,6 +67,7 @@ data class AccountState(
     val problem: String? = null,
     val needsSignIn: Boolean = false,
     val devices: List<DeviceTabs> = emptyList(),
+    val passwords: SavedPasswords = SavedPasswords(),
 )
 
 /** The Ventus account on this phone, and everything it keeps in step with the person's other devices. */
@@ -69,7 +77,8 @@ class VentusAccount internal constructor(
     private val store: CoreStore,
     private val scope: CoroutineScope,
     private val keys: CloudKeys = CloudKeys.built,
-    private val cloud: VentusCloud = VentusCloud(keys),
+    private val cloud: VentusCloud = VentusCloud.built(keys),
+    private val live: VentusLive = VentusLive.built(keys.project),
 ) {
     val available: Boolean = keys.ready
     val takesPhotos: Boolean = keys.takesPhotos
@@ -79,6 +88,13 @@ class VentusAccount internal constructor(
 
     private val folder by lazy { File(context.noBackupFilesDir, "ventus-account") }
     private val secrets = ChatGPTSecrets("Ventus Account Key") { folder }
+
+    private val passwords: AccountPasswords by lazy {
+        AccountPasswords(context, store, secrets, { folder }) {
+            showPasswords()
+            touch(SyncKind.Passwords)
+        }
+    }
 
     private val sessions = Mutex()
     private val syncs = Mutex()
@@ -90,6 +106,18 @@ class VentusAccount internal constructor(
     private val waiting = MutableStateFlow<Set<SyncKind>>(emptySet())
     private val touches = MutableStateFlow(0L)
 
+    /** The account's records as last heard or saved, so an upload needs no download first. */
+    private val known = ConcurrentHashMap<String, CloudDocument>()
+    private val front = MutableStateFlow(false)
+    private val tabSaves = ArrayDeque<Long>()
+    private var resume: Pair<String, ByteString>? = null
+    private var retryIn = RETRY_MS
+    private var later: Job? = null
+    private var again: Job? = null
+
+    @Volatile private var hearing = false
+    @Volatile private var caughtUp = false
+
     fun start() {
         scope.launch(Dispatchers.IO) {
             if (available) restore()
@@ -98,17 +126,87 @@ class VentusAccount internal constructor(
         if (!available) return
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                if (System.currentTimeMillis() - states.value.lastSyncedAt > FRESH_MS) syncSoon(SyncKind.entries.toSet())
+                front.value = true
             }
 
-            override fun onStop(owner: LifecycleOwner) = syncSoon(waiting.value)
-        })
-        scope.launch {
-            while (true) {
-                delay(REPEAT_MS)
-                if (inFront()) syncSoon(SyncKind.entries.toSet())
+            override fun onStop(owner: LifecycleOwner) {
+                front.value = false
+                scope.launch(Dispatchers.IO) { sync(waiting.value, leaving = true) }
             }
+        })
+        scope.launch(Dispatchers.IO) {
+            val account = states.map { (it.signedIn && !it.needsSignIn) to it.on }.distinctUntilChanged()
+            combine(front.debounce { if (it) 0 else LINGER_MS }, account) { inFront, (signedIn, on) -> if (inFront && signedIn) on else emptySet() }
+                .distinctUntilChanged()
+                .collectLatest { on -> if (on.isNotEmpty()) hear(on) }
         }
+    }
+
+    // Live updates
+
+    /** Listens for as long as Ventus is in front. */
+    private suspend fun hear(on: Set<SyncKind>) {
+        // New visits travel with the tabs.
+        val names = SyncKind.entries.filter { it in on || it == SyncKind.Passwords || it == SyncKind.Tabs && SyncKind.History in on }.map { it.name.lowercase() }
+        var wait = 0L
+        while (true) {
+            delay(wait)
+            val opened = SystemClock.elapsedRealtime()
+            var refused = false
+            try {
+                val session = freshSession()
+                val place = "${session.uid} $names"
+                live.listen(session, names, resume?.takeIf { it.first == place }?.second, object : VentusLive.Listener {
+                    override suspend fun onRecord(name: String, record: CloudDocument) {
+                        if (learn(name, record) && caughtUp) kindOf(name)?.let { kind -> scope.launch(Dispatchers.IO) { sync(setOf(kind), upload = false) } }
+                    }
+
+                    override suspend fun onUpToDate() {
+                        hearing = true
+                        val first = !caughtUp
+                        caughtUp = true
+                        syncSoon(if (first) SyncKind.entries.toSet() else waiting.value)
+                    }
+
+                    override fun onProgress(resume: ByteString) {
+                        this@VentusAccount.resume = place to resume
+                    }
+                })
+            } catch (ended: VentusLive.Ended) {
+                refused = ended.refused
+                Log.d(TAG, "live updates paused", ended)
+            } catch (problem: CloudProblem) {
+                if (problem.signInAgain) states.update { it.copy(needsSignIn = true) }
+            } finally {
+                hearing = false
+            }
+            val firstFailure = wait == 0L
+            if (SystemClock.elapsedRealtime() - opened > HEALTHY_MS) {
+                wait = 1_000
+                continue
+            }
+            resume = null
+            wait = if (refused) LONGEST_WAIT_MS else (wait * 2).coerceIn(1_000, LONGEST_WAIT_MS)
+            // Some networks do not let live updates through. Look now and then instead.
+            if (firstFailure || wait == LONGEST_WAIT_MS) syncSoon()
+        }
+    }
+
+    /** False when it is no news, such as this phone's own upload. */
+    private fun learn(name: String, record: CloudDocument): Boolean = synchronized(known) {
+        val before = known[name]
+        if (before?.version != null && record.version != null && before.version >= record.version) return false
+        known[name] = record
+        true
+    }
+
+    private fun kindOf(name: String) = SyncKind.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    private fun forgetAccount() {
+        known.clear()
+        caughtUp = false
+        resume = null
+        tabSaves.clear()
     }
 
     // Signing in and out
@@ -149,11 +247,13 @@ class VentusAccount internal constructor(
                     editBook { it.copy(deleted = emptyMap(), barAt = 0) }
                 }
             }
+            forgetAccount()
+            passwords.load(next.uid)
             session = next
             if (!saveSession(next, profile)) throw CloudProblem("Ventus couldn’t keep you signed in on this phone. Please try again.")
             states.update { it.copy(signedIn = true, profile = profile, problem = null, needsSignIn = false, devices = emptyList()) }
+            showPasswords()
         }
-        syncSoon(SyncKind.entries.toSet())
     }
 
     private suspend fun completedProfile(session: CloudSession, name: String, photoUrl: String): VentusProfile {
@@ -173,14 +273,25 @@ class VentusAccount internal constructor(
         return profile
     }
 
-    suspend fun signOut() = withContext(Dispatchers.IO) {
+    /** False, and still signed in, when that would delete passwords that may be nowhere else. */
+    suspend fun signOut(losePasswords: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         syncs.withLock {
-            // The list of open tabs belongs to this phone, so it leaves with it.
-            withTimeoutOrNull(SIGN_OUT_WAIT_MS) { runCatching { syncTabs(keep = false) } }
+            val saved = withTimeoutOrNull(SIGN_OUT_WAIT_MS) { runCatching { syncPasswords() }.isSuccess } == true && !passwords.waits
+            if (!saved && !losePasswords && passwords.holds) return@withContext false
+            // The list of open tabs belongs to this phone, so it leaves with it. The visits listed there move to the history.
+            withTimeoutOrNull(SIGN_OUT_WAIT_MS) {
+                runCatching {
+                    if (SyncKind.History in states.value.on) syncHistory(everything = true)
+                    exchange("tabs") { before -> deviceId().let { id -> if (TabsBook.parse(before.data).any { it.id == id }) TabsBook.with(before.data, id, null, System.currentTimeMillis()) else null } }
+                }
+            }
+            forgetAccount()
+            passwords.leave()
             secrets.delete(SESSION)
             session = null
             editNotes { note -> listOf("devices", "synced").forEach(note::remove) }
             states.update { AccountState(on = it.on) }
+            true
         }
     }
 
@@ -241,24 +352,28 @@ class VentusAccount internal constructor(
         val off = note.optJSONArray("off")
         val on = SyncKind.entries.filterTo(HashSet()) { kind -> (0 until (off?.length() ?: 0)).none { off?.optString(it) == kind.name } }
         states.update { it.copy(on = on) }
-        val box = secrets.load(SESSION)?.let { parseObject(String(it)) } ?: return
+        val box = parseObject(secrets.load(SESSION)?.let { String(it) })
         val uid = box.optString("uid")
         val token = box.optString("refresh_token")
         if (uid.isEmpty() || token.isEmpty()) return
+        passwords.load(uid)
         session = CloudSession(uid, box.optString("account_email"), "", token, 0)
         states.update {
-            it.copy(signedIn = true, profile = VentusProfile.of(box::optString), lastSyncedAt = note.optLong("synced"), devices = othersIn(note.optString("devices"), note))
+            it.copy(signedIn = true, profile = VentusProfile.of(box::optString), lastSyncedAt = note.optLong("synced"), devices = othersIn(note.optString("devices"), note), passwords = passwords.shown(null))
         }
-        syncSoon(SyncKind.entries.toSet())
     }
 
     // When to sync
 
     fun setSyncs(kind: SyncKind, on: Boolean) {
+        if (on) {
+            known.remove(kind.name.lowercase())
+            waiting.update { it + kind }
+        }
         states.update { it.copy(on = if (on) it.on + kind else it.on - kind, devices = if (kind == SyncKind.Tabs && !on) emptyList() else it.devices) }
         scope.launch(Dispatchers.IO) {
             editNotes { it.put("off", JSONArray((SyncKind.entries - states.value.on).map { kind -> kind.name })) }
-            if (on) sync(setOf(kind)) else if (kind == SyncKind.Tabs) syncs.withLock { attempt { syncTabs(keep = false) } }
+            if (!on && states.value.signedIn && (kind == SyncKind.Tabs || kind == SyncKind.History)) syncs.withLock { attempt { syncDevice(upload = true, leaving = true) } }
         }
     }
 
@@ -268,52 +383,62 @@ class VentusAccount internal constructor(
 
     private fun watch() {
         fun <T> Flow<T>.touches(kind: SyncKind) = scope.launch(Dispatchers.Default) {
-            this@touches.distinctUntilChanged().drop(1).collect {
-                waiting.update { it + kind }
-                touches.update { it + 1 }
-            }
+            this@touches.distinctUntilChanged().drop(1).collect { touch(kind) }
         }
-        store.snapshot.map { it.open.map { tab -> Triple(tab.url, tab.title, tab.pinnedKey != null) } }.touches(SyncKind.Tabs)
+        store.snapshot.map { it.open.map { tab -> Triple(tab.url, tab.title.isEmpty(), tab.pinnedKey != null) } }.touches(SyncKind.Tabs)
         store.historyRevision.touches(SyncKind.History)
         store.bookmarkRevision.touches(SyncKind.Bookmarks)
         store.settingValues.map { settingsHere() }.touches(SyncKind.Settings)
-        scope.launch { touches.debounce(SETTLE_MS).collect { syncSoon(waiting.value) } }
+        scope.launch(Dispatchers.IO) {
+            // Changes that come close together go up together.
+            touches.drop(1).conflate().collect {
+                delay(SETTLE_MS)
+                if (states.value.signedIn) sync(waiting.value)
+            }
+        }
     }
 
-    private suspend fun sync(kinds: Set<SyncKind>) = syncs.withLock {
+    private fun touch(kind: SyncKind) {
+        waiting.update { it + kind }
+        touches.update { it + 1 }
+    }
+
+    /** With [upload] off it only takes in what another device saved, so two devices never answer each other for ever. */
+    private suspend fun sync(kinds: Set<SyncKind>, upload: Boolean = true, leaving: Boolean = false) = syncs.withLock {
         val now = states.value
-        if (!now.signedIn || now.needsSignIn) return@withLock
-        val due = kinds.filter { it in now.on }
-        waiting.update { it - kinds }
-        states.update { it.copy(syncing = true) }
+        if (kinds.isEmpty() || !now.signedIn || now.needsSignIn) return@withLock
+        val everything = kinds.size == SyncKind.entries.size
+        if (everything && !hearing) known.clear()
+        val due = kinds.filter { it in now.on || it == SyncKind.Tabs && SyncKind.History in now.on }
+        if (upload) waiting.update { it - kinds }
+        if (everything) states.update { it.copy(syncing = true) }
         var problem: String? = null
-        for (kind in due) {
-            val failure = attempt {
-                when (kind) {
-                    SyncKind.Bookmarks -> syncBookmarks()
-                    SyncKind.History -> syncHistory()
-                    SyncKind.Settings -> syncSettings()
-                    SyncKind.Tabs -> syncTabs(keep = !store.flag(SettingKey.CLEAR_DATA_ON_EXIT))
-                }
-            } ?: continue
+        suspend fun run(kind: SyncKind, work: suspend () -> Unit) {
+            val failure = attempt(work) ?: return
             problem = problem ?: failure
             waiting.update { it + kind }
         }
-        if (problem == null && due.size == now.on.size) attempt { freshSession().let { session -> cloud.profile(session)?.let { keepProfile(session, it) } } }
+        if (SyncKind.Bookmarks in due) run(SyncKind.Bookmarks) { syncBookmarks(upload) }
+        if (SyncKind.History in due) run(SyncKind.History) { syncHistory(upload) }
+        if (SyncKind.Settings in due) run(SyncKind.Settings) { syncSettings(upload) }
+        if (SyncKind.Passwords in due) run(SyncKind.Passwords) { syncPasswords(upload) }
+        if (SyncKind.Tabs in due || SyncKind.History in due) run(SyncKind.Tabs) { syncDevice(upload, leaving) }
+        if (problem == null && everything) attempt { freshSession().let { session -> cloud.profile(session)?.let { keepProfile(session, it) } } }
         val at = if (problem == null) System.currentTimeMillis() else states.value.lastSyncedAt
-        if (problem == null) editNotes { it.put("synced", at) }
+        if (problem == null && everything) editNotes { it.put("synced", at) }
         states.update { it.copy(syncing = false, lastSyncedAt = at, problem = problem) }
-        if (problem != null) retry()
+        if (problem == null) retryIn = RETRY_MS else retry()
     }
 
     private fun retry() {
-        scope.launch {
-            delay(RETRY_MS)
-            if (inFront()) syncSoon(waiting.value)
+        val wait = retryIn
+        retryIn = (retryIn * 2).coerceAtMost(LONGEST_WAIT_MS)
+        again?.cancel()
+        again = scope.launch {
+            delay(wait)
+            if (front.value) syncSoon(waiting.value)
         }
     }
-
-    private fun inFront() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     /** What to tell the person, or null when it worked. */
     private suspend fun attempt(work: suspend () -> Unit): String? = try {
@@ -327,12 +452,20 @@ class VentusAccount internal constructor(
         "Ventus couldn’t update the data on this phone. It will try again."
     }
 
-    private suspend fun exchange(name: String, next: suspend (CloudDocument) -> String?) {
+    /** The record as last heard, or read now. */
+    private suspend fun current(name: String): CloudDocument = known[name] ?: cloud.read(freshSession(), name).also { learn(name, it) }
+
+    /** True when something was saved. */
+    private suspend fun exchange(name: String, upload: Boolean = true, next: suspend (CloudDocument) -> String?): Boolean {
         repeat(MOST_TRIES) {
-            val session = freshSession()
-            val before = cloud.read(session, name)
-            val data = next(before) ?: return
-            if (cloud.write(session, name, data, over = before)) return
+            val before = current(name)
+            val data = next(before)
+            if (data == null || !upload) return false
+            cloud.write(freshSession(), name, data, over = before)?.let {
+                learn(name, it)
+                return true
+            }
+            known.remove(name)
         }
         throw CloudProblem("Another device is syncing right now. Ventus will try again.")
     }
@@ -343,12 +476,20 @@ class VentusAccount internal constructor(
         editBook { it.add(UUID.randomUUID().toString(), url, title, favicon, System.currentTimeMillis()) }
     }
 
+    suspend fun isBookmarked(url: String): Boolean = editBook { it }.holds(url)
+
+    suspend fun removeBookmarkOf(url: String) {
+        editBook { it.removePage(url, System.currentTimeMillis()) }
+    }
+
     suspend fun removeBookmark(id: String) {
         editBook { it.remove(id, System.currentTimeMillis()) }
     }
 
     private suspend fun editBook(change: (BookmarkBook) -> BookmarkBook): BookmarkBook = withContext(Dispatchers.IO) {
         bookLock.withLock {
+            // Earlier versions also saved each bookmark in its space, where nothing could delete it.
+            if (book == null) store.spaces.value.forEach { store.bookmarks.replaceSpace(it.id, emptyList()) }
             val before = book ?: (DurableFile.read(File(folder, BOOK), LARGEST_FILE).bytes?.let { BookmarkBook.parse(String(it)) } ?: bookFromStore())
             val after = change(before)
             if (after != before) {
@@ -384,7 +525,7 @@ class VentusAccount internal constructor(
         book.folders.map { Bookmark(it.id, it.parentId, null, BookmarkKind.FOLDER, it.name, null, it.position.toDouble(), maxOf(it.createdAt, it.editedAt)) } +
             book.bookmarks.map { Bookmark(it.id, it.folderId, null, BookmarkKind.BOOKMARK, it.title, it.url, it.position.toDouble(), maxOf(it.createdAt, it.editedAt)) }
 
-    private suspend fun syncBookmarks() = exchange("bookmarks") { before ->
+    private suspend fun syncBookmarks(upload: Boolean) = exchange("bookmarks", upload) { before ->
         val theirs = BookmarkBook.parse(before.data)
         val merged = editBook { it.merge(theirs, System.currentTimeMillis()) }
         merged.json().takeUnless { merged.inOrder() == theirs.inOrder() }
@@ -411,26 +552,37 @@ class VentusAccount internal constructor(
 
     private fun spansJson(spans: List<DeletedSpan>) = HistoryBook(deleted = spans).json()
 
-    private suspend fun syncHistory() {
-        // This phone forgets its history when Ventus closes, so it stays out of the shared one.
-        if (store.flag(SettingKey.CLEAR_DATA_ON_EXIT)) return
-        exchange("history") { before ->
-            val now = System.currentTimeMillis()
+    /** This phone forgets its history when Ventus closes, so it stays out of the shared one. */
+    private fun keepsToItself() = store.flag(SettingKey.CLEAR_DATA_ON_EXIT)
+
+    /** Uploads only what can't travel with the open tabs: deletions, or many visits at once. */
+    private suspend fun syncHistory(upload: Boolean = true, everything: Boolean = false) {
+        if (keepsToItself()) return
+        exchange("history", upload) { before ->
             val theirs = HistoryBook.parse(before.data)
-            val rows = store.history.page(null, "", HISTORY_PAGE, null)
-            val here = rows.filter { isWebUrl(it.url) }.map { CloudVisit(it.url, it.title, it.visitedMs, it.id) }
-            val merged = HistoryBook(here, spansIn(readNotes())).merge(theirs, now)
-            merged.deleted.filter { span -> rows.any { it.visitedMs >= span.from && it.visitedMs < span.until } }.forEach { store.history.deleteRange(it.from, it.until) }
-            editNotes { it.put("spans", spansJson(joinSpans(spansIn(it) + merged.deleted))) }
-            val known = here.mapTo(HashSet()) { it.url to it.visitedAt }
-            val oldest = maxOf(now - KEPT_HISTORY_MS, if (rows.size.toUInt() == HISTORY_PAGE) rows.minOf { it.visitedMs } else 0)
-            merged.visits.filter { it.visitedAt > oldest && (it.url to it.visitedAt) !in known }.forEach {
-                store.history.recordVisit(VisitInput(it.url, it.title, Transition.OTHER, null, it.visitedAt, false))
-            }
-            val next = merged.copy(visits = merged.visits.take(UPLOADED_HISTORY))
-            fun HistoryBook.outline() = visits.mapTo(HashSet()) { it.url to it.visitedAt } to deleted
-            next.json().takeUnless { next.outline() == theirs.outline() }
+            val (here, merged) = takeIn(theirs)
+            val news = HistoryBook(here).news(theirs, elsewhere(TabsBook.parse(current("tabs").data)))
+            val needed = merged.deleted != joinSpans(theirs.deleted) || news.size > LIVE_VISITS || everything && news.isNotEmpty()
+            if (needed) merged.json() else null
         }
+    }
+
+    private suspend fun elsewhere(devices: List<DeviceTabs>): List<CloudVisit> = deviceId().let { id -> devices.filter { it.id != id }.flatMap { it.visits } }
+
+    /** Adds and deletes visits here. Returns the visits that were here, and both sides together. */
+    private suspend fun takeIn(theirs: HistoryBook): Pair<List<CloudVisit>, HistoryBook> {
+        val now = System.currentTimeMillis()
+        val rows = store.history.page(null, "", HISTORY_PAGE, null)
+        val here = rows.filter { isWebUrl(it.url) }.map { CloudVisit(it.url, it.title, it.visitedMs, it.id) }
+        val merged = HistoryBook(here, spansIn(readNotes())).merge(theirs, now)
+        merged.deleted.filter { span -> rows.any { it.visitedMs >= span.from && it.visitedMs < span.until } }.forEach { store.history.deleteRange(it.from, it.until) }
+        editNotes { it.put("spans", spansJson(joinSpans(spansIn(it) + merged.deleted))) }
+        val known = here.mapTo(HashSet()) { it.url to it.visitedAt }
+        val oldest = maxOf(now - KEPT_HISTORY_MS, if (rows.size.toUInt() == HISTORY_PAGE) rows.minOf { it.visitedMs } else 0)
+        merged.visits.filter { it.visitedAt > oldest && (it.url to it.visitedAt) !in known }.forEach {
+            store.history.recordVisit(VisitInput(it.url, it.title, Transition.OTHER, null, it.visitedAt, false))
+        }
+        return here to merged
     }
 
     // Settings
@@ -441,32 +593,149 @@ class VentusAccount internal constructor(
         suggestions = store.optionalFlag(SettingKey.SEARCH_SUGGESTIONS) ?: true,
     )
 
-    private suspend fun syncSettings() = exchange("settings") { before ->
-        // Desktop creates this list, with everything it needs in it.
-        val root = before.data?.let(::parseObject)?.takeIf { it.has("appearance") && it.has("search") } ?: return@exchange null
-        val theirs = SharedSettings.cloud(root)
+    private suspend fun syncSettings(upload: Boolean) {
+        var sent: SharedSettings? = null
+        val saved = exchange("settings", upload) { before ->
+            // Desktop creates this list, with everything it needs in it.
+            val root = before.data?.let(::parseObject)?.takeIf { it.has("appearance") && it.has("search") } ?: return@exchange null
+            val theirs = SharedSettings.cloud(root)
+            val next = takeIn(theirs)
+            agreeOn(theirs)
+            sent = next
+            if (next == theirs) null else SharedSettings.write(root, next, System.currentTimeMillis())
+        }
+        if (saved) sent?.let { agreeOn(it) }
+    }
+
+    private suspend fun lastSettings() = SharedSettings.saved(readNotes().optString("settings").ifEmpty { null })
+
+    private suspend fun agreeOn(cloud: SharedSettings) {
+        val agreed = SharedSettings.agreed(settingsHere(), cloud, lastSettings())
+        editNotes { it.put("settings", agreed.json()) }
+    }
+
+    /** Uses what changed on other devices. Returns what all of them should have. */
+    private suspend fun takeIn(theirs: SharedSettings): SharedSettings {
         val here = settingsHere()
-        val next = SharedSettings.settle(here, theirs, SharedSettings.saved(readNotes().optString("settings").ifEmpty { null }))
+        val next = SharedSettings.settle(here, theirs, lastSettings())
         if (here.theme != null && next.theme in THEMES && next.theme != here.theme) store.setText(SettingKey.SCHEME_CHOICE, next.theme!!)
         if (next.engine != null && next.engine != here.engine) store.setText(SettingKey.SEARCH_ENGINE, next.engine)
         if (next.suggestions != null && next.suggestions != here.suggestions) store.setFlag(SettingKey.SEARCH_SUGGESTIONS, next.suggestions)
-        editNotes { it.put("settings", settingsHere().json()) }
-        if (next == theirs) null else SharedSettings.write(root, next, System.currentTimeMillis())
+        return next
     }
+
+    // Passwords
+
+    private suspend fun syncPasswords(upload: Boolean = true) {
+        try {
+            session?.let { passwords.load(it.uid) }
+            exchange("passwords", upload) { before -> passwords.settle(before.data) }
+        } finally {
+            showPasswords()
+        }
+    }
+
+    private fun showPasswords() = states.update { it.copy(passwords = if (it.signedIn) passwords.shown(known["passwords"]?.data) else SavedPasswords()) }
+
+    /** With [replace], it takes the place of passwords whose passphrase was forgotten. */
+    suspend fun setUpPasswords(passphrase: String, replace: Boolean) = changePasswords { uid, cloud ->
+        val there = PasswordVault.idIn(cloud)
+        if (there != null && !replace) throw CloudProblem("Your account already has saved passwords. Enter their passphrase to use them here.")
+        PasswordVault.create(uid, passphrase, over = there) to PasswordList()
+    }
+
+    suspend fun unlockPasswords(passphrase: String) = changePasswords { uid, cloud ->
+        if (PasswordVault.idIn(cloud) == null) throw CloudProblem("Your account has no saved passwords any more.")
+        val vault = PasswordVault.unlock(uid, passphrase, cloud.orEmpty()) ?: throw CloudProblem("That passphrase isn’t right. Check it and try again.")
+        vault to (vault.open(cloud.orEmpty()) ?: throw CloudProblem(AccountPasswords.UNREADABLE))
+    }
+
+    private suspend fun changePasswords(next: (uid: String, cloud: String?) -> Pair<PasswordVault, PasswordList>) = withContext(Dispatchers.IO) {
+        syncs.withLock {
+            val session = freshSession()
+            known.remove("passwords")
+            val cloud = current("passwords").data
+            showPasswords()
+            val (vault, list) = next(session.uid, cloud)
+            if (!passwords.begin(vault, list)) throw CloudProblem("Your passwords couldn’t be saved on this phone.")
+            if (attempt { syncPasswords() } != null) {
+                waiting.update { it + SyncKind.Passwords }
+                retry()
+            }
+        }
+    }
+
+    /** They stay in the account, and on the other devices. */
+    suspend fun leavePasswords() = withContext(Dispatchers.IO) {
+        syncs.withLock {
+            syncPasswords()
+            // Unless that just found out that the account locked them anew.
+            if (passwords.isOn) passwords.leave()
+            showPasswords()
+        }
+    }
+
+    suspend fun removePasswords() = withContext(Dispatchers.IO) {
+        syncs.withLock {
+            exchange("passwords") { before -> PasswordVault.idIn(before.data)?.let(PasswordVault::off) }
+            passwords.leave()
+            showPasswords()
+        }
+    }
+
+    /** Deletes those that wait on this phone for password sync to be on again. */
+    suspend fun deleteKeptPasswords() = withContext(Dispatchers.IO) {
+        syncs.withLock {
+            if (!passwords.isOn) passwords.leave()
+            showPasswords()
+        }
+    }
+
+    suspend fun password(login: LoginName): String? = withContext(Dispatchers.IO) { passwords.password(login) }
+
+    suspend fun deletePassword(login: LoginName) = withContext(Dispatchers.IO) { passwords.delete(login) }
 
     // Open tabs
 
-    private suspend fun syncTabs(keep: Boolean) = exchange("tabs") { before ->
-        val now = System.currentTimeMillis()
-        val id = deviceId()
-        val tabs = store.snapshot.value.open.map { SavedTab(it.url, it.title, it.faviconUrl, it.pinnedKey != null, it.lastActiveMs) }
-        val mine = if (keep) DeviceTabs(id, deviceName(), "android", now, TabsBook.usable(tabs)) else null
-        val listed = TabsBook.parse(before.data).firstOrNull { it.id == id }
-        editNotes { if (keep) it.put("devices", before.data.orEmpty()) else it.remove("devices") }
-        states.update { it.copy(devices = if (keep) othersIn(before.data, readNotes()) else emptyList()) }
-        val current = if (mine == null) listed == null else listed != null && listed.showsSame(mine) && now - listed.updatedAt < RESTATE_MS
-        if (current) null else TabsBook.with(before.data, id, mine, now)
+    /** This phone's own entry: its open tabs, and the visits that are not in the synced history yet. */
+    private suspend fun syncDevice(upload: Boolean, leaving: Boolean) {
+        val saved = exchange("tabs", upload) { before ->
+            val now = System.currentTimeMillis()
+            val id = deviceId()
+            val on = states.value.on
+            val showsTabs = SyncKind.Tabs in on && !keepsToItself()
+            val devices = TabsBook.parse(before.data)
+            val listed = devices.firstOrNull { it.id == id }
+            var here = emptyList<CloudVisit>()
+            var visits = emptyList<CloudVisit>()
+            if (SyncKind.History in on && !keepsToItself()) {
+                val others = elsewhere(devices)
+                here = takeIn(HistoryBook(others)).first
+                visits = HistoryBook(here).news(HistoryBook.parse(current("history").data), others).take(LIVE_VISITS)
+            }
+            editNotes { if (showsTabs) it.put("devices", before.data.orEmpty()) else it.remove("devices") }
+            states.update { it.copy(devices = if (showsTabs) othersIn(before.data, readNotes()) else emptyList()) }
+            val tabs = if (showsTabs) store.snapshot.value.open.map { SavedTab(it.url, it.title, it.faviconUrl, it.pinnedKey != null, it.lastActiveMs) } else emptyList()
+            val mine = if (showsTabs || SyncKind.History in on && !keepsToItself()) DeviceTabs(id, deviceName(), "android", now, TabsBook.usable(tabs), visits) else null
+            val forgotten = listed != null && !here.containsAllVisits(listed.visits)
+            val same = if (mine == null) listed == null else listed != null && listed.showsSame(mine) && !forgotten && now - listed.updatedAt < RESTATE_MS
+            if (same) return@exchange null
+            while (tabSaves.isNotEmpty() && now - tabSaves.first() > HOUR_MS) tabSaves.removeFirst()
+            val due = tabSaves.lastOrNull()?.plus(TabsBook.spacing(tabSaves.size, alone = devices.none { it.id != id })) ?: 0
+            if (upload && due > now && !leaving && !forgotten) {
+                waiting.update { it + SyncKind.Tabs }
+                if (later?.isActive != true) later = scope.launch {
+                    delay(due - now)
+                    touch(SyncKind.Tabs)
+                }
+                return@exchange null
+            }
+            TabsBook.with(before.data, id, mine, now)
+        }
+        if (saved) tabSaves.addLast(System.currentTimeMillis())
     }
+
+    private fun List<CloudVisit>.containsAllVisits(others: List<CloudVisit>) = mapTo(HashSet()) { it.url to it.visitedAt }.containsAll(others.map { it.url to it.visitedAt })
 
     private fun othersIn(data: String?, note: JSONObject): List<DeviceTabs> = TabsBook.parse(data).filter { it.id != note.optString("device") && it.tabs.isNotEmpty() }
 
@@ -501,10 +770,12 @@ class VentusAccount internal constructor(
         private const val LARGEST_FILE = 16 * 1024 * 1024
         private const val PHOTO_SIDE = 512
         private const val MOST_TRIES = 4
-        private const val SETTLE_MS = 4_000L
-        private const val FRESH_MS = 30_000L
-        private const val REPEAT_MS = 5 * 60_000L
+        private const val SETTLE_MS = 1_000L
+        private const val LINGER_MS = 15_000L
+        private const val HEALTHY_MS = 60_000L
+        private const val LONGEST_WAIT_MS = 5 * 60_000L
         private const val RETRY_MS = 20_000L
+        private const val HOUR_MS = 60 * 60_000L
         private const val REFRESH_EARLY_MS = 5 * 60_000L
         private const val GOOGLE_WAIT_MS = 5 * 60_000L
         private const val SIGN_OUT_WAIT_MS = 5_000L

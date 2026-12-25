@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ardia.android.browse.SearchOrigin
 import com.ardia.android.theme.MaterialType
+import com.ardia.design.AppFont
 import com.ardia.design.ArdiaLogoMark
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
@@ -50,17 +51,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-enum class ClockStyle(val wire: String, val label: String, val family: FontFamily, val weight: FontWeight, private val spacing: Float) {
+enum class ClockStyle(val wire: String, val label: String, private val family: FontFamily?, private val weight: FontWeight, private val spacing: Float) {
     Serif("serif", "Serif", FontFamily.Serif, FontWeight.Normal, -0.045f),
     Thin("thin", "Thin", FontFamily.SansSerif, FontWeight.ExtraLight, -0.05f),
-    Bold("bold", "Bold", FontFamily.SansSerif, FontWeight.Bold, -0.05f),
+    /** In the font of the app. */
+    Bold("bold", "Bold", null, FontWeight.Bold, -0.05f),
     Mono("mono", "Mono", FontFamily.Monospace, FontWeight.Light, -0.08f),
     ;
 
-    fun at(size: TextUnit): TextStyle = TextStyle(fontFamily = family, fontWeight = weight, fontSize = size, lineHeight = size, letterSpacing = spacing.em, fontFeatureSettings = "tnum")
+    fun at(size: TextUnit): TextStyle = TextStyle(fontFamily = family ?: AppFont.family, fontWeight = weight, fontSize = size, lineHeight = size, letterSpacing = spacing.em, fontFeatureSettings = "tnum")
 
     companion object {
-        fun of(wire: String?): ClockStyle = entries.firstOrNull { it.wire == wire } ?: Serif
+        fun of(wire: String?): ClockStyle = entries.firstOrNull { it.wire == wire } ?: Bold
     }
 }
 

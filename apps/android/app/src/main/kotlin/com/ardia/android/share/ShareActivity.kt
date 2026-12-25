@@ -38,6 +38,7 @@ class ShareSession : ViewModel() {
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.ardia.android.ui.FontChoice.load(this)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val session = ViewModelProvider(this)[ShareSession::class.java]
         session.shown = WeakReference(this)

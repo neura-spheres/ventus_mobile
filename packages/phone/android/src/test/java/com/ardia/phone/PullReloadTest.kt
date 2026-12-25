@@ -31,6 +31,20 @@ class PullReloadTest {
     }
 
     @Test
+    fun theRingFillsUpToTheReloadAndLoadsOnFromThere() {
+        val sweeps = (0..PullToRefreshRules.TRIGGER_DP.toInt()).map { PullRing.sweep(it.toFloat()) }
+        assertEquals(0f, sweeps[5], 0f)
+        assertEquals("it only ever grows", sweeps.sorted(), sweeps)
+        val full = PullRing.sweep(PullToRefreshRules.TRIGGER_DP)
+        assertEquals(full, PullRing.sweep(PullToRefreshRules.LIMIT_DP), 0f)
+        assertEquals("no jump when the finger lets go", 0f to full, PullRing.loading(0f))
+        val (turned, sweep) = PullRing.loading(1f)
+        assertEquals("nor when a cycle starts over", 0f, turned % PullRing.FULL, 0.01f)
+        assertEquals(full, sweep, 0.01f)
+        assertEquals(0f, PullRing.corner(0f), 0f)
+    }
+
+    @Test
     fun aReloadThatFinishedBeforeObservationEndsAtOnce() = runTest {
         val pulled = PageState(loadCompletions = 4)
         val state = MutableStateFlow(pulled)

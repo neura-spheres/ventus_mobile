@@ -47,16 +47,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ardia.android.BuildConfig
 import com.ardia.android.account.AccountCard
 import com.ardia.android.browse.Browser
-import com.ardia.android.sync.AndroidSync
-import com.ardia.android.sync.SyncHealth
-import com.ardia.android.sync.SyncState
 import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.LocalMaterialDesign
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.update.AppUpdates
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
-import com.ardia.design.TextRole
 
 private class RootEntry(
     val pane: SettingsPane,
@@ -65,22 +61,17 @@ private class RootEntry(
     val group: String = "",
 )
 
-private fun homeRows(browser: Browser, sync: AndroidSync?, canAskDefault: Boolean) = listOfNotNull(
+private fun homeRows(browser: Browser, canAskDefault: Boolean) = listOfNotNull(
     if (browser.account.available) RootEntry(SettingsPane.Account, ArdiaSymbols.checkmarkIcloudFill, "sign in out profile photo sync tabs bookmarks history password database devices") else null,
     RootEntry(SettingsPane.General, ArdiaSymbols.gearshapeFill, "open app links privacy clear data on exit set up again" + if (canAskDefault) " default browser" else "", "General"),
     RootEntry(SettingsPane.Ai, AiMark, "assistant search answer ChatGPT OpenAI Claude Anthropic Gemini OpenRouter Ollama provider key model", "General"),
-    RootEntry(SettingsPane.Appearance, ArdiaSymbols.paintpaletteFill, "color light dark mode interface style classic liquid glass clarity wallpaper dynamic colors bar tint", "General"),
+    RootEntry(SettingsPane.Appearance, ArdiaSymbols.paintpaletteFill, "color light dark mode interface style font google sans classic liquid glass clarity wallpaper dynamic colors bar tint", "General"),
     RootEntry(SettingsPane.HomeScreen, ArdiaSymbols.iphone, "start page wallpaper nature photo background clock date greeting search box bookmarks reading list recent history", "General"),
     RootEntry(SettingsPane.Search, ArdiaSymbols.magnifyingglass, "engine suggestions auto open launch keyboard", "General"),
     RootEntry(SettingsPane.Tabs, ArdiaSymbols.squareFillOnSquareFill, "tab view grid stack archive inactive archived export open", "General"),
-    RootEntry(SettingsPane.Passwords, ArdiaSymbols.keyFill, "autofill save logins biometrics fingerprint screen lock", "Privacy and security"),
     RootEntry(SettingsPane.SiteSettings, ArdiaSymbols.globe, "content blocking adblock ads trackers cookie banners trusted sites permissions camera microphone location swipe navigate collapse bottom bar", "Privacy and security"),
-    RootEntry(SettingsPane.AirTraffic, ArdiaSymbols.airplane, "links routing rules spaces incognito external apps", "Tools"),
+    if (browser.account.available) RootEntry(SettingsPane.Passwords, ArdiaSymbols.keyFill, "passphrase autofill fill save logins sync biometrics fingerprint screen lock", "Privacy and security") else null,
     RootEntry(SettingsPane.PictureInPicture, ArdiaSymbols.pipEnter, "PiP video keep playing in the background mini player skip length", "Tools"),
-    sync?.let {
-        val drive = if (it.offersGoogleDrive) " Google Drive" else ""
-        RootEntry(SettingsPane.Sync, ArdiaSymbols.macbookAndIphone, "connect pair devices folder recovery phrase QR code$drive", "Tools")
-    },
     RootEntry(SettingsPane.About, ArdiaSymbols.info, "version build release notes source code licenses" + if (AppUpdates.offered) " update beta" else "", "Ventus"),
     if (BuildConfig.DEBUG) RootEntry(SettingsPane.Debug, ArdiaSymbols.chevronLeftForwardslashChevronRight, group = "Ventus") else null,
 )
@@ -88,11 +79,11 @@ private fun homeRows(browser: Browser, sync: AndroidSync?, canAskDefault: Boolea
 private val wordBreak = Regex("\\s+")
 
 @Composable
-private fun settingsRows(browser: Browser, sync: AndroidSync?, query: String): List<RootEntry> {
+private fun settingsRows(browser: Browser, query: String): List<RootEntry> {
     val context = LocalContext.current
     var canAskDefault by remember(context) { mutableStateOf(offeredBrowserRole(context) != null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canAskDefault = offeredBrowserRole(context) != null }
-    val rows = remember(sync, canAskDefault) { homeRows(browser, sync, canAskDefault) }
+    val rows = remember(canAskDefault) { homeRows(browser, canAskDefault) }
     val appIcon = offeredAppIcon()
     if (query.isBlank()) return rows
     val engines = remember(browser) { browser.store.omnibox.engines().filterNot { it.custom }.joinToString(" ") { it.name } }
@@ -123,7 +114,7 @@ private fun settingsRows(browser: Browser, sync: AndroidSync?, query: String): L
 }
 
 @Composable
-internal fun SettingsHome(browser: Browser, sync: AndroidSync?, selectedCategory: SettingsPane?, open: (SettingsPane) -> Unit) {
+internal fun SettingsHome(browser: Browser, selectedCategory: SettingsPane?, open: (SettingsPane) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val scroll = key(query) { rememberScrollState() }
@@ -132,7 +123,7 @@ internal fun SettingsHome(browser: Browser, sync: AndroidSync?, selectedCategory
         if (query.isNotEmpty()) query = "" else browser.closeSettings()
     }
     BackHandler(enabled = selectedCategory == null && query.isNotEmpty(), onBack = back)
-    val rows = settingsRows(browser, sync, query)
+    val rows = settingsRows(browser, query)
     val updateDot = rememberUpdateDot()
     SettingsFrame(
         title = SettingsPane.Root.title,
@@ -153,7 +144,7 @@ internal fun SettingsHome(browser: Browser, sync: AndroidSync?, selectedCategory
             rows.filter { searching || it.pane != SettingsPane.Account }.groupBy { if (searching) "" else it.group }.forEach { (group, entries) ->
                 SettingsGroup(header = group.ifEmpty { null }) {
                     entries.forEach { entry ->
-                        item { SettingsHomeRow(entry, entry.pane == selectedCategory, updateDot, sync) { choose(entry.pane) } }
+                        item { SettingsHomeRow(entry, entry.pane == selectedCategory, updateDot) { choose(entry.pane) } }
                     }
                 }
             }
@@ -163,7 +154,7 @@ internal fun SettingsHome(browser: Browser, sync: AndroidSync?, selectedCategory
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsHomeRow(entry: RootEntry, selected: Boolean, updateDot: Boolean, sync: AndroidSync?, open: () -> Unit) {
+private fun SettingsHomeRow(entry: RootEntry, selected: Boolean, updateDot: Boolean, open: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -182,26 +173,10 @@ private fun SettingsHomeRow(entry: RootEntry, selected: Boolean, updateDot: Bool
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(entry.pane.title, style = MaterialType.rowTitle, color = if (selected) scheme.primary else scheme.onSurface)
-            if (entry.pane == SettingsPane.Sync) syncStateOf(sync)?.let { SyncStatus(it) }
         }
         if (updateDot && entry.pane == SettingsPane.About) NoticeDot()
         Symbol(ArdiaSymbols.chevronRight, size = 14.dp, tint = scheme.onSurfaceVariant.copy(alpha = 0.7f))
     }
-}
-
-@Composable
-private fun SyncStatus(state: SyncState) {
-    val warning = when (state.health) {
-        SyncHealth.FolderProblem, SyncHealth.NeedsReset, SyncHealth.ChainMissing -> true
-        else -> state.legacySyncProblem != null
-    }
-    val status = when {
-        warning -> "Needs Attention"
-        state.isEnabled -> "On"
-        else -> "Off"
-    }
-    val scheme = MaterialTheme.colorScheme
-    Text(status, style = TextRole.Supporting.style, color = if (warning) scheme.error else scheme.onSurfaceVariant)
 }
 
 @Composable

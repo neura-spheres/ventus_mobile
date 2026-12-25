@@ -2,6 +2,20 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## 1.0.2 - 2026-12-25
+
+- Rebuilt account sync. A change on one device now shows on the others within seconds while both are open, instead of every five minutes. It needs the matching version of Ventus on your computer.
+- Added password sync, off until you set it up. Your passwords are locked with a passphrase only you know before they leave the device. If the passphrase changes elsewhere, the phone keeps what it has, still locked, until you enter the new one. Passwords in Settings can fill them in, offer to save new ones, copy them and delete them.
+- Added the tabs open on your computer to Other Devices.
+- Fixed bookmarks missing on the phone: ones saved without `https://`, and ones inside folders, which the home screen and search panel left out.
+- Fixed history from other devices stopping after 150 pages. Up to 1,000 now sync.
+- Changed the home screen a new install starts with: a desert road photo, a bold clock, the date and a greeting, without the search box. Anyone who changed theirs keeps it.
+- Added Google Sans as the font of the app. The phone's own font is a choice under Settings, Appearance.
+- Rebuilt pull to refresh. The page slides down like a card on its own color, a ring fills up, and a tick tells when to let go.
+- Fixed the bookmark button in the page menu. It fills in when the page is bookmarked, and another press removes the bookmark.
+- Fixed the bookmarks in the search panel showing the website through them.
+- Removed Air Traffic Control and Sync With Mac.
+
 ## 1.0.1 - 2026-12-25
 
 - Redesigned the home screen with a wallpaper, clock, date, greeting and search box, all on clear glass. Recent History and Bookmarks stay where they were.

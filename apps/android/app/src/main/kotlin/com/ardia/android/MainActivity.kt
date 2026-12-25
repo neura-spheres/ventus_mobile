@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.ardia.android.ui.GlassLook.load(this)
         com.ardia.android.ui.AddressBarPlace.load(this)
+        com.ardia.android.ui.FontChoice.load(this)
         com.ardia.android.ui.DeleteQuestions.load(this)
         preferHighRefreshRate()
         if (savedInstanceState == null) app.pendingIntent.value = intent

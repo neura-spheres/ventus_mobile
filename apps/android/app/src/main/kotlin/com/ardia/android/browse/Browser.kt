@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.util.Log
-import com.ardia.android.account.CloudProblem
 import com.ardia.android.account.VentusAccount
 import com.ardia.android.core.CoreStore
 import com.ardia.android.filtering.AndroidBlocking
@@ -39,7 +38,6 @@ import com.ardia.mobile.Tab
 import com.ardia.mobile.TabAction
 import com.ardia.mobile.TabOrigin
 import com.ardia.mobile.TabPatch
-import com.ardia.mobile.TabSpaces
 import com.ardia.mobile.TabsSnapshot
 import com.ardia.mobile.Transition
 import com.ardia.mobile.UrlSource
@@ -141,7 +139,6 @@ class Browser(
 
     val nowPlaying: NowPlaying = NowPlaying(engine, scope, ::showTab)
 
-    val airTraffic: AirTrafficStore = AirTrafficStore.live(context)
 
     val account: VentusAccount = VentusAccount(context, store, scope)
 
@@ -526,19 +523,7 @@ class Browser(
     }
 
     fun openFromApp(url: String) {
-        val route = airTraffic.route(url)
-        val spaceId = (route as? AirTrafficRoute.Space)?.spaceId?.takeIf(::enterSpace)
-        val id = openTab(url, TabOrigin.SHARE, isPrivate = route == AirTrafficRoute.Incognito, spaceId = spaceId)
-        openedFromApp = id
-    }
-
-    private fun enterSpace(id: String): Boolean {
-        val spaces = store.spaces.value
-        if (spaces.none { it.id == id }) return false
-        val fallback = spaces.firstOrNull { it.isDefault } ?: spaces.first()
-        runCatching { store.tabs.setSpaces(TabSpaces(current = id, defaultId = fallback.id, known = spaces.map { it.id })) }
-        store.refreshTabs()
-        return true
+        openedFromApp = openTab(url, TabOrigin.SHARE, isPrivate = false)
     }
 
     fun layoutChanged() {
@@ -789,18 +774,10 @@ class Browser(
         noticeFlow.tryEmit(text)
     }
 
-    fun addBookmark(tab: Tab) {
+    /** [done] hears whether it worked. */
+    fun setBookmarked(url: String, title: String, favicon: String?, on: Boolean, done: (Boolean) -> Unit) {
         scope.launch {
-            try {
-                val title = tab.title.ifBlank { tab.url }
-                account.addBookmark(tab.url, title, tab.faviconUrl)
-                notice("Added to Bookmarks")
-                store.bookmarks.add(tab.url, title, tab.spaceId)
-            } catch (error: CoreException) {
-                notice("Couldn’t add the bookmark")
-            } catch (error: CloudProblem) {
-                notice(error.message)
-            }
+            done(runCatching { if (on) account.addBookmark(url, title.ifBlank { url }, favicon) else account.removeBookmarkOf(url) }.isSuccess)
         }
     }
 
