@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "cool-particles": {
+      "commit": "a8f100ace5aa55cde6bbb8ac3cc9625de5e8a11a",
+      "computedHash": "7d9542cd0bc956f7836219d91d3b1c0b552a5afb6642a54d062ab473ef5fe7bf",
+      "skillPath": "skills/cool-particles/SKILL.md",
+      "source": "kelvinkn17/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
