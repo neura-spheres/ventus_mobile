@@ -1,5 +1,6 @@
 package com.ardia.android.account
 
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -16,6 +17,54 @@ class CloudMergeTest {
         assertEquals(listOf(10L, 9L), book.localNews("phone", HistoryBook(), emptyList()).map { it.visitedAt })
         assertEquals(book, HistoryBook.parse(book.json()))
         assertEquals(1, Regex("device_name").findAll(book.json()).count())
+    }
+
+    private fun visit(id: Long, at: Long) = CloudVisit("https://a.test/$id", "", at, id, device = "phone")
+
+    @Test
+    fun `history does not follow into another account`() {
+        val note = JSONObject()
+        // The last one comes from a device whose clock runs ahead.
+        val old = listOf(visit(3, 900), visit(2, 20), visit(1, 10))
+        note.changeAccount("first", emptyList(), 20)
+        assertTrue("the first account gets what is here", old.all(note::ownsVisit))
+        note.put("spans", "x")
+        note.changeAccount("first", old, 25)
+        assertTrue(note.has("spans") && old.all(note::ownsVisit))
+
+        note.changeAccount("second", old, 30)
+        assertFalse(note.has("spans"))
+        assertTrue(old.none(note::ownsVisit))
+        assertTrue("also when the clock was set back", note.ownsVisit(visit(4, 5)))
+        assertTrue("an id that came back", note.ownsVisit(visit(1, 901)))
+        note.changeAccount("first", old + visit(4, 40), 50)
+        assertTrue((old + visit(4, 40)).none(note::ownsVisit))
+    }
+
+    @Test
+    fun `an account deletes only its own visits`() {
+        val note = JSONObject().put("account", "first")
+        val old = listOf(visit(3, 50), visit(2, 30), visit(1, 10))
+        note.changeAccount("second", old, 60)
+        val here = (old + visit(4, 70) + visit(5, 40) + visit(6, 35) + visit(7, 5)).sortedByDescending { it.visitedAt }
+        val spans = ownSpans(here, listOf(DeletedSpan(0, 65)), note::ownsVisit)
+        assertEquals(listOf(DeletedSpan(35, 41), DeletedSpan(5, 6)), spans)
+        assertEquals(old + visit(4, 70), here.filter { v -> spans.none { v.visitedAt >= it.from && v.visitedAt < it.until } }.sortedBy { it.id }.let { left -> left.filter { it.id < 4 }.reversed() + left.last() })
+    }
+
+    @Test
+    fun `visits behind those of an earlier account are found`() = runBlocking {
+        val all = (1L..10L).map { visit(it, it) }.reversed()
+        var pages = 0
+        suspend fun read(until: Long, owns: (CloudVisit) -> Boolean) = readVisits(until, 3, owns) { last ->
+            pages++
+            all.filter { last == null || it.visitedAt < last.visitedAt }.take(3)
+        }
+        assertEquals(3, read(1) { true }.size)
+        assertEquals(1, pages)
+        assertEquals(6, read(6) { false }.size)
+        assertEquals(9, read(5) { false }.size)
+        assertEquals(all, read(0) { false })
     }
 
     @Test

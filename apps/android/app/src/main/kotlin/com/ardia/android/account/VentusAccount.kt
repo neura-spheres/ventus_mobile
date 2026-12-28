@@ -22,6 +22,7 @@ import com.ardia.mobile.BookmarkKind
 import com.ardia.mobile.CoreException
 import com.ardia.mobile.SettingKey
 import com.ardia.mobile.Transition
+import com.ardia.mobile.VisitCursor
 import com.ardia.mobile.VisitInput
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -260,14 +261,12 @@ class VentusAccount internal constructor(
     private suspend fun enter(next: CloudSession, name: String = "", photoUrl: String = "") = withContext(Dispatchers.IO) {
         val profile = completedProfile(next, name, photoUrl)
         syncs.withLock {
-            editNotes { note ->
-                // Deletions belong to one account. Without this, signing in to another one would delete its data too.
-                if (note.optString("account") != next.uid) {
-                    note.put("account", next.uid)
-                    labels.value = emptyMap()
-                    listOf("spans", "settings", "devices", "synced", "historyLabels").forEach(note::remove)
-                    editBook { it.copy(deleted = emptyMap(), barAt = 0) }
-                }
+            val before = readNotes().optString("account")
+            if (before != next.uid) {
+                val here = if (before.isEmpty()) emptyList() else visitsHere(until = 0) { false }
+                editBook { it.copy(deleted = emptyMap(), barAt = 0) }
+                editNotes(orFail = true) { it.changeAccount(next.uid, here, System.currentTimeMillis()) }
+                labels.value = emptyMap()
             }
             forgetAccount()
             passwords.load(next.uid)
@@ -400,6 +399,8 @@ class VentusAccount internal constructor(
         val uid = box.optString("uid")
         val token = box.optString("refresh_token")
         if (uid.isEmpty() || token.isEmpty()) return
+        // Signing in stopped halfway. The notes here are another account's.
+        if (note.optString("account").let { it.isNotEmpty() && it != uid }) return
         passwords.load(uid)
         session = CloudSession(uid, box.optString("account_email"), "", token, 0)
         states.update {
@@ -613,24 +614,38 @@ class VentusAccount internal constructor(
 
     private suspend fun elsewhere(devices: List<DeviceTabs>): List<CloudVisit> = deviceId().let { id -> devices.filter { it.id != id }.flatMap { it.visits } }
 
-    /** Adds and deletes visits here. Returns the visits that were here, and both sides together. */
+    private suspend fun visitsHere(until: Long, owns: (CloudVisit) -> Boolean): List<CloudVisit> {
+        val phone = deviceId()
+        return readVisits(until, HISTORY_PAGE.toInt(), owns) { last ->
+            store.history.page(last?.let { VisitCursor(it.visitedAt, it.id) }, "", HISTORY_PAGE, null).map { CloudVisit(it.url, it.title, it.visitedMs, it.id, device = it.device ?: phone) }
+        }
+    }
+
+    /** Adds and deletes visits here. Returns the visits of this account that were here, and both sides together. */
     private suspend fun takeIn(theirs: HistoryBook): Pair<List<CloudVisit>, HistoryBook> {
         val now = System.currentTimeMillis()
-        val rows = store.history.page(null, "", HISTORY_PAGE, null)
+        val note = JSONObject(readNotes().toString())
+        val switched = note.has("historySince")
+        val spans = joinSpans(spansIn(note))
+        // Behind the visits of an earlier account can be more of this one's. A deletion that is new here reaches back too.
+        val until = maxOf(now - KEPT_HISTORY_MS, (theirs.visits.map { it.visitedAt } + (HistoryBook(deleted = spans).merge(theirs, now).deleted - spans.toSet()).map { it.from }).minOrNull() ?: Long.MAX_VALUE)
+        val rows = visitsHere(until, note::ownsVisit)
         if (theirs.names.isNotEmpty()) rememberLabels(theirs.names)
         val phone = deviceId()
-        val here = rows.filter { isWebUrl(it.url) }.map { CloudVisit(it.url, it.title, it.visitedMs, it.id, device = it.device ?: phone) }
-        val merged = HistoryBook(here, spansIn(readNotes())).merge(theirs, now)
-        merged.deleted.filter { span -> rows.any { it.visitedMs >= span.from && it.visitedMs < span.until } }.forEach { store.history.deleteRange(it.from, it.until) }
+        val all = rows.filter { isWebUrl(it.url) }
+        val here = all.filter(note::ownsVisit).take(HISTORY_PAGE.toInt())
+        val merged = HistoryBook(here, spans).merge(theirs, now)
+        val gone = if (switched) ownSpans(rows, merged.deleted, note::ownsVisit) else merged.deleted.filter { span -> rows.any { it.visitedAt >= span.from && it.visitedAt < span.until } }
+        gone.forEach { store.history.deleteRange(it.from, it.until) }
         editNotes { it.put("spans", spansJson(joinSpans(spansIn(it) + merged.deleted))) }
-        val known = here.mapTo(HashSet()) { it.url to it.visitedAt }
-        val oldest = maxOf(now - KEPT_HISTORY_MS, if (rows.size.toUInt() == HISTORY_PAGE) rows.minOf { it.visitedMs } else 0)
+        val known = all.mapTo(HashSet()) { it.url to it.visitedAt }
+        val oldest = maxOf(now - KEPT_HISTORY_MS, if (rows.count(note::ownsVisit) >= HISTORY_PAGE.toInt()) rows.last().visitedAt else 0)
         merged.visits.filter { it.visitedAt > oldest && (it.url to it.visitedAt) !in known }.forEach {
             val visit = VisitInput(it.url, it.title, Transition.OTHER, null, it.visitedAt, false)
             // One that comes back is this phone's own again.
             if (it.device == phone) store.history.recordVisit(visit) else store.history.recordVisitFrom(visit, it.device)
         }
-        val nameless = here.filter { it.device.isEmpty() }
+        val nameless = all.filter { it.device.isEmpty() }
         if (nameless.isNotEmpty()) {
             val devices = merged.visits.associate { (it.url to it.visitedAt) to it.device }
             nameless.groupBy({ devices[it.url to it.visitedAt].orEmpty() }, { it.id }).filterKeys { it.isNotEmpty() }.forEach { (device, ids) -> store.history.nameVisitDevice(ids, device) }
@@ -806,12 +821,14 @@ class VentusAccount internal constructor(
 
     private suspend fun readNotes(): JSONObject = notes.withLock { loadedNotes() }
 
-    private suspend fun editNotes(change: suspend (JSONObject) -> Unit) = notes.withLock {
+    private suspend fun editNotes(orFail: Boolean = false, change: suspend (JSONObject) -> Unit) = notes.withLock {
         val note = loadedNotes()
         val before = note.toString()
         change(note)
-        if (note.toString() != before) DurableFile.write(File(folder, NOTES), note.toString().toByteArray())
-        Unit
+        if (note.toString() != before && !DurableFile.write(File(folder, NOTES), note.toString().toByteArray()) && orFail) {
+            saved = parseObject(before)
+            throw CloudProblem("Ventus couldn’t keep you signed in on this phone. Please try again.")
+        }
     }
 
     private fun loadedNotes(): JSONObject = saved ?: parseObject(DurableFile.read(File(folder, NOTES), LARGEST_FILE).bytes?.let { String(it) }).also { saved = it }

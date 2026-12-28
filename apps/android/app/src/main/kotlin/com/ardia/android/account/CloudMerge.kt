@@ -286,6 +286,49 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
     }
 }
 
+/**
+ * Deletions and names belong to one account. Without this, signing in to another one would delete its data too.
+ * The first account gets the history that is here. A later one gets only what comes after [here], the visits on this phone.
+ */
+internal fun JSONObject.changeAccount(uid: String, here: List<CloudVisit>, now: Long) {
+    val before = optString("account")
+    if (before == uid) return
+    listOf("spans", "settings", "devices", "synced", "historyLabels").forEach(::remove)
+    if (before.isNotEmpty()) {
+        put("historyAfter", here.maxOfOrNull { it.id } ?: 0)
+        put("historySince", maxOf(now, here.maxOfOrNull { it.visitedAt } ?: 0))
+    }
+    put("account", uid)
+}
+
+/**
+ * False for a visit from before another account took over. It never leaves this phone, and that account can't delete it.
+ * An ID can come back after the history was cleared, so the time counts too.
+ */
+internal fun JSONObject.ownsVisit(visit: CloudVisit) = !has("historySince") || visit.id > optLong("historyAfter") || visit.visitedAt > optLong("historySince")
+
+/** Reads the visits here, newest first, until [most] of the account's own are there or all since [until]. */
+internal suspend fun readVisits(until: Long, most: Int, owns: (CloudVisit) -> Boolean, page: suspend (before: CloudVisit?) -> List<CloudVisit>): List<CloudVisit> {
+    val visits = ArrayList<CloudVisit>()
+    do {
+        val next = page(visits.lastOrNull())
+        visits += next
+    } while (next.size == most && next.last().visitedAt >= until && visits.count(owns) < most)
+    return visits
+}
+
+/** Around every visit in [visits], newest first, that is not the account's own, so [deleted] leaves it here. */
+internal fun ownSpans(visits: List<CloudVisit>, deleted: List<DeletedSpan>, owns: (CloudVisit) -> Boolean): List<DeletedSpan> {
+    val spans = ArrayList<DeletedSpan>()
+    var open = false
+    for (visit in visits) {
+        val goes = owns(visit) && deleted.any { visit.visitedAt >= it.from && visit.visitedAt < it.until }
+        if (goes && open) spans[spans.lastIndex] = spans.last().copy(from = visit.visitedAt) else if (goes) spans += DeletedSpan(visit.visitedAt, visit.visitedAt + 1)
+        open = goes
+    }
+    return spans
+}
+
 /** The names of devices, by id. A [live] one comes from the device itself, and replaces what is known. */
 internal fun joinLabels(known: Map<String, String>, incoming: Map<String, String>, live: Boolean): Map<String, String> {
     val valid = incoming.filter { (id, name) -> id.length in 1..LONGEST_DEVICE_ID && name.isNotBlank() }.mapValues { it.value.take(80) }

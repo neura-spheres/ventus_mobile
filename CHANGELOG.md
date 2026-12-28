@@ -2,6 +2,10 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## Unreleased
+
+- Fixed history following into another account. When you sign in with a different account, what was visited before stays on this phone and is not uploaded. What the new account deleted elsewhere does not remove it either.
+
 ## 1.0.1 - 2026-12-28
 
 - Changed the AI on the phone to run only while you ask for a summary or an answer. It no longer checks, downloads or loads anything when Ventus opens, except to finish a Gemma 4 download you started, and leaves the memory soon after it finishes.
