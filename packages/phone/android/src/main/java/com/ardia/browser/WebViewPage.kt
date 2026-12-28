@@ -235,6 +235,9 @@ internal class WebViewPage(
     private val blockedFlushPending = AtomicBoolean()
     private val reachedSchemes = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
+    private val popupWatch = popup?.let { PopupWatch(it.openerUrl, SystemClock::uptimeMillis) }
+    private val openerId = popup?.openerId.orEmpty()
+
     override val isLive: Boolean get() = webView != null
 
     private fun sizeLikeShownPage(web: WebView) {
@@ -788,6 +791,7 @@ internal class WebViewPage(
                 lastTouchX = event.x
                 lastTouchY = event.y
                 pageTouched.value = true
+                popupWatch?.touched()
                 mutableScroll.value = mutableScroll.value.copy(touched = true)
                 scrollTracker.touched(event.rawY.toDouble())
                 if (isNavigatingHistory) {
@@ -1176,7 +1180,7 @@ internal class WebViewPage(
     internal fun pageFinished(web: WebView, url: String) {
         if (web !== webView) return
         coverNavigation.legacyPageFinished(url, web.progress)
-        processRecovery.loadFinished(SystemClock.elapsedRealtime())?.let { mutableEvents.tryEmit(PageEvent.ProcessEnded(it)) }
+        processRecovery.loadFinished(SystemClock.elapsedRealtime())?.let { emit(PageEvent.ProcessEnded(it)) }
         progressThrottle.reset()
         answeredSignIns.clear()
         if (isNavigatingHistory) {
@@ -1271,7 +1275,7 @@ internal class WebViewPage(
             else -> VisitKind.Link
         }
         if (visit == null) return
-        mutableEvents.tryEmit(PageEvent.Visited(url, cleanTitle(web.title, url), visit))
+        emit(PageEvent.Visited(url, cleanTitle(web.title, url), visit))
     }
 
     private fun rendererNavigationKind(hasGesture: Boolean): VisitKind = when {
@@ -1370,12 +1374,12 @@ internal class WebViewPage(
         }
         update { it.copy(canGoBack = history?.second ?: false, canGoForward = history?.third ?: false) }
         Log.i(LOG_TAG, "renderer gone for $id, crashed $didCrash, shown $shown")
-        mutableEvents.tryEmit(PageEvent.ProcessEnded(PageProcessOutcome.Gone))
+        emit(PageEvent.ProcessEnded(PageProcessOutcome.Gone))
         when (processRecovery.processEnded(shown, SystemClock.elapsedRealtime())) {
             PageProcessRecovery.Step.Reload -> engine.mainHandler.post { if (isShownNow()) makeLive() }
             PageProcessRecovery.Step.ShowFailure -> {
                 update { it.copy(failure = PageLoadFailure.Crashed) }
-                mutableEvents.tryEmit(PageEvent.ProcessEnded(PageProcessOutcome.Failed))
+                emit(PageEvent.ProcessEnded(PageProcessOutcome.Failed))
             }
             PageProcessRecovery.Step.Wait -> Unit
         }
@@ -1407,6 +1411,29 @@ internal class WebViewPage(
 
     internal fun signInIsSecure(host: String): Boolean =
         BrowserUrl.isSecure(filterPageUrl) && reachedSchemes[host.lowercase()] == REACHED_SECURELY
+
+    /** Asks about a window this page wants to open. */
+    internal fun blocksPopup(url: String): Boolean {
+        if (!popupIsUnwanted(url, filterPageUrl)) return false
+        countBlocked()
+        return true
+    }
+
+    /** Asks about an address this page, itself a new window, is on its way to. The window closes when the answer is yes. */
+    internal fun blocksAsPopup(url: String): Boolean {
+        val watch = popupWatch ?: return false
+        if (watch.isBlocked) return true
+        if (!watch.blocks(url, ::popupIsUnwanted)) return false
+        engine.mainHandler.post {
+            webView?.stopLoading()
+            engine.popupBlocked(openerId)
+            emit(PageEvent.PopupBlocked(openerId))
+        }
+        return true
+    }
+
+    private fun popupIsUnwanted(url: String, openerUrl: String?): Boolean =
+        runCatching { engine.filterFor(isPrivate)?.blocksPopup(url, openerUrl) }.getOrNull() ?: false
 
     internal fun countBlocked() {
         blockedCount.incrementAndGet()
@@ -1443,7 +1470,7 @@ internal class WebViewPage(
             val launched = ExternalLauncher.intentFor(url)?.let(::launch) ?: false
             if (launched) return@ask
             val fallback = route.fallbackUrl
-            if (fallback != null) load(fallback) else mutableEvents.tryEmit(PageEvent.ExternalAppMissing(url))
+            if (fallback != null) load(fallback) else emit(PageEvent.ExternalAppMissing(url))
         }
     }
 
@@ -1455,6 +1482,7 @@ internal class WebViewPage(
     }
 
     internal fun emit(event: PageEvent) {
+        if (popupWatch?.isBlocked == true && event !is PageEvent.PopupBlocked) return
         mutableEvents.tryEmit(event)
     }
 
@@ -1494,7 +1522,7 @@ internal class WebViewPage(
         } else {
             guessedName
         }
-        mutableEvents.tryEmit(
+        emit(
             PageEvent.Download(
                 PageDownload(
                     url = url,

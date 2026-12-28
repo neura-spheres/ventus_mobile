@@ -966,6 +966,10 @@ class Browser(
             is PageEvent.Download -> downloads.ask(event.download)
             is PageEvent.LongPress -> linkMenuState.value = LinkMenu(id, event.target, page.isPrivate)
             PageEvent.CloseRequested -> closeTab(id)
+            is PageEvent.PopupBlocked -> {
+                closeTab(id, next = tab(event.openerId)?.id)
+                if (!page.isPrivate) deleteArchived(listOf(id))
+            }
             is PageEvent.ExternalAppMissing -> notice("No app can open this link")
             is PageEvent.ProcessEnded -> Log.w(TAG, "page $id process ended: ${event.outcome}")
         }
@@ -1092,7 +1096,7 @@ class Browser(
 
     private fun handlePeek(page: Page, event: PageEvent) {
         when (event) {
-            is PageEvent.Visited -> Unit
+            is PageEvent.Visited, is PageEvent.PopupBlocked -> Unit
             is PageEvent.OpenWindow -> openPopup(page, event.popup)
             is PageEvent.Download -> downloads.ask(event.download)
             is PageEvent.LongPress -> linkMenuState.value = LinkMenu(page.id, event.target, page.isPrivate, inPeek = true)

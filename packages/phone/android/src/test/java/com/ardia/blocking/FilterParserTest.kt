@@ -54,7 +54,7 @@ class FilterParserTest {
         assertEquals(setOf("||badfilter.example^"), parsed.badfilters)
         assertEquals(listOf("trusted.example"), parsed.documentAllows)
         assertEquals(listOf("news.example"), parsed.elemhideAllows)
-        for (absent in listOf("popunder", "csp", "removeparam")) {
+        for (absent in listOf("csp", "removeparam")) {
             assertTrue(absent, parsed.network.none { it.key.contains(absent) })
         }
         assertNull(filter("ad"))
@@ -62,8 +62,8 @@ class FilterParserTest {
 
     @Test
     fun countsEveryLineItCannotHonourByReason() {
-        assertEquals(14, parsed.skippedLines)
-        assertEquals(1, parsed.skipped[SkipReason.NEVER_APPLIES])
+        assertEquals(13, parsed.skippedLines)
+        assertNull(parsed.skipped[SkipReason.NEVER_APPLIES])
         assertEquals(4, parsed.skipped[SkipReason.UNSUPPORTED_COSMETIC])
         assertEquals(4, parsed.skipped[SkipReason.INVALID_SELECTOR])
         assertEquals(2, parsed.skipped[SkipReason.INVALID_DOMAIN])

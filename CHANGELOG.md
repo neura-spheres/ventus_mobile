@@ -2,6 +2,11 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## Unreleased
+
+- Fixed ads that open in a new tab. The blocker now uses the popup rules in its filter lists, which it used to skip. A tab that turns out to be an ad closes by itself, also after a redirect, and leaves nothing in History or Archive.
+- Added support for the rules that stop a website from opening ad windows at all (`no-window-open-if` in uBlock filters).
+
 ## 1.0.4 - 2026-12-26
 
 - Redesigned Tabs as a stack of cards. Cards tuck behind each other with depth and shadow, follow your finger as you scroll, and open and close from the page itself. The grid is still a choice under Settings, Tabs.

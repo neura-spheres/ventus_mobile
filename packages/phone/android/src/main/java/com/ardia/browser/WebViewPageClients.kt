@@ -26,6 +26,7 @@ internal class WebViewPageClient(private val page: WebViewPage) : WebViewClient(
         if (view !== page.webViewOrNull) return true
         val url = request.url.toString()
         val isMainFrame = request.isForMainFrame
+        if (isMainFrame && page.blocksAsPopup(url)) return true
         val route = ExternalLinks.route(url, isMainFrame)
         if (isMainFrame && request.isRedirect && route != LinkRoute.Web) page.cancelLegacyRedirectCover(view)
         when (route) {
@@ -55,8 +56,9 @@ internal class WebViewPageClient(private val page: WebViewPage) : WebViewClient(
             page.noteInsecureContent()
         }
         if (!isMainFrame) page.noteRequest(uri.scheme, uri.host)
-        val filter = page.engine.filterFor(page.isPrivate) ?: return null
         val requestUrl = uri.toString()
+        if (isMainFrame && page.blocksAsPopup(requestUrl)) return blockedResponse()
+        val filter = page.engine.filterFor(page.isPrivate) ?: return null
         val blocked = try {
             filter.blocks(requestUrl, if (isMainFrame) requestUrl else page.filterPageUrl, isMainFrame, request.requestHeaders?.get("Accept"))
         } catch (error: RuntimeException) {
@@ -64,8 +66,10 @@ internal class WebViewPageClient(private val page: WebViewPage) : WebViewClient(
         }
         if (!blocked) return null
         page.countBlocked()
-        return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        return blockedResponse()
     }
+
+    private fun blockedResponse() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
         if (view === page.webViewOrNull) page.engine.inUse.captureEnded(page.id)
@@ -252,6 +256,7 @@ internal class WebViewPageChromeClient(private val page: WebViewPage) : WebChrom
         val hit = view.hitTestResult
         val url = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE }
         if (url != null) {
+            if (page.blocksPopup(url)) return false
             when (val route = ExternalLinks.route(url)) {
                 LinkRoute.Blocked -> return false
                 is LinkRoute.External -> {
@@ -261,7 +266,7 @@ internal class WebViewPageChromeClient(private val page: WebViewPage) : WebChrom
                 LinkRoute.Web -> Unit
             }
         }
-        page.emit(PageEvent.OpenWindow(PopupRequest(url, isUserGesture, page.isPrivate, page.id, resultMsg)))
+        page.emit(PageEvent.OpenWindow(PopupRequest(url, isUserGesture, page.isPrivate, page.id, resultMsg, page.filterPageUrl)))
         return true
     }
 

@@ -140,7 +140,7 @@ class WebAppActivity : PageActivity() {
                 when (event) {
                     is PageEvent.OpenWindow -> runCatching { ready.engine.openPopup("$PAGE${UUID.randomUUID()}", event.popup) }.getOrNull()?.let { add(ready, it) }
                     is PageEvent.Download -> ready.downloads.ask(event.download)
-                    PageEvent.CloseRequested -> if (page !== pages.firstOrNull()) close(page)
+                    PageEvent.CloseRequested, is PageEvent.PopupBlocked -> if (page !== pages.firstOrNull()) close(page)
                     is PageEvent.ExternalAppMissing -> Toast.makeText(this@WebAppActivity, "No app can open this link", Toast.LENGTH_SHORT).show()
                     else -> Unit
                 }
