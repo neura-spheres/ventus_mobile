@@ -338,6 +338,7 @@ internal class WebViewPage(
     override fun close() = engine.close(id)
 
     override fun load(url: String) {
+        popupWatch?.touched()
         processRecovery.personOpened()
         failedUrl = null
         update { it.copy(failure = null) }
@@ -1445,7 +1446,7 @@ internal class WebViewPage(
         if (!watch.blocks(url, ::popupIsUnwanted)) return false
         engine.mainHandler.post {
             webView?.stopLoading()
-            engine.popupBlocked(openerId)
+            engine.roster.page(openerId)?.countBlocked()
             emit(PageEvent.PopupBlocked(openerId))
         }
         return true

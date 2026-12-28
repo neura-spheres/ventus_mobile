@@ -4,7 +4,7 @@ Changes that matter to people who use or build Ventus Mobile. Dates are written 
 
 ## Unreleased
 
-- Fixed ads that open in a new tab. The blocker now uses the popup rules in its filter lists, which it used to skip. A tab that turns out to be an ad closes by itself, also after a redirect, and leaves nothing in History or Archive.
+- Fixed ads that open in a new tab. The blocker now uses the popup rules in its filter lists, which it used to skip. A tab that turns out to be an ad closes by itself, also after a redirect, and the ad stays out of History and Archive.
 - Added support for the rules that stop a website from opening ad windows at all (`no-window-open-if` in uBlock filters).
 - Fixed history following into another account. When you sign in with a different account, what was visited before stays on this phone and is not uploaded. What the new account deleted elsewhere does not remove it either.
 

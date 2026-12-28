@@ -91,6 +91,7 @@ class MatcherTest {
             ||widget.example^${'$'}third-party
             ||scripts.example^${'$'}script
             ||shop.example/ads/
+            ||quiet.example^${'$'}~popup
             ||excused.example^
             @@||excused.example^${'$'}domain=news.test
             """.trimIndent() to BlockingCategory.ADS,
@@ -100,8 +101,9 @@ class MatcherTest {
         val opener = "https://news.test/"
         assertTrue(engine.blocksPopup("https://adserver.example/click", opener))
         assertTrue(engine.blocksPopup("https://mine.example/", opener))
-        for (host in listOf("widget", "scripts", "analytics", "excused")) assertFalse(host, engine.blocksPopup("https://$host.example/", opener))
+        for (host in listOf("widget", "scripts", "analytics", "excused", "quiet")) assertFalse(host, engine.blocksPopup("https://$host.example/", opener))
         assertFalse(engine.blocksPopup("https://shop.example/ads/1", opener))
+        assertTrue(engine.blocks("https://quiet.example/x.js", opener))
     }
 
     @Test

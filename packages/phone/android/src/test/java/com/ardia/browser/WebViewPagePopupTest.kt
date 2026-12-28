@@ -22,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowWebView
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -87,6 +88,29 @@ class WebViewPagePopupTest {
         assertTrue(client.shouldOverrideUrlLoading(web, Request("https://ads.test/", redirect = true)))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf<PageEvent>(PageEvent.PopupBlocked("tab-1")), events)
+    }
+
+    @Test
+    fun anAddressTypedIntoANewWindowIsNotAPopup() {
+        val (page, web) = page(popup())
+        page.load("https://ads.test/")
+        assertNull(WebViewPageClient(page).shouldInterceptRequest(web, Request("https://ads.test/")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun aTappedLinkToAnAdOpensNoWindow() {
+        val (page, web) = page(popup = null)
+        page.filterPageUrl = "https://news.test/"
+        fun opens(link: String): Boolean {
+            shadowOf(web).setHitTestResult(ShadowWebView.createHitTestResult(WebView.HitTestResult.SRC_ANCHOR_TYPE, link))
+            return WebViewPageChromeClient(page).onCreateWindow(web, false, true, Message.obtain())
+        }
+        assertFalse(opens("https://ads.test/"))
+        assertTrue(events.isEmpty())
+        assertTrue(opens("https://shop.test/"))
+        assertTrue(events.single() is PageEvent.OpenWindow)
     }
 
     @Test

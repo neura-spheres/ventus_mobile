@@ -179,7 +179,7 @@ internal object CompiledListFile {
                     isImportant = flags and 2 != 0,
                     matchCase = flags and 4 != 0,
                     party = party,
-                    typeMask = typeMask and RequestType.EVERYTHING,
+                    typeMask = typeMask and (RequestType.EVERYTHING or RequestType.NOT_POPUPS),
                     anchor = anchor,
                     anchorEnd = flags and 8 != 0,
                     host = host,

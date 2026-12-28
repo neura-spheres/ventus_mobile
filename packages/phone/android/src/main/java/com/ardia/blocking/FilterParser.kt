@@ -20,6 +20,9 @@ enum class RequestType(internal val bit: Int) {
     companion object {
         internal const val SUBRESOURCES = 2 or 4 or 8 or 16 or 32 or 64 or 128 or 256 or 512 or 1024
         internal const val EVERYTHING = SUBRESOURCES or 1 or 2048
+
+        /** The rule says `~popup`. */
+        internal const val NOT_POPUPS = 4096
     }
 }
 
@@ -430,6 +433,7 @@ object FilterParser {
         if (included != 0 && negated != 0) return skip(SkipReason.UNSUPPORTED_OPTION)
         val typeMask = when {
             everything -> RequestType.EVERYTHING
+            negated == RequestType.POPUP.bit -> RequestType.SUBRESOURCES or RequestType.NOT_POPUPS
             negated != 0 -> RequestType.SUBRESOURCES and negated.inv()
             included != 0 -> included
             else -> RequestType.SUBRESOURCES

@@ -2,7 +2,7 @@ package com.ardia.browser
 
 /**
  * Follows a new window until it is clear where it leads. An ad often opens blank, or on a harmless address that
- * redirects, so every address is checked until someone touches the page or the time is up.
+ * redirects, so every address is checked until someone touches the page, asks for another one, or the time is up.
  */
 internal class PopupWatch(private val openerUrl: String?, private val now: () -> Long) {
     private val until = now() + WATCH_MILLIS
