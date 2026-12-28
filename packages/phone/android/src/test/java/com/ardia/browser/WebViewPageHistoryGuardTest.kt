@@ -128,4 +128,19 @@ class WebViewPageHistoryGuardTest {
         page.innerScrolled(webView, TouchScrollers.InnerScroll(scroller = "7", offset = 400.0, atEnd = false))
         assertEquals(afterFirst + 3, page.scrollRevision.value)
     }
+
+    @Test
+    fun aTouchInAFrameKnowsWhetherTheAreaAroundItCanScrollUp() {
+        fun keepsDrag(isMainFrame: Boolean): Boolean {
+            page.touchReported(webView, "touchScroller:0001", isMainFrame)
+            return TouchScrollers.since(webView, 0L)!!.canScrollUp
+        }
+        page.scrolled(webView, 500)
+        assertEquals("the WebView itself knows how far the page is", false, keepsDrag(isMainFrame = false))
+        page.innerScrolled(webView, TouchScrollers.InnerScroll(scroller = "7", offset = 400.0, atEnd = false))
+        assertEquals(true, keepsDrag(isMainFrame = false))
+        assertEquals("the page itself has already looked", false, keepsDrag(isMainFrame = true))
+        page.innerScrolled(webView, TouchScrollers.InnerScroll(scroller = "7", offset = 0.0, atEnd = false))
+        assertEquals(false, keepsDrag(isMainFrame = false))
+    }
 }

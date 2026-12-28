@@ -4,6 +4,9 @@ Changes that matter to people who use or build Ventus Mobile. Dates are written 
 
 ## Unreleased
 
+- Fixed ads that open in a new tab. The blocker now uses the popup rules in its filter lists, which it used to skip. A tab that turns out to be an ad closes by itself, also after a redirect, and the ad stays out of History and Archive.
+- Fixed pull to refresh starting while you scroll a website. Chats, embedded pages, maps, sliders and slow pages now keep the drag, and a website that turns pull to refresh off is respected.
+- Added support for the rules that stop a website from opening ad windows at all (`no-window-open-if` in uBlock filters).
 - Fixed history following into another account. When you sign in with a different account, what was visited before stays on this phone and is not uploaded. What the new account deleted elsewhere does not remove it either.
 
 ## 1.0.1 - 2026-12-28

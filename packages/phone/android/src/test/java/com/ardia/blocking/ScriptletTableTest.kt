@@ -234,6 +234,37 @@ class ScriptletTableTest {
         assertEquals(listOf("aaaa", "(", "choice"), List(probes.length()) { probes.getString(it) })
     }
 
+    @Test
+    fun windowOpenScriptletsStopOnlyTheWindowsTheirRuleNames() {
+        val list = FilterParser.parse(
+            """
+            all.example##+js(nowoif)
+            some.example##+js(window.open-defuser, _blank)
+            other.example##+js(no-window-open-if, !/^https:\/\/good\./)
+            decoy.example##+js(nowoif, , 10)
+            all.example#@#+js(nobab)
+            quiet.all.example#@#+js(nowoif)
+            """.trimIndent(),
+            "easylist",
+        )
+        assertEquals(1, list.skippedLines)
+        fun opened(host: String, vararg args: String): String {
+            val table = ScriptletTable().apply {
+                merge(list.scriptlets)
+                merge(table(adShieldFilter))
+            }
+            return runPage(table, host, args.toList()).getString("opened")
+        }
+        assertEquals("null", opened("www.all.example", "https://ads.test/"))
+        assertEquals("real", opened("quiet.all.example", "https://ads.test/"))
+        assertEquals("real", opened("example.org", "https://ads.test/"))
+        assertEquals("null", opened("some.example", "https://ads.test/", "_blank"))
+        assertEquals("real", opened("some.example", "https://ads.test/", "login"))
+        assertEquals("real", opened("other.example", "https://good.test/"))
+        assertEquals("null", opened("other.example", "https://ads.test/"))
+        assertEquals("decoy", opened("decoy.example", "https://ads.test/"))
+    }
+
     private fun runPage(scriptlets: ScriptletTable, host: String, probes: List<String>): JSONObject {
         TempDirectory().use { directory ->
             val script = File(directory.file, "page.js").apply { writeText(scriptlets.script(ScriptletTable.source)!!, Charsets.UTF_8) }
@@ -259,9 +290,10 @@ const [scriptPath, probesPath, hostname] = process.argv.slice(2);
 const context = { location: { hostname } };
 context.window = context;
 vm.createContext(context);
+vm.runInContext("globalThis.open = () => ({ real: true });", context);
 vm.runInContext("globalThis.Element = class Element { setAttribute(name, value) { this.attributes = this.attributes || {}; this.attributes[name] = String(value); } getAttribute(name) { return (this.attributes || {})[name]; } }; globalThis.Box = class Box { constructor(value) { this.value = value; } };", context);
 vm.runInContext(fs.readFileSync(scriptPath, "utf8"), context);
-const page = vm.runInContext("(probes) => { const read = (name, value) => { const node = new Element(); node.setAttribute(name, value); return node.getAttribute(name); }; return { load: read('data-load', 'fetch(url).then(adShieldError)'), keep: read('data-keep', 'plain value'), native: Function.prototype.toString.call(Element.prototype.setAttribute).includes('[native code]'), constructed: [new Box('https://ads.example/x').value, new Box('news.example').value].join(), probes: probes.map((text) => read('data-x', text)), ran: globalThis.__ran !== undefined }; }", context);
+const page = vm.runInContext("(probes) => { const read = (name, value) => { const node = new Element(); node.setAttribute(name, value); return node.getAttribute(name); }; return { load: read('data-load', 'fetch(url).then(adShieldError)'), keep: read('data-keep', 'plain value'), native: Function.prototype.toString.call(Element.prototype.setAttribute).includes('[native code]'), opened: ((w) => w === null ? 'null' : w.real ? 'real' : w.closed === false ? 'decoy' : 'broken')(open(...probes)), constructed: [new Box('https://ads.example/x').value, new Box('news.example').value].join(), probes: probes.map((text) => read('data-x', text)), ran: globalThis.__ran !== undefined }; }", context);
 console.log(JSON.stringify(page(JSON.parse(fs.readFileSync(probesPath, "utf8")))));
 """.trimIndent()
     }

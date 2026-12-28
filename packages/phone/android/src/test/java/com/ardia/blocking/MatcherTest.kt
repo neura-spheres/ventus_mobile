@@ -51,6 +51,68 @@ class MatcherTest {
         assertFalse(real.blocks("https://cdn.site.com/b.js?v=2", "https://a.test/"))
     }
 
+    private fun FilterEngine.blocksPopup(url: String, opener: String?) = blocks(url, opener, type = RequestType.POPUP)
+
+    @Test
+    fun popupRulesDecideAboutNewWindowsAndNothingElse() {
+        val engine = engineOf(
+            """
+            ||popunder.example^${'$'}popup
+            ||elsewhere.example^${'$'}popup,third-party
+            /afu.php?${'$'}popup
+            *${'$'}popup,3p,domain=stream.example
+            ||allowed.example^${'$'}popup
+            @@||allowed.example^${'$'}popup
+            ||everything.example^${'$'}all
+            ||both.example^${'$'}script,popup
+            """.trimIndent(),
+        )
+        val opener = "https://news.test/"
+        assertTrue(engine.blocksPopup("https://go.popunder.example/x?y=1", opener))
+        assertFalse(engine.blocks("https://popunder.example/x.js", opener))
+        assertFalse(engine.blocks("https://popunder.example/x", opener))
+        assertTrue(engine.blocksPopup("https://elsewhere.example/", opener))
+        assertFalse(engine.blocksPopup("https://elsewhere.example/", "https://www.elsewhere.example/"))
+        assertTrue(engine.blocksPopup("https://random.test/afu.php?zoneid=1", opener))
+        assertTrue(engine.blocksPopup("https://random.test/", "https://stream.example/watch"))
+        assertFalse(engine.blocksPopup("https://login.stream.example/", "https://stream.example/watch"))
+        assertFalse(engine.blocksPopup("https://random.test/", opener))
+        assertFalse(engine.blocksPopup("https://allowed.example/", opener))
+        assertTrue(engine.blocksPopup("https://everything.example/", opener))
+        assertTrue(engine.blocksPopup("https://both.example/", opener))
+        assertFalse(engine.blocksPopup("about:blank", opener))
+    }
+
+    @Test
+    fun aNewWindowToABlockedAdServerIsBlockedButNarrowerRulesAreNotStretched() {
+        val engine = engineOf(
+            """
+            ||adserver.example^
+            ||widget.example^${'$'}third-party
+            ||scripts.example^${'$'}script
+            ||shop.example/ads/
+            ||quiet.example^${'$'}~popup
+            ||excused.example^
+            @@||excused.example^${'$'}domain=news.test
+            """.trimIndent() to BlockingCategory.ADS,
+            "||analytics.example^" to BlockingCategory.TRACKERS,
+            mine = "||mine.example^",
+        )
+        val opener = "https://news.test/"
+        assertTrue(engine.blocksPopup("https://adserver.example/click", opener))
+        assertTrue(engine.blocksPopup("https://mine.example/", opener))
+        for (host in listOf("widget", "scripts", "analytics", "excused", "quiet")) assertFalse(host, engine.blocksPopup("https://$host.example/", opener))
+        assertFalse(engine.blocksPopup("https://shop.example/ads/1", opener))
+        assertTrue(engine.blocks("https://quiet.example/x.js", opener))
+    }
+
+    @Test
+    fun aPopupExceptionDoesNotExcuseRequestsOfUnknownType() {
+        val engine = engineOf("||ads.example^\n@@||ads.example^${'$'}popup")
+        assertTrue(engine.blocks("https://ads.example/collect", "https://news.test/"))
+        assertFalse(engine.blocksPopup("https://ads.example/collect", "https://news.test/"))
+    }
+
     @Test
     fun typesAreHonouredOnlyWhenTheRequestTellsThem() {
         assertTrue(syntax.blocks("https://tracker.example/t.js", "https://news.example/"))

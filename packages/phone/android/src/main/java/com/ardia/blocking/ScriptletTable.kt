@@ -107,9 +107,13 @@ class ScriptletTable {
     override fun hashCode(): Int = bodies.hashCode() * 31 + hosts.hashCode()
 
     companion object {
+        private const val NO_WINDOW_OPEN = "no-window-open-if"
         internal val supported = mapOf(
             "trusted-replace-argument" to "trusted-replace-argument",
             "trusted-ra" to "trusted-replace-argument",
+            NO_WINDOW_OPEN to NO_WINDOW_OPEN,
+            "nowoif" to NO_WINDOW_OPEN,
+            "window.open-defuser" to NO_WINDOW_OPEN,
         )
         private val wholeNumber = Regex("-?[0-9]+")
         private const val EXCEPTION_MARKER = "#@#+js("
@@ -182,6 +186,7 @@ class ScriptletTable {
         }
 
         internal fun runs(body: List<String>): Boolean {
+            if (body.firstOrNull() == NO_WINDOW_OPEN) return true
             if (body.firstOrNull() != "trusted-replace-argument") return false
             if (body.size < 3 || body[1].isEmpty() || !wholeNumber.matches(body[2])) return false
             val value = body.getOrElse(3) { "" }
