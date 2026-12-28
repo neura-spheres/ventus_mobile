@@ -6,7 +6,8 @@ object TouchScrollers {
     const val MESSAGE_PREFIX = "touchScroller:"
     const val INNER_SCROLL_PREFIX = "innerScroll:"
 
-    data class Report(val canScrollLeft: Boolean, val canScrollRight: Boolean, val atMillis: Long, val canScrollUp: Boolean = false)
+    /** [canScrollUp] says the page keeps a drag down for itself. It is only final once the page [answered] the drag, not just the touch. */
+    data class Report(val canScrollLeft: Boolean, val canScrollRight: Boolean, val atMillis: Long, val canScrollUp: Boolean = false, val answered: Boolean = false)
 
     data class InnerScroll(val scroller: String, val offset: Double, val atEnd: Boolean)
 
@@ -14,8 +15,8 @@ object TouchScrollers {
 
     fun parse(message: String?, atMillis: Long): Report? {
         val flags = message?.takeIf { it.startsWith(MESSAGE_PREFIX) }?.removePrefix(MESSAGE_PREFIX) ?: return null
-        if (flags.length != 3 || flags.any { it != '0' && it != '1' }) return null
-        return Report(flags[0] == '1', flags[1] == '1', atMillis, flags[2] == '1')
+        if (flags.length != 4 || flags.any { it != '0' && it != '1' }) return null
+        return Report(flags[0] == '1', flags[1] == '1', atMillis, flags[2] == '1', flags[3] == '1')
     }
 
     fun parseInnerScroll(message: String?): InnerScroll? {
@@ -28,9 +29,10 @@ object TouchScrollers {
         return InnerScroll(scroller, pixels.toDouble(), atEnd == "1")
     }
 
-    fun report(view: Any, message: String?, atMillis: Long): Boolean {
+    /** A frame only knows about itself, so [surroundingScrolled] adds that the area around it can scroll up. */
+    fun report(view: Any, message: String?, atMillis: Long, surroundingScrolled: Boolean = false): Boolean {
         val parsed = parse(message, atMillis) ?: return false
-        synchronized(reports) { reports[view] = parsed }
+        synchronized(reports) { reports[view] = if (surroundingScrolled) parsed.copy(canScrollUp = true) else parsed }
         return true
     }
 
@@ -58,22 +60,34 @@ object TouchScrollers {
     if (watchShadowRoot) watchShadowRoot(rootNode);
     return rootNode.host;
   };
+  const pansDown = (touchAction) => /auto|manipulation|pan-y|pan-up/.test(touchAction);
+  const post = (left, right, up, answered) => {
+    const flags = [left, right, up, answered].map((flag) => (flag ? "1" : "0")).join("");
+    try { ardiaPage.postMessage("$MESSAGE_PREFIX" + flags); } catch (error) {}
+  };
+  let unanswered = null;
   window.addEventListener("touchstart", (event) => {
+    unanswered = null;
     if (event.touches.length !== 1) return;
     let left = false;
     let right = false;
+    // The page keeps a drag down: something can scroll up, or a browser would not pull to refresh here either.
     let up = false;
+    let foundScroller = false;
     const root = document.scrollingElement;
     const touched = event.composedPath()[0] || event.target;
     const start = touched && touched.nodeType === 1 ? touched : touched && touched.parentElement;
     for (let node = start; node && node.nodeType === 1 && node !== root; node = parentAcrossShadow(node)) {
-      const room = node === document.documentElement || node === document.body ? 0 : node.scrollWidth - node.clientWidth;
-      const sideways = room > 1 && !(left && right);
-      const upward = !up && node.scrollTop > 1;
-      if (!sideways && !upward) continue;
       const style = getComputedStyle(node);
-      if (upward && scrolls(style.overflowY)) up = true;
-      if (sideways && scrolls(style.overflowX)) {
+      if (!foundScroller && !pansDown(style.touchAction)) up = true;
+      const height = node.scrollHeight - node.clientHeight;
+      if (height > 1 && scrolls(style.overflowY)) {
+        foundScroller = true;
+        const reversed = style.flexDirection === "column-reverse" && style.display.includes("flex");
+        if (node.scrollTop + (reversed ? height : 0) > 1 || style.overscrollBehaviorY !== "auto") up = true;
+      }
+      const room = node === document.documentElement || node === document.body ? 0 : node.scrollWidth - node.clientWidth;
+      if (room > 1 && scrolls(style.overflowX)) {
         const fromStart = Math.abs(node.scrollLeft);
         const rtl = style.direction === "rtl";
         const towardStart = fromStart > 1;
@@ -81,9 +95,21 @@ object TouchScrollers {
         left = left || (rtl ? towardEnd : towardStart);
         right = right || (rtl ? towardStart : towardEnd);
       }
-      if (left && right && up) break;
     }
-    try { ardiaPage.postMessage("$MESSAGE_PREFIX" + (left ? "1" : "0") + (right ? "1" : "0") + (up ? "1" : "0")); } catch (error) {}
+    if (root && !foundScroller && !pansDown(getComputedStyle(root).touchAction)) up = true;
+    if (root && window !== window.top && root.scrollTop > 1) up = true;
+    for (const node of [document.documentElement, document.body]) {
+      if (node && getComputedStyle(node).overscrollBehaviorY !== "auto") up = true;
+    }
+    post(left, right, up, false);
+    unanswered = { left, right, up, touch: event };
+  }, { capture: true, passive: true });
+  window.addEventListener("touchmove", (event) => {
+    const drag = unanswered;
+    unanswered = null;
+    if (!drag) return;
+    // Only after every listener of the page had the event is it known whether the page moves something itself.
+    setTimeout(() => post(drag.left, drag.right, drag.up || drag.touch.defaultPrevented || event.defaultPrevented, true), 0);
   }, { capture: true, passive: true });
   if (window !== window.top) return;
   const documentKey = Math.random().toString(36).slice(2, 10);

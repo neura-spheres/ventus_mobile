@@ -74,9 +74,12 @@ internal object PageDragDecision {
         if (direction == SwipeDirection.Back) it.canScrollLeft else it.canScrollRight
     }
 
-    fun settlePull(contentClaimed: Boolean, report: TouchScrollers.Report?, pageReports: Boolean, millisSinceSlop: Long): Settle = when {
-        contentClaimed || report?.canScrollUp == true -> Settle.Yield
-        report != null || !pageReports || millisSinceSlop >= REPORT_WAIT_MILLIS -> Settle.Claim
+    /** A page that reports but has not for this touch is busy. It may still be about to scroll, so it is never reloaded by guess. */
+    fun settlePull(contentClaimed: Boolean, stillPulls: Boolean, report: TouchScrollers.Report?, pageReports: Boolean, millisSinceSlop: Long): Settle = when {
+        contentClaimed || !stillPulls || report?.canScrollUp == true -> Settle.Yield
+        report?.answered == true -> Settle.Claim
+        report == null && pageReports -> Settle.Wait
+        millisSinceSlop >= REPORT_WAIT_MILLIS -> Settle.Claim
         else -> Settle.Wait
     }
 
@@ -305,11 +308,12 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
     private fun settlePendingPull(current: Page, event: MotionEvent): Boolean {
         val report = scrollerReport(current)
         val waited = event.eventTime - pendingAt
-        when (PageDragDecision.settlePull(contentClaimed, report, TouchScrollers.everReported(current.view.value), waited)) {
+        val stillPulls = PullToRefreshRules.begins(event.x - downX, event.y - downY, canScrollUp = false)
+        when (PageDragDecision.settlePull(contentClaimed, stillPulls, report, TouchScrollers.everReported(current.view.value), waited)) {
             PageDragDecision.Settle.Wait -> return false
             PageDragDecision.Settle.Yield -> {
                 pending = null
-                lab { "pull left to the page after $waited ms: ${if (contentClaimed) "the page asked to keep it" else "a scroller under the finger can scroll up"}" }
+                lab { "pull left to the page after $waited ms: ${if (contentClaimed) "the page asked to keep it" else if (!stillPulls) "the finger turned around" else "the page scrolls or moves something itself"}" }
                 return false
             }
             PageDragDecision.Settle.Claim -> {

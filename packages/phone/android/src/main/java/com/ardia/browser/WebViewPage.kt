@@ -900,7 +900,11 @@ internal class WebViewPage(
                     data?.startsWith(TouchScrollers.INNER_SCROLL_PREFIX) == true -> {
                         if (isMainFrame) TouchScrollers.parseInnerScroll(data)?.let { innerScrolled(web, it) }
                     }
-                    else -> TouchScrollers.report(web, data, android.os.SystemClock.uptimeMillis())
+                    else -> {
+                        val around = mutableScroll.value
+                        val surroundingScrolled = !isMainFrame && around.scroller != null && around.scroller != ROOT_SCROLLER && around.offset > 1
+                        TouchScrollers.report(web, data, SystemClock.uptimeMillis(), surroundingScrolled)
+                    }
                 }
             }
         }
