@@ -12,9 +12,12 @@
         <domain includeSubdomains="true">chatgpt.com</domain>
         <domain includeSubdomains="true">github.com</domain>
         <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">hf.co</domain>
+        <domain includeSubdomains="true">huggingface.co</domain>
         <domain includeSubdomains="true">openai.com</domain>
         <domain includeSubdomains="true">openrouter.ai</domain>
         <domain includeSubdomains="true">release-assets.githubusercontent.com</domain>
+        <domain includeSubdomains="true">ventus.neuraspheres.com</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

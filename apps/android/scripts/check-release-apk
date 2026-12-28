@@ -12,7 +12,7 @@ import zipfile
 HELP = """Checks a signed release APK of the native Android app (apps/android) before it leaves CI, prints every check,
 and exits 1 if any fails.
 
-  check-release-apk ARTIFACT [--commit SHA] --version RELEASE --signer SHA256 [--abis arm64-v8a] [--updater required|optional|forbidden]
+  check-release-apk ARTIFACT [--commit SHA] --version RELEASE --signer SHA256 [--abis arm64-v8a]
 
 It holds the APK to what phones running the published Expo app already have, so Android installs it over them as an
 update and keeps their data:
@@ -33,8 +33,7 @@ update and keeps their data:
 - WorkManager's initializer registered with App Startup's provider, and Room's generated WorkManager database and both of WorkManager's
   input mergers still defined with the no-argument constructor they are built from by reflection. Without the
   database's, the app crashes on every launch;
-- REQUEST_INSTALL_PACKAGES, which an in-app updater needs, or phones stay on this version. --updater optional
-  reports it without failing, for a dry run.
+- no REQUEST_INSTALL_PACKAGES, which Google Play refuses.
 Uses ANDROID_HOME's newest build-tools (apksigner, aapt2, zipalign, dexdump), android-version.ts and phonon-check.py."""
 
 PACKAGE = "com.neuraspheres.ventus"
@@ -164,7 +163,8 @@ def manifest_checks(manifest, expected):
     enabled_launchers = sorted(entry.get("name") for entry in launcher_entries(application) if is_enabled(entry))
     check("the enabled launcher entries", ", ".join(enabled_launchers) or "none", PUBLISHED_LAUNCHER)
     check("a browsable http and https link filter", opens_web_links(application), True)
-    return results, "android.permission.REQUEST_INSTALL_PACKAGES" in permissions
+    check("REQUEST_INSTALL_PACKAGES asked for", "android.permission.REQUEST_INSTALL_PACKAGES" in permissions, False)
+    return results
 
 
 def component_registrars(manifest):
@@ -395,18 +395,6 @@ def plain(fingerprint):
     return fingerprint.replace(":", "").replace(" ", "").lower()
 
 
-def updater_verdict(has_updater, mode):
-    if mode == "forbidden":
-        if has_updater:
-            return False, "FAILED: REQUEST_INSTALL_PACKAGES is present: Google Play forbids self-updating permissions"
-        return True, "ok: no REQUEST_INSTALL_PACKAGES, as Google Play requires"
-    if has_updater:
-        return True, "ok: REQUEST_INSTALL_PACKAGES asked for, for the in-app updater"
-    if mode == "optional":
-        return True, "warning: no REQUEST_INSTALL_PACKAGES, so this build can't install its own updates; a draft requires it"
-    return False, "FAILED: no REQUEST_INSTALL_PACKAGES: with no in-app updater, phones that take this update stay on it"
-
-
 def main():
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("apk")
@@ -414,7 +402,6 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--signer", required=True)
     parser.add_argument("--abis", default="arm64-v8a")
-    parser.add_argument("--updater", choices=("required", "optional", "forbidden"), default="required")
     options = parser.parse_args()
     here = pathlib.Path(__file__).resolve().parent
     root = here.parents[2]
@@ -442,8 +429,7 @@ def main():
             manifest = parse_proto_manifest(archive.read("base/manifest/AndroidManifest.xml"))
             entries = set(archive.namelist())
             proto_strings = parse_proto_string_resources(archive.read("base/resources.pb")) if "base/resources.pb" in entries else {}
-        checks, has_updater = manifest_checks(manifest, expected)
-        results += checks
+        results += manifest_checks(manifest, expected)
         kept = dex_constructors(options.apk, tools / "dexdump", is_aab=True)
         results += registrar_checks(manifest, kept) + work_manager_checks(manifest, kept)
         results += native_checks(options.apk, abis, is_aab=True)
@@ -468,8 +454,7 @@ def main():
             print(f"FAILED: aapt2 couldn't read the manifest: {dumped.stderr.strip()}")
             return 1
         manifest = parse_xmltree(dumped.stdout)
-        checks, has_updater = manifest_checks(manifest, expected)
-        results += checks
+        results += manifest_checks(manifest, expected)
         kept = dex_constructors(options.apk, tools / "dexdump")
         results += registrar_checks(manifest, kept) + work_manager_checks(manifest, kept)
         results += native_checks(options.apk, abis)
@@ -493,10 +478,6 @@ def main():
         else:
             print(f"FAILED: {label}: {actual if actual not in (None, '') else 'nothing'}, expected {wanted}")
             failed = True
-    updater_ok, updater_msg = updater_verdict(has_updater, options.updater)
-    print(updater_msg)
-    if not updater_ok:
-        failed = True
     kind = "AAB" if is_aab else "APK"
     print(f"the release {kind} failed its checks" if failed else "all checks passed")
     return 1 if failed else 0

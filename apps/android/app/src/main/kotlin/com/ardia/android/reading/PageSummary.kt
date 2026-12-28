@@ -21,7 +21,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 class PageSummary(
-    val trigger: Trigger,
     val pageId: String,
     val document: Long,
     val isPrivate: Boolean,
@@ -34,11 +33,6 @@ class PageSummary(
     private val isCurrent: () -> Boolean,
     context: CoroutineContext = Dispatchers.Main.immediate,
 ) {
-    enum class Trigger(val raw: String) {
-        Pinch("pinch"),
-        Menu("menu"),
-    }
-
     sealed interface Phase {
         data object Reading : Phase
         data object Writing : Phase

@@ -31,7 +31,6 @@ import com.ardia.appmodel.SystemLink
 import com.ardia.android.ui.AppRoot
 import com.ardia.android.ui.ElementZapLayer
 import com.ardia.android.ui.TabsHold
-import com.ardia.android.update.AppUpdates
 import com.ardia.browser.PageMediaFloat
 import com.ardia.browsing.EdgeSwipeEnd
 import com.ardia.mobile.TabOrigin
@@ -64,9 +63,8 @@ class MainActivity : PageActivity() {
         com.ardia.android.ui.FontChoice.load(this)
         com.ardia.android.ui.DeleteQuestions.load(this)
         preferHighRefreshRate()
-        if (savedInstanceState == null) app.pendingIntent.value = intent
+        if (savedInstanceState == null) app.pendingIntent.value = intent else app.comesBack = true
         NativePictureInPicture.created(this)
-        if (AppUpdates.noteLaunchIntent(this, intent)) app.launchSearchDecided = true
         setContent {
             Box(Modifier.fillMaxSize()) {
                 AppRoot(app, tabsHold, ::chooseFor)
@@ -110,7 +108,7 @@ class MainActivity : PageActivity() {
                 launch { ready.externalLinks.collect(::openOutside) }
                 app.settled.first { it }
                 AppIcons.markTask(this@MainActivity)
-                if (app.opensSearchOnLaunch(ready)) ready.newTab()
+                if (app.opensSearchOnLaunch(ready)) ready.startTyping()
                 app.pendingIntent.collect { next ->
                     if (next != null) {
                         app.pendingIntent.value = null
@@ -135,7 +133,6 @@ class MainActivity : PageActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (AppUpdates.noteLaunchIntent(this, intent)) app.launchSearchDecided = true
         app.pendingIntent.value = intent
     }
 
@@ -144,11 +141,13 @@ class MainActivity : PageActivity() {
         val signed = IncomingLinks.signed(this, intent)
         IncomingLinks.counted(intent, signed)?.let(NativeTelemetry::count)
         when (intent.action) {
+            Intent.ACTION_MAIN -> if (intent.hasCategory(Intent.CATEGORY_LAUNCHER)) ready.openedByIcon()
             Intent.ACTION_PROCESS_TEXT -> {
                 val query = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim().orEmpty()
                 if (query.isNotEmpty()) {
                     dismissCovers(ready)
-                    ready.newRegularTab()
+                    ready.setIncognito(false)
+                    ready.startTyping()
                     ready.submit(query)
                 }
             }
@@ -188,6 +187,7 @@ class MainActivity : PageActivity() {
     }
 
     private fun dismissCovers(ready: Browser) {
+        com.ardia.android.ui.Tour.isOpen = false
         ready.closeSettings()
         ready.closeLibrary()
         ready.closeArchive()
@@ -274,7 +274,6 @@ class MainActivity : PageActivity() {
     override fun onResume() {
         super.onResume()
         NativePictureInPicture.resumed(this)
-        AppUpdates.cameToFront(this)
         browser?.let {
             it.attachActivity(this)
             it.cameBack()
@@ -284,7 +283,6 @@ class MainActivity : PageActivity() {
     }
 
     override fun onPause() {
-        AppUpdates.leftFront()
         browser?.let {
             if (!isInPictureInPictureMode) it.engine.leaveFront()
             it.persistShown()

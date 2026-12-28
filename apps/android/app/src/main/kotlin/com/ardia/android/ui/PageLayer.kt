@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -38,6 +39,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -60,7 +63,7 @@ import com.ardia.android.browse.Browser
 import com.ardia.android.browse.Surface
 import com.ardia.android.browse.parseTone
 import com.ardia.android.browse.selected
-import com.ardia.android.reading.PinchPageHost
+import com.ardia.android.reading.ReadingPageHost
 import com.ardia.android.theme.LocalBarLook
 import com.ardia.android.theme.MaterialType
 import com.ardia.browser.Page
@@ -87,7 +90,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Composable
-fun BrowsingSurface(browser: Browser, page: Page?, miniPlayer: MiniPlayerView, deckTransition: DeckTransitionController, hold: EdgeHoldHost?, trayColor: Color?) {
+fun BrowsingSurface(browser: Browser, page: Page?, miniPlayer: MiniPlayerView, deckTransition: DeckTransitionController, hold: EdgeHoldHost?, pull: BarPull, trayColor: Color?, bare: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val snapshot by browser.snapshot.collectAsState()
@@ -113,6 +116,7 @@ fun BrowsingSurface(browser: Browser, page: Page?, miniPlayer: MiniPlayerView, d
         pager.right = right
         pager.reduceMotion = reduceMotion
         pager.onWarm = warm
+        pager.pull = pull
     }
     LaunchedEffect(selected?.id) {
         pager.yieldToSelection(selected?.id)
@@ -148,6 +152,20 @@ fun BrowsingSurface(browser: Browser, page: Page?, miniPlayer: MiniPlayerView, d
             val offset = pager.offset.value
             if (offset > 0f) -1 else if (offset < 0f) 1 else 0
         }
+    }
+    val latestBare by rememberUpdatedState(bare)
+    val navigationPx = WindowInsets.navigationBars.getBottom(density)
+    val window = LocalWindowInfo.current
+    DisposableEffect(browser, pager, deckTransition, navigationPx, density) {
+        val clearUntil = {
+            when {
+                !latestBare || pager.settlingTab != null || pager.dragging || pager.offset.value != 0f || deckTransition.isActive -> null
+                AddressBarPlace.top -> window.containerSize.height
+                else -> window.containerSize.height - navigationPx - with(density) { (Bar.height + Bar.inset * 2 + BAR_SHADOW).roundToPx() }
+            }
+        }
+        browser.pageClearUntil = clearUntil
+        onDispose { if (browser.pageClearUntil === clearUntil) browser.pageClearUntil = { null } }
     }
     fun outgoing(): OutgoingPose = if (activeDrag) {
         TabSwipePhysics.outgoingPose(pager.offset.value, pager.width, hasLeft, hasRight, rubberLimit, reduceMotion)
@@ -222,6 +240,9 @@ fun BrowsingSurface(browser: Browser, page: Page?, miniPlayer: MiniPlayerView, d
         }
     }
 }
+
+/** How far the shadow of the bar reaches over the page. */
+private val BAR_SHADOW = 16.dp
 
 /** The state of a page apart from how it is scrolled. Otherwise everything around a page is built anew while the bar moves. */
 @Composable
@@ -344,7 +365,7 @@ fun PageLayer(browser: Browser, page: Page?, hold: EdgeHoldHost? = null) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 val settings by browser.store.settingValues.collectAsState()
                 val swipe = swipeModeOf((settings[SettingKey.SWIPE_NAVIGATION] as? SettingValue.Text)?.v1)
-                if (page != null) PinchPageHost(page, browser.reading, swipe, hold, browser::showDeck)
+                if (page != null) ReadingPageHost(page, browser.reading, swipe, hold, browser::showDeck)
             }
         }
     }
@@ -479,7 +500,7 @@ fun BrowsingBar(
             Modifier.fillMaxWidth()
                 .padding(top = if (finding) topPadding + playerRoom else topPadding),
         ) {
-            BarPlace(top = top) { GlassInk(strip.takeIf { top }) {
+            BarPlace(top = top) { GlassInk(strip.takeIf { top }, moving = { pager.pull?.stage?.transition?.isActive == true }) {
                 if (finding && page != null) {
                     FindBar(page, onClose = browser::endFind, if (top) Modifier.padding(top = Bar.topInset, bottom = Bar.inset) else Modifier)
                 } else {

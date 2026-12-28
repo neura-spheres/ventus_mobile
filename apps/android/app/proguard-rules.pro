@@ -8,6 +8,9 @@
 -keep class * implements com.sun.jna.Structure$ByValue { *; }
 -dontwarn java.awt.**
 
+# Its native code finds these by name.
+-keep class com.google.ai.edge.litertlm.** { *; }
+
 -keep class com.ardia.mobile.** { *; }
 -keep class uniffi.** { *; }
 

@@ -75,7 +75,7 @@ class SharedChoiceStore(context: Context, file: String = ReadingChoices.FILE) : 
 class ReadingChoices(private val store: ChoiceStore) {
     constructor(context: Context) : this(SharedChoiceStore(context))
 
-    private val summariesState = MutableStateFlow(store.flag(SUMMARIES, false))
+    private val summariesState = MutableStateFlow(store.flag(SUMMARIES, true))
     val summariesOn: StateFlow<Boolean> = summariesState.asStateFlow()
 
     private val writerState = MutableStateFlow(SummaryWriterChoice.of(store.text(WRITER)))
@@ -89,6 +89,11 @@ class ReadingChoices(private val store: ChoiceStore) {
         ),
     )
     val readerLook: StateFlow<ReaderLook> = readerLookState.asStateFlow()
+
+    /** Setting up AI is offered once. */
+    var aiOffered: Boolean
+        get() = store.flag(AI_OFFERED, false)
+        set(value) = store.putFlag(AI_OFFERED, value)
 
     var revision: Long = 0L
         private set
@@ -136,6 +141,7 @@ class ReadingChoices(private val store: ChoiceStore) {
         const val FILE = "ardia-page-summary"
         const val SUMMARIES = "enabled"
         const val WRITER = "provider"
+        const val AI_OFFERED = "aiOffered"
         const val READER_STEP = "readerStep"
         const val READER_SERIF = "readerSerif"
         const val READER_THEME = "readerTheme"

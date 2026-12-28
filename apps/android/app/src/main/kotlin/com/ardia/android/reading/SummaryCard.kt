@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,13 +104,14 @@ fun SummaryCard(session: PageSummary, onClose: () -> Unit, modifier: Modifier = 
                 }
             }
             if (session.isFinished) {
-                Row(Modifier.padding(top = 8.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.padding(top = 8.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (phase is PageSummary.Phase.Failed || phase is PageSummary.Phase.Interrupted) {
                         FilledTonalButton(onClick = session::retry) { Text("Try Again") }
                     }
                     if (session.text.isNotBlank()) {
                         TextButton(onClick = { copyText(context, "Summary", session.shareText()) }) { Text("Copy") }
                         TextButton(onClick = { shareText(context, session.shareText(), session.title) }) { Text("Share") }
+                        if (session.writer != PageSummary.Writer.Excerpts) ReportAnswer("Page summary", session.title, session.text, if (session.writer == PageSummary.Writer.OnDevice) "On this phone" else session.cloudName)
                     }
                     if (session.canUseChatGPTOnPrivate) {
                         TextButton(onClick = session::useChatGPTOnPrivate) { Text("Use ${session.cloudName}") }

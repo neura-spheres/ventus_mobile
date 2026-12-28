@@ -364,15 +364,22 @@ private fun Footnotes(session: BrowseForMe, reading: Reading) {
     val stopped = if (session.stoppedEarly) "You stopped this answer early." else null
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOfNotNull(session.note.takeUnless { session.chatGPTFellBack }, by, stopped).distinct().forEach { Text(it, style = MaterialType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (by != null && session.answer.isNotBlank()) ReportAnswer("Browse for Me", session.query, session.answer, if (session.writer == BrowseForMe.Writer.ChatGPT) session.cloudName else reading.model.name)
     }
 }
 
 @Composable
-private fun SetUp(reading: Reading) = Notice(
-    "Connect ChatGPT, Claude, Gemini or another provider, and Ventus writes the answer for you.",
-    "Set Up AI",
-    reading.openAiSettings,
-)
+private fun SetUp(reading: Reading) {
+    val builtIn = BuiltInAi.status.collectAsState().value.now
+    val off = reading.ai?.state?.collectAsState()?.value?.on == false
+    val text = if (off) "AI is turned off, so Ventus quotes the pages." else when (builtIn) {
+        is BuiltInAi.State.Downloading -> "The free AI is still downloading to this phone. Search again when it’s done and it writes the answer for you."
+        BuiltInAi.State.Absent, BuiltInAi.State.Removing, is BuiltInAi.State.Failed -> "Download the free AI, or connect ChatGPT, Claude, Gemini or another provider, and Ventus writes the answer for you."
+        BuiltInAi.State.Ready -> "The free AI is on this phone. Search again and it writes the answer for you, or connect a provider for better ones."
+        else -> "Connect ChatGPT, Claude, Gemini or another provider, and Ventus writes the answer for you."
+    }
+    Notice(text, if (off || builtIn is BuiltInAi.State.Downloading) "AI Settings" else "Set Up AI", reading.openAiSettings)
+}
 
 @Composable
 private fun Notice(text: String, action: String, onAction: () -> Unit) {

@@ -154,6 +154,4 @@ object DownloadNotices {
             lines = running.map { if (it.isPrivate) PRIVATE_TITLE else nameOf(it) },
         )
     }
-
-    fun opensInInstaller(fileName: String): Boolean = fileName.trim().endsWith(".apk", ignoreCase = true)
 }

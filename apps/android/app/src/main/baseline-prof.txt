@@ -8,7 +8,13 @@ HSPLcom/ardia/android/ui/AppRootKt;->**(**)**
 HSPLcom/ardia/android/ui/StartScreenKt;->**(**)**
 HSPLcom/ardia/android/ui/BottomBarKt;->**(**)**
 HSPLcom/ardia/android/ui/PageLayerKt;->**(**)**
-HSPLcom/ardia/android/ui/TabDeckKt;->**(**)**
+HSPLcom/ardia/android/ui/TabDeck**;->**(**)**
+HSPLcom/ardia/android/ui/Deck**;->**(**)**
+HSPLcom/ardia/android/ui/TabGr**;->**(**)**
+HSPLcom/ardia/android/ui/Glass**;->**(**)**
+HSPLcom/ardia/android/ui/ThemeDrawing**;->**(**)**
+HSPLcom/ardia/android/ui/Pieces**;->**(**)**
+HSPLcom/ardia/android/browse/TabGroupLayout**;->**(**)**
 HSPLcom/ardia/android/ui/SettingsHomeKt;->**(**)**
 HSPLcom/ardia/android/ui/SettingsKitKt;->**(**)**
 HSPLcom/ardia/android/sync/SyncSettingsKt;->**(**)**

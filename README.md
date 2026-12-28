@@ -4,9 +4,9 @@ Ventus Mobile is the Android version of [Ventus](https://github.com/neura-sphere
 
 ## Install
 
-Download the APK from the [latest release](https://github.com/neura-spheres/ventus_mobile/releases/latest) and open it on your phone. Android asks you to allow installs from the app you downloaded it with. You need Android 10 or later and a 64-bit ARM phone, which covers almost every phone sold in recent years.
+Download the APK from the [releases page](https://github.com/neura-spheres/ventus_mobile/releases) and open it on your phone. You need Android 10 or later and a 64-bit ARM phone. Ventus is also coming to Google Play, which will keep it up to date.
 
-After that Ventus keeps itself up to date. It downloads new versions over Wi-Fi and asks before it restarts. Beta versions are available under Settings, About Ventus.
+If you have a version from before the fresh start at 1.0.0 on December 26, 2026, remove it first. Sign in and sync before you do, or your bookmarks and history on the phone are lost.
 
 ## Features
 
@@ -46,9 +46,10 @@ Android
 AI search
 
 - Type a question and choose Browse for Me. Ventus searches the web, reads the best pages and writes one results page with pictures, sections and its sources
-- Pinch to Summarize gives a short summary of the open page
-- Works with your own ChatGPT plan, an OpenAI, Claude, Gemini or OpenRouter key, or Ollama on your computer. Phones with Gemini Nano can use that instead
-- Without a provider, Browse for Me quotes the closest lines from each page. One switch turns all AI off
+- Summarize Page in the page menu gives a short summary of the open page
+- Works from the start with a free AI that runs on the phone: Gemini Nano where the phone has it, Qwen3 everywhere else. Qwen3 is downloaded once (343 MB), the first time you ask for something on Wi-Fi, and needs about 4 GB of memory. On phones with 8 GB you can choose Gemma 4 instead (2.5 GB), which writes better answers. The AI only runs while it writes, and leaves the memory soon after
+- For better answers, connect your own ChatGPT plan, an OpenAI, Claude, Gemini or OpenRouter key, or Ollama on your computer
+- Without either, Browse for Me quotes the closest lines from each page. One switch turns all AI off
 
 Foldables
 
@@ -95,7 +96,7 @@ docs/                   Building, architecture and releases
 
 ## Privacy
 
-Tabs, history, bookmarks and settings are stored on the phone. If you sign in to a Ventus account, the kinds of data you leave switched on are also saved to the Ventus database, where only your account is meant to reach them. They are encrypted on the way there but not end to end. Passwords are the exception: they sync only after you choose a passphrase, and are locked with it on your device, so the database can't read them. If you forget it, nobody can recover it. Android backup is turned off for the app, so they are not copied to your Google account.
+Tabs, history, bookmarks and settings are stored on the phone. If you sign in to a Ventus account, the kinds of data you leave switched on are also saved to the Ventus database, where only your account is meant to reach them. They are encrypted on the way there but not end to end. Passwords are the exception: they sync only after you choose a passphrase, and are locked with it on your device, so the database can't read them. If you forget it, nobody can recover it. Delete Account in the app's account settings removes the account and everything saved in it. Android backup is turned off for the app, so they are not copied to your Google account.
 
 Some features send data to other companies when you use them:
 
@@ -103,8 +104,8 @@ Some features send data to other companies when you use them:
 - Translating a page opens it through Google Translate.
 - Browse for Me searches with Bing, or DuckDuckGo when that is your search engine or Bing has no answer. It then opens the pages it reads, like a visit would.
 - The nature photos on the home screen are downloaded from Unsplash. Only the photo is asked for. Your own picture or a color downloads nothing.
-- Checking for updates asks GitHub for the newest version. Nothing about you or your browsing is sent.
-- AI search and summaries send your question and the text of the pages straight from the phone to the provider you connected. Keys are stored encrypted on the phone and are not synced. In Incognito, Ventus asks before it uses a provider. Gemini Nano runs on the phone and sends nothing.
+- AI search and summaries send your question and the text of the pages straight from the phone to the provider you connected. Keys are stored encrypted on the phone and are not synced. In Incognito, Ventus asks before it uses a provider. The built-in AI runs on the phone and sends nothing. Its models, Qwen3 and Gemma 4, are each downloaded once from Hugging Face.
+- Reporting an AI answer sends us the answer, what you searched for or the page's title, and your reason. It doesn't say who you are.
 
 Ventus does not send usage reports.
 

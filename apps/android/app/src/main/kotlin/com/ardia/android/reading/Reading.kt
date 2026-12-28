@@ -88,25 +88,39 @@ class Reading(
         readerState.value?.let { if (it.pageId != pageId) closeReader() }
     }
 
-    fun mayPinch(page: Page): Boolean {
-        if (!summariesOn || readerState.value != null || researchState.value != null) return false
-        val open = summaryState.value
-        return open == null || open.pageId != page.id || open.document != document(page.id)
+    /** True when [then] has to wait, because AI isn't set up and that hasn't been offered before. */
+    private fun waitsForAi(then: () -> Unit): Boolean {
+        val state = ai?.state?.value ?: return false
+        if (!state.on || state.active != null || choices.aiOffered || BuiltInAi.isHere) return false
+        scope.launch(Dispatchers.Main.immediate) {
+            if (modelReadiness() == ModelReadiness.Ready) return@launch then()
+            choices.aiOffered = true
+            AiInvite.offer(then)
+        }
+        return true
     }
 
-    fun summarize(page: Page, trigger: PageSummary.Trigger): Boolean {
+    fun summarize(page: Page): Boolean {
         if (!summariesOn) return false
-        val state = page.state.value
-        if (!BrowserUrl.isWeb(state.url) || state.failure != null || state.isLoading) return false
+        if (!isReadable(page)) return false
         val generation = document(page.id)
         summaryState.value?.let { open ->
             if (open.pageId == page.id && open.document == generation && open.phase !is PageSummary.Phase.Failed && open.phase !is PageSummary.Phase.Interrupted) return true
         }
+        // Setting up AI takes a while, and by then another tab may be on screen. In Settings there is none.
+        if (!waitsForAi { if ((shownPageId ?: page.id) == page.id && isReadable(page)) startSummary(page) }) startSummary(page)
+        return true
+    }
+
+    private fun isReadable(page: Page): Boolean = page.state.value.let { BrowserUrl.isWeb(it.url) && it.failure == null && !it.isLoading }
+
+    private fun startSummary(page: Page) {
+        val state = page.state.value
+        val generation = document(page.id)
         closeSummary()
         val revision = choices.revision
         var made: PageSummary? = null
         val session = PageSummary(
-            trigger = trigger,
             pageId = page.id,
             document = generation,
             isPrivate = page.isPrivate,
@@ -123,7 +137,6 @@ class Reading(
             report(
                 "page.summarySettled",
                 mapOf(
-                    "trigger" to settled.trigger.raw,
                     "outcome" to settled.outcome,
                     "chatGPTFellBack" to settled.chatGPTFellBack,
                     "geminiNanoMissing" to settled.modelMissing,
@@ -132,15 +145,15 @@ class Reading(
             )
         }
         summaryState.value = session
-        report("page.summaryOpened", mapOf("trigger" to trigger.raw, "isPrivate" to page.isPrivate))
+        report("page.summaryOpened", mapOf("isPrivate" to page.isPrivate))
         session.start()
-        return true
     }
 
     fun closeSummary() {
         val open = summaryState.value ?: return
         summaryState.value = null
         open.cancel()
+        model.rest()
     }
 
     fun openReader(page: Page): Boolean {
@@ -185,6 +198,11 @@ class Reading(
     fun browseForMe(query: String, isPrivate: Boolean, from: BrowseForMe? = null): Boolean {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return false
+        if (from != null || !waitsForAi { startResearch(trimmed, isPrivate, null) }) startResearch(trimmed, isPrivate, from)
+        return true
+    }
+
+    private fun startResearch(trimmed: String, isPrivate: Boolean, from: BrowseForMe?) {
         if (from == null) {
             closeResearch()
         } else {
@@ -208,7 +226,6 @@ class Reading(
         researchState.value = session
         report("browseForMe.opened", mapOf("isPrivate" to isPrivate))
         session.start()
-        return true
     }
 
     fun closeResearch() {
@@ -222,6 +239,7 @@ class Reading(
     private fun end(session: BrowseForMe) {
         talkState.value?.talk?.close(session.id)
         session.cancel()
+        model.rest()
     }
 
     /** Goes to the results page before this one, or closes the only one. */
@@ -311,6 +329,7 @@ class Reading(
     }
 
     fun privateBrowsingEnded() {
+        AiInvite.forget()
         if (summaryState.value?.isPrivate == true) closeSummary()
         if (readerState.value?.isPrivate == true) closeReader()
         if (held().any { it.isPrivate }) closeResearch()
@@ -328,7 +347,7 @@ class Reading(
         report("pageSummary.writer", mapOf("writer" to choice.raw))
     }
 
-    suspend fun modelReadiness(): ModelReadiness = runCatching { model.readiness() }.getOrElse {
+    suspend fun modelReadiness(asked: Boolean = true): ModelReadiness = runCatching { model.readiness(asked) }.getOrElse {
         ModelReadiness.Missing("${model.name} didn’t start", "errors", isMomentary = true)
     }
 
@@ -352,9 +371,11 @@ class Reading(
                 scope = scope,
                 webFor = { isPrivate -> InertResearchWeb(context, if (isPrivate) engine.privateFilter ?: engine.filter else engine.filter, isPrivate, duckDuckGoFirst()) },
                 openSource = openSource,
+                model = BuiltInAi,
                 ai = ai,
             )
             reading.connectCloud(ai)
+            BuiltInAi.begin(context, SharedChoiceStore(context, Ai.FILE)) { ai.state.value.on }
             return reading
         }
     }

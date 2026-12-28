@@ -28,7 +28,6 @@ Each area has its own package under `com.ardia.android`. The main ones are:
 | `sync` | Folder sync, not offered in the app: pairing, folders and Google Drive |
 | `system` | Widgets, Quick Settings tiles and incoming links |
 | `telemetry` | Usage reporting from Ardia. It has no address to send to, so it stays off. |
-| `update` | Update checks in builds distributed outside Google Play |
 
 ## Engine
 
@@ -69,7 +68,7 @@ The `account` package keeps the phone in step with the Ventus account. It uses t
 
 | File | Purpose |
 | --- | --- |
-| `VentusCloud.kt` | Requests: sign-in, reading and saving records, photo uploads |
+| `VentusCloud.kt` | Requests: sign-in, reading and saving records, photo uploads, deleting the account, reports |
 | `VentusLive.kt` | The open connection that hears about changes as they are saved |
 | `VentusAccount.kt` | Decides when to sync, and applies the result to the phone |
 | `CloudMerge.kt` | Record formats and merge rules. No Android code, so it is easy to test. |
@@ -88,6 +87,29 @@ While the app is open, one connection tells the phone about each change as it is
 Desktop reads the same records, so a change to a format has to be made in both apps. `docs/SYNC.md` in the [desktop repository](https://github.com/neura-spheres/Ventus) describes every record, the password format, how often each is saved and the database's access rules.
 
 `VentusLiveTest` needs a local stand-in for the account service and the database. Start the Firebase emulators for the project `demo-ventus`, with accounts on port 9399 and Firestore on port 8380, then run the tests with `VENTUS_TEST_SYNC=1`. A debug build made with `-PventusStandIn=<address>` uses the same stand-in.
+
+### Deleting an account
+
+`VentusCloud.deleteAccount` needs a sign-in from a moment ago, so the screen asks for the password or for Google again.
+
+1. The website at `VentusSite.HOME` deletes the photos, because photo storage doesn't let the app do it: `POST /api/account/cleanup` with the ID token as a bearer token. New photos are tagged `user-<uid>` so it can find them. If this fails and the account has a photo of ours, nothing is deleted.
+2. All records and the profile go in one commit.
+3. The sign-in itself is deleted.
+4. The records are deleted once more, in case another device saved one in between.
+
+A device that is still signed in can save for up to an hour after that. Before it creates a missing record, `write` asks the account service whether the account still exists. Any other app that writes these records needs the same check.
+
+## The built-in AI
+
+`BuiltInAi` is the model behind Browse for Me and summaries when no provider is connected or the provider fails. It uses Gemini Nano where Android offers it. Everywhere else it runs a model with LiteRT-LM on the processor: Qwen3 0.6B, or Gemma 4 E2B if someone downloaded and chose it. A chosen Gemma also goes before Gemini Nano.
+
+- The model files are not in the app, because they are larger than Google Play allows and would come again with every update. Each is downloaded from a fixed Hugging Face revision, continues after an interruption, and is only used once its SHA-256 matches the one in the code.
+- Nothing is checked, downloaded or loaded when the app starts. Qwen3 downloads the first time someone asks for a summary or an answer, on an unmetered connection and if no provider is connected. Otherwise it waits for a tap in Settings, AI. Removing it also stops the automatic download.
+- The model is loaded for one request and leaves the memory shortly after the answer, or when the summary or answer is closed.
+- Qwen3 needs about 4 GB of memory and Gemma 4 about 8 GB. Phones with less than 4 GB quote the pages instead. Gemma 4 only ever downloads after a tap.
+- `recommend` picks the largest model with enough memory and room. Gemma 4 also needs a fast processor: one with matrix instructions (`i8mm`), or a phone whose maker declares a performance class.
+- `AiInvite` holds what someone asked for while they set up AI for the first time, and goes on with it afterwards. It is offered once.
+- One answer runs at a time. The engine is closed a few seconds after the last one, or after a minute while pages are still being read for the next. If it says nothing for two minutes, it is replaced.
 
 ## Folder sync
 

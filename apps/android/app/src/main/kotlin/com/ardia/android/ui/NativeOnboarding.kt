@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -99,6 +100,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ardia.android.browse.Browser
 import com.ardia.android.theme.LocalAppDark
 import com.ardia.android.theme.MaterialType
+import com.ardia.android.theme.Scene
 import com.ardia.android.account.AccountForm
 import com.ardia.design.AppFont
 import com.ardia.design.ArdiaLogoMark
@@ -277,7 +279,7 @@ private fun OnboardingFlow(browser: Browser) {
                     OnboardingStep.Blocking -> StepFrame { Blocking(browser, advance) }
                     OnboardingStep.DefaultBrowser -> StepFrame { DefaultBrowser(advance) }
                     OnboardingStep.Account -> StepFrame { AccountStep(account.signedIn, advance) { connecting = true } }
-                    OnboardingStep.AllSet -> StepFrame { AllSet(browser, finish) }
+                    OnboardingStep.AllSet -> StepFrame { AllSet(finish) }
                 }
             }
         }
@@ -686,28 +688,21 @@ private fun AccountSheet(browser: Browser, visible: Boolean, reduced: Boolean, c
 }
 
 @Composable
-private fun ColumnScope.AllSet(browser: Browser, finish: () -> Unit) {
-    val values by browser.store.settingValues.collectAsState()
-    val interval = (values[SettingKey.AUTO_ARCHIVE_INTERVAL] as? SettingValue.Text)?.v1 ?: "never"
-    val tips = listOf("Tap + to search.", "Flick a tab up to close it.", "Swipe a page to go back.", archiveTip(interval))
+private fun ColumnScope.AllSet(finish: () -> Unit) {
     Page(
-        title = AnnotatedString("You’re all set!"),
-        subtitle = "Happy browsing.",
-        illustration = { OnboardingList(tips.map { ListRow(it) }) },
+        title = AnnotatedString("All set. Now the fun part."),
+        subtitle = "Ventus is made for your thumb. Learn ${Lesson.entries.size} small moves by trying them. It takes about a minute.",
+        illustration = {
+            Box(Modifier.fillMaxWidth().height(360.dp).clip(Corners.panel).clearAndSetSemantics {}) {
+                Scenery(Scene.Lake, MaterialTheme.colorScheme.surfaceContainerLow, Modifier.fillMaxSize(), top = 0.6f)
+                Kite(Offset(0.62f, 0.36f), flying = true, loops = 0, modifier = Modifier.fillMaxSize(), ground = Offset(0.14f, 0.96f))
+            }
+        },
     ) {
-        PrimaryAction("Start Browsing", finish)
+        PrimaryAction("Show Me Around") {
+            Tour.isOpen = true
+            finish()
+        }
+        SecondaryAction("Start Browsing", finish)
     }
-}
-
-private fun archiveTip(interval: String): String {
-    val title = when (interval) {
-        "oneHour" -> "after 1 hour"
-        "fourHours" -> "after 4 hours"
-        "twelveHours" -> "after 12 hours"
-        "day" -> "after 1 day"
-        "threeDays" -> "after 3 days"
-        "week" -> "after 7 days"
-        else -> null
-    }
-    return if (title == null) "Old tabs stay open until you close them." else "Old tabs archive $title."
 }

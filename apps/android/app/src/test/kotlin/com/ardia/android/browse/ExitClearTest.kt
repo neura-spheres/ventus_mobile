@@ -111,7 +111,7 @@ class ExitClearTest {
     @Test
     fun theLastSessionIsClearedBeforeItsTabsAreShown() {
         val app = File("src/main/kotlin/com/ardia/android/ArdiaRustApp.kt").readText()
-        assertTrue(app.indexOf("browser.clearLeftFromLastSession()") in 0 until app.indexOf("browser.start()"))
+        assertTrue(app.indexOf("browser.clearLeftFromLastSession()") in 0 until app.indexOf("browser.start("))
         val activity = File("src/main/kotlin/com/ardia/android/MainActivity.kt").readText()
         assertEquals(2, Regex("""becameActive\(\)""").findAll(activity).count())
     }

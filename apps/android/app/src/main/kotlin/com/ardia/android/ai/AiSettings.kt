@@ -30,7 +30,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ardia.android.browse.Browser
+import com.ardia.android.reading.BuiltInAi
 import com.ardia.android.reading.ChatGPTGroup
+import com.ardia.android.reading.GeminiNano
+import com.ardia.android.reading.LocalModel
+import com.ardia.android.reading.ModelReadiness
 import com.ardia.android.reading.browseForMeRowValue
 import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.MaterialType
@@ -46,9 +50,10 @@ import com.ardia.android.ui.SettingsNavRow
 import com.ardia.android.ui.SettingsPane
 import com.ardia.android.ui.SettingsPickerRow
 import com.ardia.android.ui.SettingsToggleRow
-import com.ardia.android.ui.pinchRowValue
+import com.ardia.android.ui.summariesRowValue
 import com.ardia.design.Corners
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** The provider whose page is open. */
@@ -60,9 +65,13 @@ internal object AiNav {
 internal fun AiPane(browser: Browser, open: (SettingsPane) -> Unit) {
     val ai = browser.reading.ai ?: return
     val state by ai.state.collectAsState()
-    SettingsHero("AI", "Search the web and get one clear answer, or have long pages summed up, with the provider you choose.") { SettingsAvatarTile(AiMark, SettingsLayout.heroTile) }
-    SettingsGroup { item { SettingsToggleRow("Use AI", state.on) { ai.turn(it) } } }
+    SettingsHero("AI", "Search the web and get one clear answer, or have long pages summed up. Works on this phone, or with the provider you choose.") { SettingsAvatarTile(AiMark, SettingsLayout.heroTile) }
+    SettingsGroup(footer = if (state.on) null else "Browse for Me and summaries quote the pages instead.") { item { SettingsToggleRow("Use AI", state.on) {
+        ai.turn(it)
+        BuiltInAi.turned(it)
+    } } }
     if (state.on) {
+        BuiltInGroup(inUse = state.active == null)
         SettingsGroup(header = "Provider", footer = "What you search for, and the text of the pages read for it, goes straight from this phone to the provider in use. Your keys stay on this phone, encrypted.") {
             AiProvider.entries.forEach { provider ->
                 val value = if (provider == state.active) "In Use" else if (state.isReady(provider)) "Ready" else null
@@ -77,7 +86,53 @@ internal fun AiPane(browser: Browser, open: (SettingsPane) -> Unit) {
     }
     SettingsGroup(header = "Used For") {
         item { SettingsNavRow(SettingsPane.BrowseForMe.title, value = browseForMeRowValue(browser.reading)) { open(SettingsPane.BrowseForMe) } }
-        item { SettingsNavRow(SettingsPane.PinchToSummarize.title, value = pinchRowValue(browser)) { open(SettingsPane.PinchToSummarize) } }
+        item { SettingsNavRow(SettingsPane.PageSummaries.title, value = summariesRowValue(browser)) { open(SettingsPane.PageSummaries) } }
+    }
+}
+
+/** Works without an account or a key, so it is there before any provider is. */
+@Composable
+private fun BuiltInGroup(inUse: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val status by BuiltInAi.status.collectAsState()
+    var nano by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { nano = GeminiNano.readiness() == ModelReadiness.Ready }
+    val used = if (nano && !status.overNano) LocalModel.Qwen else status.used
+    // Gemini Nano runs on the phone's AI chip, so nothing has to be downloaded next to it.
+    val recommended = status.recommended.takeIf { !nano }
+    val footer = when {
+        !nano && LocalModel.entries.all { status.of(it) == BuiltInAi.State.NotOffered } -> "This phone doesn’t have enough memory for these. Choose a provider below."
+        else -> "Free, and they run on this phone, so what you ask isn’t sent to an AI company. Tap one that is downloaded to use it." +
+            (if (inUse) " A provider below gives the best answers." else " While a provider below is in use, it answers first.") +
+            if (status.of(LocalModel.Gemma) is BuiltInAi.State.Downloading) " Keep Ventus open while Gemma 4 downloads." else ""
+    }
+    SettingsGroup(header = "On This Phone", footer = footer) {
+        LocalModel.entries.forEach { model ->
+            val isNano = nano && model == LocalModel.Qwen
+            val now = if (isNano) BuiltInAi.State.Ready else status.of(model)
+            val title = if (isNano) GeminiNano.name else model.title
+            if (now == BuiltInAi.State.Ready) {
+                item { SettingsCheckRow(title, model == used, detail = model.detail) { BuiltInAi.choose(model) } }
+            } else {
+                val value = if (now is BuiltInAi.State.Downloading) "${(now.fraction * 100).roundToInt()}%" else if (now == BuiltInAi.State.NotOffered) "Needs More Memory" else if (now == BuiltInAi.State.Removing) "Removing…" else if (model == recommended) "Recommended" else null
+                item { SettingsNavRow(title, detail = model.detail, value = value, valueActs = model == recommended && now == BuiltInAi.State.Absent) }
+            }
+            when (now) {
+                BuiltInAi.State.Absent -> item { SettingsButtonRow(if (BuiltInAi.onMobileData) "Download $title on Mobile Data (${model.size})" else "Download $title (${model.size})") { BuiltInAi.startDownload(model) } }
+                is BuiltInAi.State.Downloading -> item { SettingsButtonRow("Cancel Download") { BuiltInAi.remove(model) } }
+                is BuiltInAi.State.Failed -> {
+                    item { Text(now.message, Modifier.fillMaxWidth().padding(SettingsLayout.rowInset).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialType.bodyMedium, color = scheme.error) }
+                    item { SettingsButtonRow("Try Again") { BuiltInAi.startDownload(model) } }
+                    item { SettingsButtonRow("Cancel Download") { BuiltInAi.remove(model) } }
+                }
+                BuiltInAi.State.Ready -> if (!isNano) item {
+                    SettingsButtonRow("Remove $title", destructive = true) {
+                        DeleteQuestions.ask(DeleteQuestion("Remove $title?", "This frees up space on your phone. You can download it again any time.", "Remove", everything = true) { BuiltInAi.remove(model) })
+                    }
+                }
+                BuiltInAi.State.NotOffered, BuiltInAi.State.Removing -> Unit
+            }
+        }
     }
 }
 

@@ -32,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,6 +85,18 @@ class VentusAccount internal constructor(
     val takesPhotos: Boolean = keys.takesPhotos
 
     private val states = MutableStateFlow(AccountState())
+    private val labels = MutableStateFlow<Map<String, String>>(emptyMap())
+    val historyLabels = labels.asStateFlow()
+
+    private suspend fun rememberLabels(incoming: Map<String, String>, live: Boolean = false) {
+        val previous = labels.value
+        val next = joinLabels(previous, incoming, live)
+        if (next != previous) {
+            editNotes { it.put("historyLabels", JSONObject(next)) }
+            labels.value = next
+        }
+    }
+
     val state: StateFlow<AccountState> = states.asStateFlow()
 
     private val folder by lazy { File(context.noBackupFilesDir, "ventus-account") }
@@ -120,6 +133,9 @@ class VentusAccount internal constructor(
 
     fun start() {
         scope.launch(Dispatchers.IO) {
+            readNotes().optJSONObject("historyLabels")?.let { saved ->
+                labels.value = saved.keys().asSequence().take(256).associateWith { saved.optString(it) }
+            }
             if (available) restore()
             watch()
         }
@@ -218,6 +234,11 @@ class VentusAccount internal constructor(
     suspend fun sendPasswordReset(email: String) = cloud.sendPasswordReset(email.trim())
 
     suspend fun signInWithGoogle(activity: Activity) {
+        val google = askGoogle(activity)
+        enter(google.session, google.name, google.photoUrl)
+    }
+
+    private suspend fun askGoogle(activity: Activity): GoogleAccount {
         val google = withContext(Dispatchers.IO) { GoogleSignIn(keys) }.use { page ->
             val back = ChatGPTAccount.BrowserReturn(activity)
             try {
@@ -233,7 +254,7 @@ class VentusAccount internal constructor(
             }
         } ?: throw CloudProblem("Sign-in was canceled.")
         runCatching { activity.startActivity(Intent(activity, activity.javaClass).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
-        enter(google.session, google.name, google.photoUrl)
+        return google
     }
 
     private suspend fun enter(next: CloudSession, name: String = "", photoUrl: String = "") = withContext(Dispatchers.IO) {
@@ -243,7 +264,8 @@ class VentusAccount internal constructor(
                 // Deletions belong to one account. Without this, signing in to another one would delete its data too.
                 if (note.optString("account") != next.uid) {
                     note.put("account", next.uid)
-                    listOf("spans", "settings", "devices", "synced").forEach(note::remove)
+                    labels.value = emptyMap()
+                    listOf("spans", "settings", "devices", "synced", "historyLabels").forEach(note::remove)
                     editBook { it.copy(deleted = emptyMap(), barAt = 0) }
                 }
             }
@@ -285,13 +307,35 @@ class VentusAccount internal constructor(
                     exchange("tabs") { before -> deviceId().let { id -> if (TabsBook.parse(before.data).any { it.id == id }) TabsBook.with(before.data, id, null, System.currentTimeMillis()) else null } }
                 }
             }
-            forgetAccount()
-            passwords.leave()
-            secrets.delete(SESSION)
-            session = null
-            editNotes { note -> listOf("devices", "synced").forEach(note::remove) }
-            states.update { AccountState(on = it.on) }
+            leave()
             true
+        }
+    }
+
+    private suspend fun leave() {
+        forgetAccount()
+        passwords.leave()
+        secrets.delete(SESSION)
+        session = null
+        editNotes { note -> listOf("devices", "synced").forEach(note::remove) }
+        states.update { AccountState(on = it.on) }
+    }
+
+    // Deleting the account
+
+    suspend fun hasPassword(): Boolean = withContext(Dispatchers.IO) { cloud.hasPassword(freshSession()) }
+
+    suspend fun deleteAccount(password: String) = delete(cloud.signIn(session?.email.orEmpty(), password))
+
+    suspend fun deleteAccountWithGoogle(activity: Activity) = delete(askGoogle(activity).session)
+
+    /** Finishes even when its screen is closed. What is on this phone stays, except the passwords. */
+    private suspend fun delete(proven: CloudSession) = withContext(Dispatchers.IO + NonCancellable) {
+        syncs.withLock {
+            val here = session ?: throw CloudProblem("You’re not signed in.")
+            if (proven.uid != here.uid) throw CloudProblem("That’s a different account. Use ${here.email} to delete this one.")
+            cloud.deleteAccount(proven)
+            leave()
         }
     }
 
@@ -310,7 +354,7 @@ class VentusAccount internal constructor(
 
     suspend fun changePhoto(photo: Uri) = withContext(Dispatchers.IO) {
         val bytes = runCatching { squarePhoto(photo) }.getOrElse { throw CloudProblem("That photo can’t be used. Please choose another one.") }
-        val url = cloud.uploadPhoto(bytes)
+        val url = cloud.uploadPhoto(freshSession(), bytes)
         editProfile { it.copy(photoUrl = url) }
     }
 
@@ -563,7 +607,7 @@ class VentusAccount internal constructor(
             val (here, merged) = takeIn(theirs)
             val news = HistoryBook(here).news(theirs, elsewhere(TabsBook.parse(current("tabs").data)))
             val needed = merged.deleted != joinSpans(theirs.deleted) || news.size > LIVE_VISITS || everything && news.isNotEmpty()
-            if (needed) merged.json() else null
+            if (needed) merged.copy(names = labels.value + (deviceId() to deviceName()), platforms = merged.platforms + (deviceId() to "android")).json() else null
         }
     }
 
@@ -573,6 +617,7 @@ class VentusAccount internal constructor(
     private suspend fun takeIn(theirs: HistoryBook): Pair<List<CloudVisit>, HistoryBook> {
         val now = System.currentTimeMillis()
         val rows = store.history.page(null, "", HISTORY_PAGE, null)
+        if (theirs.names.isNotEmpty()) rememberLabels(theirs.names)
         val phone = deviceId()
         val here = rows.filter { isWebUrl(it.url) }.map { CloudVisit(it.url, it.title, it.visitedMs, it.id, device = it.device ?: phone) }
         val merged = HistoryBook(here, spansIn(readNotes())).merge(theirs, now)
@@ -581,7 +626,9 @@ class VentusAccount internal constructor(
         val known = here.mapTo(HashSet()) { it.url to it.visitedAt }
         val oldest = maxOf(now - KEPT_HISTORY_MS, if (rows.size.toUInt() == HISTORY_PAGE) rows.minOf { it.visitedMs } else 0)
         merged.visits.filter { it.visitedAt > oldest && (it.url to it.visitedAt) !in known }.forEach {
-            store.history.recordVisitFrom(VisitInput(it.url, it.title, Transition.OTHER, null, it.visitedAt, false), it.device)
+            val visit = VisitInput(it.url, it.title, Transition.OTHER, null, it.visitedAt, false)
+            // One that comes back is this phone's own again.
+            if (it.device == phone) store.history.recordVisit(visit) else store.history.recordVisitFrom(visit, it.device)
         }
         val nameless = here.filter { it.device.isEmpty() }
         if (nameless.isNotEmpty()) {
@@ -711,13 +758,14 @@ class VentusAccount internal constructor(
             val on = states.value.on
             val showsTabs = SyncKind.Tabs in on && !keepsToItself()
             val devices = TabsBook.parse(before.data)
+            if (SyncKind.History in on && !keepsToItself()) rememberLabels(devices.associate { it.id to it.name }, live = true)
             val listed = devices.firstOrNull { it.id == id }
             var here = emptyList<CloudVisit>()
             var visits = emptyList<CloudVisit>()
             if (SyncKind.History in on && !keepsToItself()) {
                 val others = elsewhere(devices)
                 here = takeIn(HistoryBook(others)).first
-                visits = HistoryBook(here).news(HistoryBook.parse(current("history").data), others).take(LIVE_VISITS)
+                visits = HistoryBook(here).localNews(id, HistoryBook.parse(current("history").data), others).take(LIVE_VISITS)
             }
             editNotes { if (showsTabs) it.put("devices", before.data.orEmpty()) else it.remove("devices") }
             states.update { it.copy(devices = if (showsTabs) othersIn(before.data, readNotes()) else emptyList()) }
@@ -748,7 +796,7 @@ class VentusAccount internal constructor(
     private fun deviceName(): String =
         runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
-    private suspend fun deviceId(): String {
+    internal suspend fun deviceId(): String {
         readNotes().optString("device").takeIf { it.isNotEmpty() }?.let { return it }
         editNotes { if (it.optString("device").isEmpty()) it.put("device", UUID.randomUUID().toString()) }
         return readNotes().optString("device")

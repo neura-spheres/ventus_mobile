@@ -75,4 +75,23 @@ class VentusLiveTest {
         withTimeout(10_000) { while (heard.records.receive() != "bookmarks" to missed) Unit }
         second.cancel()
     }
+
+    /** Runs against the Firebase emulators. See docs/ARCHITECTURE.md. */
+    @Test
+    fun aDeletedAccountStaysEmpty() = runBlocking {
+        assumeTrue(System.getenv("VENTUS_TEST_SYNC") != null)
+        val keys = CloudKeys("demo", "demo-ventus", "", "", "", "")
+        val cloud = VentusCloud(keys, "http://127.0.0.1:9399/identitytoolkit.googleapis.com/v1/accounts", "http://127.0.0.1:9399/securetoken.googleapis.com/v1/token", "http://127.0.0.1:8380/v1", site = "http://127.0.0.1:1")
+        val email = "${UUID.randomUUID()}@example.com"
+        val session = cloud.signUp(email, "throwaway-1")
+        assertTrue(cloud.hasPassword(session))
+        cloud.saveProfile(session, VentusProfile(email))
+        SyncKind.entries.forEach { assertTrue(cloud.write(session, it.name.lowercase(), "data", CloudDocument(null, null)) != null) }
+        cloud.deleteAccount(cloud.signIn(email, "throwaway-1"))
+        assertThrows(CloudProblem::class.java) { runBlocking { cloud.write(session, "tabs", "again", CloudDocument(null, null)) } }
+        SyncKind.entries.forEach { assertEquals(CloudDocument(null, null), cloud.read(session, it.name.lowercase())) }
+        assertEquals(null, cloud.profile(session))
+        assertThrows(CloudProblem::class.java) { runBlocking { cloud.signIn(email, "throwaway-1") } }
+        cloud.report("ai_answer", "Something else", org.json.JSONObject().put("answer", "test"))
+    }
 }

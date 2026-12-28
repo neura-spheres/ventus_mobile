@@ -81,7 +81,7 @@ fun MenuGroupScope.readingMenuRows(reading: Reading, page: Page?, state: Reading
     if (state.summariesOn) {
         item {
             MenuRow(AiMark, "Summarize Page", enabled = state.readable && !state.isLoading) {
-                dismiss { page?.let { reading.summarize(it, PageSummary.Trigger.Menu) } }
+                dismiss { page?.let { reading.summarize(it) } }
             }
         }
     }

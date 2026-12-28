@@ -10,9 +10,11 @@ import com.ardia.android.filtering.AndroidBlocking
 import com.ardia.android.media.NowPlaying
 import com.ardia.android.media.carryEngineMediaSettings
 import com.ardia.android.media.mediaSettingsOf
+import com.ardia.android.reading.AiInvite
 import com.ardia.android.reading.Reading
 import com.ardia.android.ui.SettingsNav
 import com.ardia.android.ui.SettingsPane
+import com.ardia.android.ui.StartPreferencesStore
 import com.ardia.android.telemetry.Counted
 import com.ardia.android.telemetry.CountedOutcomes
 import com.ardia.android.telemetry.NativeTelemetry
@@ -57,9 +59,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Surface { Start, Browsing, Deck }
 
@@ -193,7 +197,7 @@ class Browser(
             "page.summaryOpened" -> {
                 val opened = if (isPrivate) null else NativeTelemetry.window()
                 summaryCountWindow = opened
-                CountedOutcomes.pageSummaryOpened(fields["trigger"] as? String ?: "")?.let { NativeTelemetry.countIn(it, opened) }
+                NativeTelemetry.countIn(Counted.PageSummariesFromMenu, opened)
             }
             "page.summarySettled" -> {
                 if (isPrivate) return
@@ -267,7 +271,8 @@ class Browser(
     /** The browser's own window is in front again, after the one of an installed website was. */
     fun cameBack() = engine.show(peekState.value?.id ?: shownPageState.value?.id.takeIf { surfaceState.value == Surface.Browsing })
 
-    fun start() {
+    /** [opensAnew] is false when Android brings back what it had closed behind another app. */
+    fun start(opensAnew: Boolean = true) {
         blocking.startPreparing()
         NativePictureInPicture.bind({ engine }, { hostActivity?.get() }, ::handlePictureInPictureEvent, ::handleVideoAssistantUsage)
         engine.shownPage.visible = { setOfNotNull(shownPageState.value?.id, peekState.value?.id, webAppPageId) }
@@ -287,7 +292,7 @@ class Browser(
             }
         }
         val selected = store.snapshot.value.selected()
-        if (selected != null) {
+        if (selected != null && !(opensAnew && startPreferences.launch)) {
             showTab(selected.id)
         } else {
             surfaceState.value = Surface.Start
@@ -370,22 +375,38 @@ class Browser(
         engine.show(page.id)
     }
 
-    /** Takes the picture of the page that its card shows, ahead of [showDeck]. */
-    fun picturePage() {
-        shownPageState.value?.let(::capture)
+    /** Takes the picture of the page that its card shows, ahead of [showDeck]. [bare] when nothing but the bar lies over the page. */
+    fun picturePage(bare: Boolean = false) {
+        shownPageState.value?.let { capture(it, if (bare) pageClearUntil() else null) }
     }
 
     fun showDeck(pictured: Boolean = false) {
         endPeek(lingers = false)
         val page = shownPageState.value
-        if (page != null && !pictured) capture(page)
+        if (page == null || pictured) return enterDeck(page)
+        val clearUntil = pageClearUntil()
+        val before = pictures.revision.value
+        capture(page, clearUntil)
+        if (clearUntil == null) return enterDeck(page)
+        // The picture is there within a frame or two. Without it, the page would turn into an old one or an empty card.
+        scope.launch {
+            withTimeoutOrNull(PICTURE_WAIT_MS) { pictures.revision.first { it != before } }
+            if (surfaceState.value == Surface.Browsing && shownPageState.value === page) enterDeck(page)
+        }
+    }
+
+    private fun enterDeck(page: Page?) {
         closeTransient()
         searchState.value = null
         frozenSwipeState.value = null
         expandGroupOf(store.snapshot.value.selectedId)
         surfaceState.value = Surface.Deck
         engine.show(null)
-        if (page != null) scope.launch { saveState(page) }
+        if (page != null) scope.launch {
+            // Packing up the page takes a moment on the main thread, which the way to the deck needs first.
+            delay(DECK_ENTRANCE_MS)
+            if (engine.existing(page.id) === page) saveState(page)
+        }
     }
 
     private val spacesRequested = MutableStateFlow(false)
@@ -402,7 +423,30 @@ class Browser(
         spacesRequested.value = false
     }
 
+    private val startPreferences get() = StartPreferencesStore.of(context).current.value
+
+    /** What the home screen covers when it opened by itself, so that going back leads there. */
+    private var behindHome: Surface? = null
+
+    /** The home screen instead of a search over the page, for whoever chose that in Settings. */
+    private fun goHome() {
+        val behind = surfaceState.value
+        if (behind == Surface.Start) return
+        val page = shownPageState.value
+        if (page != null) capture(page, pageClearUntil())
+        searchState.value = null
+        showStart()
+        behindHome = behind
+        if (page != null) scope.launch { saveState(page) }
+    }
+
+    /** Someone tapped the icon of Ventus. What is open over the page stays, and so does a video that fills the screen. */
+    fun openedByIcon() {
+        if (startPreferences.launch && !hasSomethingOpen && reading.research.value == null && shownPageState.value?.fullscreen?.value == null) goHome()
+    }
+
     fun showStart() {
+        behindHome = null
         endPeek(lingers = false)
         closeTransient()
         surfaceState.value = Surface.Start
@@ -429,7 +473,10 @@ class Browser(
         searchState.value = SearchSession(origin, text, editsTabId, searchSerial)
     }
 
-    fun newTab() = openSearch(surfaceState.value.searchOrigin())
+    /** On the home screen itself, a new tab always starts with typing. */
+    fun newTab() = if (startPreferences.newTabs && surfaceState.value != Surface.Start) goHome() else startTyping()
+
+    fun startTyping() = openSearch(surfaceState.value.searchOrigin())
 
     fun newTabLike(tab: Tab) = if (tab.isPrivate) newIncognitoTab() else newRegularTab()
 
@@ -723,7 +770,12 @@ class Browser(
                 }
                 true
             }
-            Surface.Start -> false
+            Surface.Start -> {
+                val behind = behindHome
+                val selected = selectedTab.value
+                if (behind == Surface.Browsing && selected != null) showTab(selected.id) else if (behind != null && visibleTabs().isNotEmpty()) showDeck() else return false
+                true
+            }
         }
     }
 
@@ -780,7 +832,14 @@ class Browser(
     }
 
     fun closeSettings() {
+        AiInvite.forget()
         settingsState.value = false
+    }
+
+    /** Closes Settings, and goes on with what waited while AI was set up there. */
+    fun leaveSettings() {
+        settingsState.value = false
+        AiInvite.goOn()
     }
 
     fun notice(text: String) {
@@ -873,12 +932,15 @@ class Browser(
         scope.launch { runCatching { store.tabs.saveState(id, bytes) } }
     }
 
-    private fun capture(page: Page) {
+    /** How far down the window nothing lies over the page, or null when something may. Told by the screen that shows the page. */
+    internal var pageClearUntil: () -> Int? = { null }
+
+    private fun capture(page: Page, clearUntil: Int? = null) {
         val id = page.id
         scope.launch {
             val started = pictures.imageGeneration
             val width = TabPictures.captureWidth(page.view.value)
-            val shot = runCatching { page.snapshot(width, true) }.getOrNull() ?: return@launch
+            val shot = runCatching { page.snapshot(width, true, clearUntil) }.getOrNull() ?: return@launch
             val file = pictures.save(id, shot.bitmap, started) ?: return@launch
             if (tab(id)?.snapshotFile != file) patch(id, TabPatch(url = null, title = null, faviconUrl = null, themeColor = null, snapshotFile = file, pinnedKey = null))
         }
@@ -1126,6 +1188,9 @@ class Browser(
     }
 }
 
+/** By then the page has become a card and the others lie beside it. */
+private const val DECK_ENTRANCE_MS = 700L
+private const val PICTURE_WAIT_MS = 100L
 private const val LONGEST_STORED_URL_BYTES = 32 * 1024
 
 internal fun storableFaviconUrl(url: String?): String? {

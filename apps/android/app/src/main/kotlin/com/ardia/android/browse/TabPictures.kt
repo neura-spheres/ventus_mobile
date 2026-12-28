@@ -47,6 +47,8 @@ class TabPictures(context: Context) {
                 inPreferredConfig = Bitmap.Config.RGB_565
             }
             BitmapFactory.decodeFile(path.path, options)?.asImageBitmap()?.also { image ->
+                // On its way to the GPU now, rather than in the middle of the frame that first shows it.
+                image.prepareToDraw()
                 publication.decoded(started, observed) { if (memory.get(id) == null) memory.put(id, image) }
             }
         }
@@ -61,7 +63,7 @@ class TabPictures(context: Context) {
         generations[id] = gen
         return publication.save(
             started,
-            cache = { memory.put(id, bitmap.asImageBitmap()) },
+            cache = { memory.put(id, bitmap.asImageBitmap().also(ImageBitmap::prepareToDraw)) },
             invalidate = { if (generations[id] == gen) memory.remove(id) },
         ) {
             write(id, bitmap, gen)

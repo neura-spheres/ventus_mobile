@@ -7,12 +7,10 @@ plugins {
 }
 
 val upgradeTarget = providers.gradleProperty("ardiaUpgradeTarget").orNull
-require(upgradeTarget in listOf(null, "dev", "store", "play")) { "Expected ardiaUpgradeTarget=dev, store or play" }
-val storeUpgrade = upgradeTarget == "store"
-val playStore = upgradeTarget == "play"
-val releaseTarget = storeUpgrade || playStore
+require(upgradeTarget in listOf(null, "dev", "store")) { "Expected ardiaUpgradeTarget=dev or store" }
+val releaseTarget = upgradeTarget == "store"
 val nativePackage = when (upgradeTarget) {
-    "store", "play" -> "com.neuraspheres.ventus"
+    "store" -> "com.neuraspheres.ventus"
     "dev" -> "com.neuraspheres.ventus.dev"
     else -> "com.neuraspheres.ventus.debug"
 }
@@ -183,11 +181,8 @@ val sharePhoneSources = tasks.register<SharePhoneSources>("sharePhoneSources") {
             "phone/GlassEffects.kt",
             "phone/LiquidGlass.kt",
             "phone/GlassReadability.kt",
-            "phone/AppUpdateHandoff.kt",
-            "phone/AppUpdateInstaller.kt",
             "phone/HostTrips.kt",
             "phone/OnDeviceWriter.kt",
-            "phone/PagePinchWatcher.kt",
             "phone/LinkKey.kt",
             "appmodel/SystemLink.kt",
             "design/FaviconPixels.kt",
@@ -232,7 +227,6 @@ android {
             "$clientVariable must be a Google OAuth client ID"
         }
         buildConfigField("String", "ARDIA_GOOGLE_DRIVE_ANDROID_CLIENT_ID", "\"$client\"")
-        buildConfigField("boolean", "ARDIA_SELF_UPDATE_ENABLED", "$storeUpgrade")
         // cloud.env is the same file Ventus for desktop builds with. Without it, accounts are left out.
         val cloud = providers.fileContents(rootProject.layout.projectDirectory.file("../../cloud.env")).asText.orElse("").get().lines()
             .filter { "=" in it && !it.trimStart().startsWith("#") }
@@ -244,11 +238,14 @@ android {
             "VENTUS_APP_ID" to "FIREBASE_APP_ID",
             "VENTUS_PHOTO_CLOUD" to "CLOUDINARY_CLOUD_NAME",
             "VENTUS_PHOTO_PRESET" to "CLOUDINARY_UPLOAD_PRESET",
+            "VENTUS_REPORT_KEY" to "REPORTS_FIREBASE_API_KEY",
+            "VENTUS_REPORT_PROJECT" to "REPORTS_FIREBASE_PROJECT_ID",
         ).forEach { (field, name) ->
             val value = cloud[name].orEmpty()
             require(value.matches(Regex("[A-Za-z0-9_.:-]*"))) { "$name in cloud.env has characters that do not belong there" }
             buildConfigField("String", field, "\"$value\"")
         }
+        require(cloud["REPORTS_FIREBASE_API_KEY"].isNullOrEmpty() == cloud["REPORTS_FIREBASE_PROJECT_ID"].isNullOrEmpty()) { "cloud.env needs both REPORTS_FIREBASE values, or neither" }
         // -PventusStandIn=<host> points a debug build at the Firebase emulators on that computer.
         val standIn = if (releaseTarget) "" else providers.gradleProperty("ventusStandIn").getOrElse("")
         buildConfigField("String", "VENTUS_STAND_IN", "\"$standIn\"")
@@ -265,11 +262,6 @@ android {
         }
         ndk {
             abiFilters += architectures
-        }
-    }
-    if (storeUpgrade) {
-        sourceSets.getByName("release") {
-            manifest.srcFile("src/store/AndroidManifest.xml")
         }
     }
     if (upgradeTarget == "dev") {
@@ -359,6 +351,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    // The built-in AI runs on the processor, so the graphics part stays out.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0") { exclude(module = "litert-gpu") }
     testImplementation("org.json:json:20250517")
     testImplementation("net.java.dev.jna:jna:5.19.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

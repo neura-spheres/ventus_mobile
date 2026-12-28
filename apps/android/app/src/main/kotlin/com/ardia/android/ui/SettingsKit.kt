@@ -323,7 +323,6 @@ internal fun SettingsNavRow(
     leading: (@Composable () -> Unit)? = null,
     opensOutside: Boolean = false,
     enabled: Boolean = true,
-    dot: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -335,13 +334,12 @@ internal fun SettingsNavRow(
         supporting = detail,
         enabled = enabled,
         leading = leading,
-        trailing = if (value != null || dot || opensOutside || showChevron) {
+        trailing = if (value != null || opensOutside || showChevron) {
             {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (value != null) {
                         Text(value, style = MaterialType.rowDetail, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (dot) NoticeDot()
                     if (opensOutside) Symbol(ArdiaSymbols.arrowUpForward, size = 16.dp, tint = scheme.onSurfaceVariant)
                     if (showChevron) Symbol(ArdiaSymbols.chevronRight, size = 14.dp, tint = scheme.onSurfaceVariant.copy(alpha = 0.65f))
                 }
@@ -350,14 +348,6 @@ internal fun SettingsNavRow(
             null
         },
     )
-}
-
-const val UPDATE_DOT_WORDS = "update available"
-
-@Composable
-internal fun NoticeDot(modifier: Modifier = Modifier, described: Boolean = true, fill: Color = MaterialTheme.colorScheme.primary) {
-    val dot = modifier.size(7.dp).clip(CircleShape).background(fill)
-    Box(if (described) dot.semantics { contentDescription = UPDATE_DOT_WORDS } else dot)
 }
 
 @Composable

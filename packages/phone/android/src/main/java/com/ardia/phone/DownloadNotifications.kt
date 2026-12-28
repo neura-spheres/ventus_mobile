@@ -70,7 +70,7 @@ class DownloadNotifications(context: Context, private val fileVisible: (Uri) -> 
                     val completion = DownloadNotices.done(notice, outcome.fileName, total)
                     completedUris[downloadTag(id)] = file
                     while (completedUris.size > KEEP_KNOWN) completedUris.remove(completedUris.keys.first())
-                    post(completion, id, file, outcome.fileName)
+                    post(completion, id, file)
                 }
             }
             is DownloadOutcome.Failed -> {
@@ -164,11 +164,11 @@ class DownloadNotifications(context: Context, private val fileVisible: (Uri) -> 
         runCatching { NotificationManagerCompat.from(app).cancel(tag, DOWNLOAD_ID) }
     }
 
-    private fun post(notice: DownloadNotice, downloadId: Long?, uri: String? = null, fileName: String? = null) {
+    private fun post(notice: DownloadNotice, downloadId: Long?, uri: String? = null) {
         if (!shown(app)) return
         val tag = downloadId?.let(::downloadTag) ?: SUMMARY_TAG
         val id = if (downloadId == null) SUMMARY_ID else DOWNLOAD_ID
-        val notification = build(app, notice, tag, downloadId, uri, fileName)
+        val notification = build(app, notice, tag, downloadId, uri)
         runCatching { NotificationManagerCompat.from(app).notify(tag, id, notification) }
     }
 
@@ -185,7 +185,6 @@ class DownloadNotifications(context: Context, private val fileVisible: (Uri) -> 
         const val ACTION_RETRY = "com.ardia.phone.download.RETRY"
         const val EXTRA_DOWNLOAD = "download"
         const val EXTRA_URI = "uri"
-        const val EXTRA_FILE_NAME = "fileName"
         const val EXTRA_PRIVATE = "private"
 
         fun ensureChannel(context: Context): NotificationManager? {
@@ -219,7 +218,7 @@ class DownloadNotifications(context: Context, private val fileVisible: (Uri) -> 
 
         private const val ASK_REQUEST = 4217
 
-        private fun build(context: Context, notice: DownloadNotice, tag: String, downloadId: Long?, uri: String?, fileName: String?): Notification {
+        private fun build(context: Context, notice: DownloadNotice, tag: String, downloadId: Long?, uri: String?): Notification {
             val builder = NotificationCompat.Builder(context, DownloadNotices.CHANNEL)
                 .setSmallIcon(iconOf(notice.icon))
                 .setContentTitle(notice.title)
@@ -255,7 +254,7 @@ class DownloadNotifications(context: Context, private val fileVisible: (Uri) -> 
             when (notice.tap) {
                 NoticeTap.OpenFile -> if (uri != null && downloadId != null) {
                     builder.addExtras(Bundle().apply { putString(EXTRA_URI, uri) })
-                    builder.setContentIntent(openIntent(context, tag, downloadId, uri, fileName.orEmpty(), redacted))
+                    builder.setContentIntent(openIntent(context, tag, downloadId, uri, redacted))
                 }
                 NoticeTap.OpenApp -> launchIntent(context, tag)?.let(builder::setContentIntent)
                 NoticeTap.None -> Unit
@@ -286,13 +285,12 @@ class DownloadNotifications(context: Context, private val fileVisible: (Uri) -> 
             return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        private fun openIntent(context: Context, tag: String, downloadId: Long, uri: String, fileName: String, redacted: Boolean): PendingIntent {
+        private fun openIntent(context: Context, tag: String, downloadId: Long, uri: String, redacted: Boolean): PendingIntent {
             val intent = Intent(context, DownloadOpenActivity::class.java)
                 .setPackage(context.packageName)
                 .addCategory(tag)
                 .putExtra(EXTRA_DOWNLOAD, downloadId)
                 .putExtra(EXTRA_URI, uri)
-                .putExtra(EXTRA_FILE_NAME, fileName)
                 .putExtra(EXTRA_PRIVATE, redacted)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

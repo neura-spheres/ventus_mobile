@@ -2,8 +2,8 @@
 # release-plan [release version] [--published "1.0.3 1.0.2"] [--replace]
 # Prints the Android release's name, versionCode, channel and tag, one key=value a line, from
 # apps/android/scripts/android-version.ts (VENTUS_VERSION in version.env when no version is given). Fails when any
-# published v<version> tag has a versionCode at or above this one: Android refuses that APK as a downgrade
-# and the installed app's updater never offers it, so existing users would be left behind. The published tags come
+# published v<version> tag has a versionCode at or above this one: Android refuses that APK as a downgrade,
+# so existing users would be left behind. The published tags come
 # from origin (git ls-remote, no API), or from --published for a test.
 # --replace is for building the newest published version again, and accepts only that one.
 set -euo pipefail

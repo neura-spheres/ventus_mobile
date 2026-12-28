@@ -7,7 +7,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,13 +46,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
@@ -116,13 +115,18 @@ private fun barGap(): Dp = if (LocalFlatBar.current) Bar.gap / 2 else Bar.gap
 
 /**
  * One floating piece of the bar. All of them share a single glass and a single color. In a flat bar only the [field] has a
- * fill, which leaves with [shown].
+ * fill, which leaves with [shown]. A finger pulls one with a [liquid] out of shape.
  */
 @Composable
-fun Modifier.barPiece(field: Boolean = false, shown: () -> Float = { 1f }): Modifier {
-    if (!LocalFlatBar.current) return glass(CircleShape, barFill())
+fun Modifier.barPiece(field: Boolean = false, liquid: LiquidPill? = null, shown: () -> Float = { 1f }): Modifier {
+    if (!LocalFlatBar.current) return glass(CircleShape, barFill(), liquid = liquid)
     val fill = MaterialTheme.colorScheme.onSurface
-    return clip(CircleShape).drawBehind { if (field) drawRect(fill.copy(alpha = 0.08f * shown())) }
+    val outline = remember { Path() }
+    return drawBehind {
+        if (!field) return@drawBehind
+        liquid.outline(this, CircleShape, outline)
+        drawPath(outline, fill.copy(alpha = 0.08f * shown()))
+    }.clip(CircleShape)
 }
 
 @Composable
@@ -173,6 +177,7 @@ fun PageBar(
     fold: State<Float> = open,
     collapsed: Boolean = false,
     onExpand: () -> Unit = {},
+    liquid: LiquidPill = rememberLiquidPill(),
 ) {
     val haptics = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
@@ -236,8 +241,8 @@ fun PageBar(
                 Modifier
                     .pressLift { lerp(1.02f, 1.05f, fold.value.coerceIn(0f, 1f)) }
                     .searchAnchor(SearchOrigin.Page)
-                    .barPiece(field = true) { 1f - fold.value.coerceIn(0f, 1f) }
-                    .then(if (pager != null) Modifier.tabSwipeGesture(pager, onStep, onSwipeToTabs, down = top) else Modifier)
+                    .barPiece(field = true, liquid) { 1f - fold.value.coerceIn(0f, 1f) }
+                    .then(if (pager != null) Modifier.tabSwipeGesture(pager, onStep, onSwipeToTabs, down = top, liquid) else Modifier)
                     .combinedClickable(
                         onClick = if (collapsed) onExpand else onAddress,
                         onLongClick = {
@@ -259,15 +264,9 @@ fun PageBar(
             }
             BarIconButton(ArdiaSymbols.ellipsis, "Page Menu", { if (!collapsed) onMenu() }, tint = scheme.onSurface, size = Bar.fieldIcon, modifier = Modifier.downloadRing().rotate(90f))
         },
+        // The address takes its own swipes. This one is for the buttons beside it.
         modifier = modifier
-            .pointerInput(top) {
-                var travelled = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { travelled = 0f },
-                    onVerticalDrag = { _, amount -> travelled += amount },
-                    onDragEnd = { if ((if (top) travelled else -travelled) > 36.dp.toPx()) onSwipeToTabs() },
-                )
-            }
+            .deckPullGesture(pager, top, onSwipeToTabs)
             .graphicsLayer {
                 // The spring runs a little past its end. The glass stretches with it instead of changing size.
                 val past = fold.value.coerceIn(0f, 1f) - fold.value
@@ -296,6 +295,7 @@ fun PageBar(
         layout(width, height) {
             fun side(piece: Placeable, x: Int) = piece.placeRelativeWithLayer(x, (height - tall) / 2) {
                 alpha = sides
+                translationX = liquid.push(right = x > 0)
                 // Glass throws its shadow past its own edge, which any other way of fading would cut off.
                 compositingStrategy = CompositingStrategy.ModulateAlpha
                 scaleX = lerp(1f, 0.6f, t)
@@ -314,9 +314,15 @@ fun PageBar(
             name.placeRelativeWithLayer(lerp(minOf(centered, clear), centered, t), (height - name.height) / 2) {
                 scaleX = lerp(1f, PILL_SCALE, t)
                 scaleY = scaleX
+                translationX = liquid.carriedAcross
+                translationY = liquid.carriedAway
             }
             val more = menu.measure(Constraints.fixed(menuSize, menuSize))
-            if (sides > 0f) more.placeRelativeWithLayer((width + fieldWidth) / 2 - menuSize, (height - menuSize) / 2) { alpha = sides }
+            if (sides > 0f) more.placeRelativeWithLayer((width + fieldWidth) / 2 - menuSize, (height - menuSize) / 2) {
+                alpha = sides
+                translationX = liquid.carriedAcross
+                translationY = liquid.carriedAway
+            }
         }
     }
 }

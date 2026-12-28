@@ -42,10 +42,10 @@ import com.ardia.android.ai.AiProviderPane
 import com.ardia.android.browse.Browser
 import com.ardia.android.sync.AndroidSync
 import com.ardia.android.telemetry.Counted
+import com.ardia.android.reading.AiInvite
 import com.ardia.android.telemetry.NativeTelemetry
 import com.ardia.android.telemetry.TelemetryWords
 import com.ardia.android.telemetry.WhatsSentPane
-import com.ardia.android.update.AppUpdates
 import com.ardia.design.ArdiaSymbols
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,7 +70,7 @@ internal enum class SettingsPane(val title: String) {
     AiProvider("Provider"),
     Passwords("Passwords"),
     BrowseForMe("Browse for Me"),
-    PinchToSummarize("Pinch to Summarize"),
+    PageSummaries("Page Summaries"),
     ClearData("Clear Browsing Data"),
     About("About Ventus"),
     Licenses("Open Source Licenses"),
@@ -104,7 +104,7 @@ internal fun MutableList<SettingsPane>.selectCategory(category: SettingsPane): B
 
 /** What Settings opens with: the page something else asked for, over the list, or the list alone. */
 private fun firstPages(): List<SettingsPane> =
-    listOfNotNull(SettingsPane.Root, if (AppUpdates.takeAboutRequest()) SettingsPane.About else SettingsNav.take())
+    listOfNotNull(SettingsPane.Root, SettingsNav.take())
 
 /** Opens [pane], or goes back to it when it is open already. */
 internal fun MutableList<SettingsPane>.open(pane: SettingsPane) {
@@ -123,15 +123,15 @@ fun SettingsScreen(browser: Browser) {
     // The open provider page has to be the same one when Android brings Ventus back after closing it.
     rememberSaveable(saver = Saver<Unit, String>({ AiNav.shown.id }, { id -> AiProvider.of(id)?.let { AiNav.shown = it } })) {}
     val sync = (LocalContext.current.applicationContext as? ArdiaRustApp)?.sync?.collectAsState()?.value
-    val pop: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else browser.closeSettings() }
+    // Whoever came here to set up AI goes back to what they asked for, not to the list.
+    val pop: () -> Unit = { if (stack.size > 1 && !(AiInvite.waits && stack.last() == SettingsPane.Ai)) stack.removeAt(stack.lastIndex) else browser.leaveSettings() }
     val push: (SettingsPane) -> Unit = {
         stack.open(it)
         NativeTelemetry.countPublic(Counted.SettingsPanesOpened, browser.incognito.value)
     }
-    val aboutPending by AppUpdates.aboutPending.collectAsState()
     val navPending by SettingsNav.pending.collectAsState()
-    LaunchedEffect(aboutPending, navPending) {
-        if (!aboutPending && navPending == null) return@LaunchedEffect
+    LaunchedEffect(navPending) {
+        if (navPending == null) return@LaunchedEffect
         val pages = firstPages()
         stack.clear()
         stack.addAll(pages)
@@ -250,7 +250,7 @@ private fun SettingsDestination(
             SettingsPane.Ai -> AiPane(browser, push)
             SettingsPane.AiProvider -> AiProviderPane(browser, done = pop)
             SettingsPane.BrowseForMe -> com.ardia.android.reading.BrowseForMeSettingsPane(browser.reading) { push(SettingsPane.Ai) }
-            SettingsPane.PinchToSummarize -> PinchToSummarizePane(browser)
+            SettingsPane.PageSummaries -> PageSummariesPane(browser)
             SettingsPane.ClearData -> ClearDataPane(browser, done = pop)
             SettingsPane.About -> AboutPane(browser, open = push)
             SettingsPane.Licenses -> LicensesPane(browser)

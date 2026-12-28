@@ -125,7 +125,6 @@ class TelemetryFormatTest {
 
     @Test
     fun outcomeNamesFromReadingMapToTheirCounts() {
-        assertEquals(Counted.PageSummariesPinched, CountedOutcomes.pageSummaryOpened("pinch"))
         assertEquals(listOf(Counted.PageSummariesExcerpts), CountedOutcomes.pageSummarySettled("excerpts"))
         assertEquals(listOf(Counted.PageSummariesOnDevice, Counted.PageSummariesChatGPTFallbacks), CountedOutcomes.pageSummarySettled("on_device", chatGPTFellBack = true))
         assertEquals(listOf(Counted.PageSummariesFailed), CountedOutcomes.pageSummarySettled("failed", chatGPTFellBack = true))

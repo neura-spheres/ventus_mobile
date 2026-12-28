@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import com.ardia.android.account.SignInService
 import com.ardia.chatgpt.ChatGPTAuth
 import com.ardia.chatgpt.ChatGPTAuthorization
 import com.ardia.chatgpt.ChatGPTConnection
@@ -422,10 +423,12 @@ class ChatGPTAccount(context: Context, private val secrets: ChatGPTSecrets = Cha
 
         init {
             activity.application.registerActivityLifecycleCallbacks(this)
+            SignInService.start(activity)
         }
 
         fun stop() {
             activity.application.unregisterActivityLifecycleCallbacks(this)
+            SignInService.stop(activity)
             scope.coroutineContext.job.cancel()
         }
 

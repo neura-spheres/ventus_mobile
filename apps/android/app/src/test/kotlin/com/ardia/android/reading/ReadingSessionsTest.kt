@@ -33,7 +33,7 @@ class ReadingSessionsTest {
     private class FakeModel(private val ready: ModelReadiness) : OnDeviceModel {
         var calls = 0
         override val name = "Test Model"
-        override suspend fun readiness() = ready
+        override suspend fun readiness(asked: Boolean) = ready
         override suspend fun warmUp() {}
         override suspend fun characterBudget() = 4_000
         override suspend fun fit(instructions: String, characters: Int, prompt: (Int) -> String) = prompt(characters)
@@ -67,7 +67,7 @@ class ReadingSessionsTest {
 
     @Test
     fun summaryQuotesKeyLinesWhenNoModelCanWrite() = runTest {
-        val session = PageSummary(PageSummary.Trigger.Pinch, "p", 0, false, "", "https://bread.example/a", SummaryWriterChoice.OnDevice, FakeModel(missing), null, { content("https://bread.example/a") }, { true }, StandardTestDispatcher(testScheduler))
+        val session = PageSummary("p", 0, false, "", "https://bread.example/a", SummaryWriterChoice.OnDevice, FakeModel(missing), null, { content("https://bread.example/a") }, { true }, StandardTestDispatcher(testScheduler))
         session.start()
         testScheduler.advanceUntilIdle()
         assertEquals(PageSummary.Phase.Done, session.phase)
@@ -79,7 +79,7 @@ class ReadingSessionsTest {
     fun incognitoSummaryStaysOnPhoneUntilAsked() = runTest {
         val cloud = FakeCloud()
         val model = FakeModel(ModelReadiness.Ready)
-        val session = PageSummary(PageSummary.Trigger.Menu, "p", 0, true, "", "https://bread.example/a", SummaryWriterChoice.ChatGPT, model, cloud, { content("https://bread.example/a") }, { true }, StandardTestDispatcher(testScheduler))
+        val session = PageSummary("p", 0, true, "", "https://bread.example/a", SummaryWriterChoice.ChatGPT, model, cloud, { content("https://bread.example/a") }, { true }, StandardTestDispatcher(testScheduler))
         session.start()
         testScheduler.advanceUntilIdle()
         assertEquals(0, cloud.calls)
@@ -94,7 +94,7 @@ class ReadingSessionsTest {
     @Test
     fun chosenChatGPTWritesNormalPages() = runTest {
         val cloud = FakeCloud()
-        val session = PageSummary(PageSummary.Trigger.Menu, "p", 0, false, "", "https://bread.example/a", SummaryWriterChoice.ChatGPT, FakeModel(ModelReadiness.Ready), cloud, { content("https://bread.example/a") }, { true }, StandardTestDispatcher(testScheduler))
+        val session = PageSummary("p", 0, false, "", "https://bread.example/a", SummaryWriterChoice.ChatGPT, FakeModel(ModelReadiness.Ready), cloud, { content("https://bread.example/a") }, { true }, StandardTestDispatcher(testScheduler))
         session.start()
         testScheduler.advanceUntilIdle()
         assertEquals(1, cloud.calls)
@@ -222,7 +222,7 @@ class ReadingSessionsTest {
     @Test
     fun sharedSummariesAndAnswersCarryCleanAddresses() = runTest {
         val tracked = "https://bread.example/a?utm_source=mail"
-        val summary = PageSummary(PageSummary.Trigger.Menu, "p", 0, false, "", tracked, SummaryWriterChoice.OnDevice, FakeModel(missing), null, { content(tracked).copy(title = tracked) }, { true }, StandardTestDispatcher(testScheduler))
+        val summary = PageSummary("p", 0, false, "", tracked, SummaryWriterChoice.OnDevice, FakeModel(missing), null, { content(tracked).copy(title = tracked) }, { true }, StandardTestDispatcher(testScheduler))
         summary.start()
         val web = object : ResearchWeb by FakeWeb() {
             override suspend fun search(query: String) = listOf(ResearchLink(tracked, "Bread"))

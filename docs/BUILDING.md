@@ -31,9 +31,11 @@ FIREBASE_AUTH_DOMAIN=
 FIREBASE_APP_ID=
 CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_UPLOAD_PRESET=
+REPORTS_FIREBASE_API_KEY=
+REPORTS_FIREBASE_PROJECT_ID=
 ```
 
-Without the file, the app is built without accounts. The two `CLOUDINARY` values are only needed for profile photos. Git ignores `cloud.env`. Don't commit it.
+Without the file, the app is built without accounts. The two `CLOUDINARY` values are only needed for profile photos. The two `REPORTS` values send reports about AI answers to a separate Firebase project; without them, reports go to the project above. Its Firestore rules must let anyone create a document in `reports`, and nobody read or change one. Git ignores `cloud.env`. Don't commit it.
 
 ## macOS and Linux
 

@@ -206,6 +206,10 @@
             android:name=".browse.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".account.SignInService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
         <activity
             android:name=".browse.DownloadOpenActivity"
             android:exported="false"

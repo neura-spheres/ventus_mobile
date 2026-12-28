@@ -42,13 +42,20 @@ internal data class CloudSession(val uid: String, val email: String, val idToken
 /** [version] is when it was last saved, in nanoseconds. It is null when nothing is saved yet. */
 internal data class CloudDocument(val data: String?, val version: Long?)
 
-internal data class CloudKeys(val apiKey: String, val project: String, val authDomain: String, val appId: String, val photoCloud: String, val photoPreset: String) {
+internal data class CloudKeys(val apiKey: String, val project: String, val authDomain: String, val appId: String, val photoCloud: String, val photoPreset: String, val reportKey: String = apiKey, val reportProject: String = project) {
     val ready: Boolean get() = apiKey.isNotEmpty() && project.isNotEmpty()
     val takesPhotos: Boolean get() = photoCloud.isNotEmpty() && photoPreset.isNotEmpty()
 
     companion object {
-        val built = if (BuildConfig.VENTUS_STAND_IN.isNotEmpty()) CloudKeys("demo", "demo-ventus", "", "", "", "") else CloudKeys(BuildConfig.VENTUS_API_KEY, BuildConfig.VENTUS_PROJECT_ID, BuildConfig.VENTUS_AUTH_DOMAIN, BuildConfig.VENTUS_APP_ID, BuildConfig.VENTUS_PHOTO_CLOUD, BuildConfig.VENTUS_PHOTO_PRESET)
+        val built = if (BuildConfig.VENTUS_STAND_IN.isNotEmpty()) CloudKeys("demo", "demo-ventus", "", "", "", "") else CloudKeys(BuildConfig.VENTUS_API_KEY, BuildConfig.VENTUS_PROJECT_ID, BuildConfig.VENTUS_AUTH_DOMAIN, BuildConfig.VENTUS_APP_ID, BuildConfig.VENTUS_PHOTO_CLOUD, BuildConfig.VENTUS_PHOTO_PRESET, BuildConfig.VENTUS_REPORT_KEY.ifEmpty { BuildConfig.VENTUS_API_KEY }, BuildConfig.VENTUS_REPORT_PROJECT.ifEmpty { BuildConfig.VENTUS_PROJECT_ID })
     }
+}
+
+/** The website that comes with the app. Google Play links to these pages too, so they have to stay where they are. */
+internal object VentusSite {
+    const val HOME = "https://ventus.neuraspheres.com"
+    const val PRIVACY = "$HOME/privacy"
+    const val TERMS = "$HOME/terms"
 }
 
 /** The account and database that Ventus for desktop uses (its src/cloud folder). */
@@ -58,6 +65,7 @@ internal class VentusCloud(
     private val tokens: String = "https://securetoken.googleapis.com/v1/token",
     private val database: String = "https://firestore.googleapis.com/v1",
     private val photos: String = "https://api.cloudinary.com/v1_1",
+    private val site: String = VentusSite.HOME,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun signIn(email: String, password: String): CloudSession = enter("signInWithPassword", email, password)
@@ -67,6 +75,52 @@ internal class VentusCloud(
     suspend fun changePassword(session: CloudSession, password: String): CloudSession {
         val reply = account("update", JSONObject().put("idToken", session.idToken).put("password", password).put("returnSecureToken", true))
         return if (reply.optString("idToken").isEmpty()) session else sessionOf(reply, session.email)
+    }
+
+    /** False when the account only signs in with Google. */
+    suspend fun hasPassword(session: CloudSession): Boolean {
+        val user = account("lookup", JSONObject().put("idToken", session.idToken)).optJSONArray("users")?.optJSONObject(0) ?: throw CloudProblem(UNEXPECTED)
+        val ways = user.optJSONArray("providerUserInfo") ?: JSONArray()
+        return (0 until ways.length()).any { ways.optJSONObject(it)?.optString("providerId") == "password" }
+    }
+
+    /**
+     * Deletes the account and all it holds. [session] has to come from signing in just now.
+     *
+     * Photos go first, because only the website may delete them and it has to know whose they are. The
+     * records go twice: a device that was saving at that moment may have put one back.
+     */
+    suspend fun deleteAccount(session: CloudSession) {
+        val photo = profile(session)?.photoUrl.orEmpty()
+        val asked = Request.Builder().url("$site/api/account/cleanup").header("Authorization", "Bearer ${session.idToken}").post("{}".toRequestBody(JSON)).build()
+        val cleaned = runCatching { send(asked).second }.getOrNull() == 200
+        if (!cleaned && keys.photoCloud.isNotEmpty() && "/${keys.photoCloud}/" in photo) throw CloudProblem("Your profile photo couldn’t be deleted right now, so nothing was deleted. Please try again later.")
+        deleteRecords(session)
+        account("delete", JSONObject().put("idToken", session.idToken))
+        runCatching { deleteRecords(session) }
+    }
+
+    private suspend fun deleteRecords(session: CloudSession) {
+        val user = userUrl(session).substringAfter("/v1/")
+        val writes = JSONArray()
+        SyncKind.entries.forEach { writes.put(JSONObject().put("delete", "$user/sync/${it.name.lowercase(Locale.ROOT)}")) }
+        writes.put(JSONObject().put("delete", user))
+        val (_, status) = send(authorized(session, "${userUrl(session).substringBefore("/users/")}:commit").post(JSONObject().put("writes", writes).toString().toRequestBody(JSON)).build())
+        if (status != 200) throw databaseProblem(status, "Your account couldn’t be deleted. Please try again.")
+    }
+
+    /** Written like the reports from Ventus for desktop (its src/cloud/report.rs), to the database for logs if there is one. It says nothing about who sent it. */
+    suspend fun report(kind: String, message: String, context: JSONObject) {
+        val fields = JSONObject()
+        mapOf("kind" to kind, "message" to message.take(5_000), "context" to context.toString(), "appVersion" to BuildConfig.VERSION_NAME, "os" to "android")
+            .forEach { (name, value) -> fields.put(name, text(value)) }
+        listOf("uid", "email", "arch", "deviceId", "sessionId", "panic", "system").forEach { fields.put(it, text("")) }
+        fields.put("anonymous", JSONObject().put("booleanValue", true))
+        fields.put("createdAt", JSONObject().put("timestampValue", Instant.ofEpochMilli(now()).toString()))
+        fields.put("logs", JSONObject().put("arrayValue", JSONObject()))
+        val request = Request.Builder().url("$database/projects/${keys.reportProject}/databases/(default)/documents/reports?key=${encoded(keys.reportKey)}").post(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build()
+        val (_, status) = send(request)
+        if (status != 200) throw databaseProblem(status, "Your report couldn’t be sent. Please try again.")
     }
 
     suspend fun sendPasswordReset(email: String) {
@@ -112,6 +166,8 @@ internal class VentusCloud(
 
     /** What is saved now. Null when another device saved in between: read again, then try again. */
     suspend fun write(session: CloudSession, name: String, data: String, over: CloudDocument): CloudDocument? {
+        // A deleted account can still save for up to an hour. Without this, its other devices would fill it again.
+        if (over.version == null) account("lookup", JSONObject().put("idToken", session.idToken))
         // In the body: the local stand-in ignores a version given in the address.
         val condition = JSONObject().apply { over.version?.let { put("updateTime", Instant.ofEpochSecond(0, it).toString()) } ?: put("exists", false) }
         val fields = JSONObject().put("data", text(data)).put("updated_at", number(now()))
@@ -125,9 +181,11 @@ internal class VentusCloud(
         throw databaseProblem(status, NOT_SYNCED)
     }
 
-    suspend fun uploadPhoto(jpeg: ByteArray): String {
+    /** The tag is how the website finds every photo of an account when that is deleted. */
+    suspend fun uploadPhoto(session: CloudSession, jpeg: ByteArray): String {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("upload_preset", keys.photoPreset)
+            .addFormDataPart("tags", "user-${session.uid}")
             .addFormDataPart("file", "avatar.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
             .build()
         val (body, status) = send(Request.Builder().url("$photos/${keys.photoCloud}/image/upload").post(form).build())

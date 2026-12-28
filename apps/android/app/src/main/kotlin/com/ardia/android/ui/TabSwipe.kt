@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,14 +34,18 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -257,6 +262,9 @@ class TabSwipeController(private val scope: CoroutineScope) {
     var reduceMotion by mutableStateOf(false)
     var onWarm: ((String) -> Unit)? = null
 
+    /** What a swipe over the page moves, rather than one along the bar. */
+    var pull: BarPull? = null
+
     private var raw = 0f
     private var settleJob: Job? = null
     private var warmedSide = 0
@@ -386,6 +394,7 @@ fun Modifier.tabSwipeGesture(
     onStep: (Int) -> Unit,
     onSwipeToTabs: (() -> Unit)? = null,
     down: Boolean = false,
+    liquid: LiquidPill? = null,
 ): Modifier = composed {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -397,10 +406,12 @@ fun Modifier.tabSwipeGesture(
     val opposingVelocity = with(density) { TabSwipePhysics.OPPOSING_VELOCITY_DP.dp.toPx() }
     val maxVelocity = with(density) { TabSwipePhysics.MAX_VELOCITY_DP.dp.toPx() }
     val landedWithin = with(density) { TabSwipePhysics.LANDED_WITHIN_DP.dp.toPx() }
-    val tabsAt = with(density) { 36.dp.toPx() }
+    val tabsAt = with(density) { BarPull.CALM_OPENS_DP.dp.toPx() }
+    val place = remember { Place() }
     this
         .onSizeChanged { dragSpan = it.width.toFloat() }
-        .pointerInput(pager, down) {
+        .onPlaced { place.coordinates = it }
+        .pointerInput(pager, down, liquid) {
             val tracker = VelocityTracker()
             val slop = viewConfiguration.touchSlop
             awaitEachGesture {
@@ -409,71 +420,142 @@ fun Modifier.tabSwipeGesture(
                 var totalY = 0f
                 var intent = BarGestureKind.NONE
                 var active = true
-                while (active) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                    if (change == null) {
-                        if (intent == BarGestureKind.PAGER) pager.cancelDrag()
-                        break
-                    }
-                    if (change.isConsumed) {
-                        if (intent == BarGestureKind.PAGER) pager.cancelDrag()
-                        break
-                    }
-                    if (!change.pressed) {
-                        when (intent) {
-                            BarGestureKind.PAGER -> {
-                                val velocity = tracker.calculateVelocity().x
-                                pager.endDrag(
-                                    velocityX = velocity,
-                                    dragSpan = dragSpan,
-                                    opposingVelocity = opposingVelocity,
-                                    maxVelocity = maxVelocity,
-                                    landedWithin = landedWithin,
-                                    onHaptic = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                                    onStep = currentStep,
-                                )
-                            }
-                            BarGestureKind.DECK_PULL -> {
-                                if (totalY * awayFromEdge > tabsAt) currentSwipeToTabs?.invoke()
-                            }
-                            BarGestureKind.NONE -> {}
+                var pulled: BarPull? = null
+                // The bar shrinks with the page, so only the screen says how far the finger really went.
+                var from = Offset.Zero
+                try {
+                    while (active) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || change.isConsumed) {
+                            if (intent == BarGestureKind.PAGER) pager.cancelDrag()
+                            break
                         }
-                        break
-                    }
-                    val delta = change.positionChange()
-                    totalX += delta.x
-                    totalY += delta.y
-                    if (intent == BarGestureKind.NONE) {
-                        if (hypot(totalX, totalY) > slop) {
-                            intent = barGestureIntent(
-                                dx = totalX.toDouble(),
-                                dy = (-totalY * awayFromEdge).toDouble(),
-                                pullEnabled = currentSwipeToTabs != null,
-                                pagerEnabled = true,
-                            )
+                        if (!change.pressed) {
                             when (intent) {
                                 BarGestureKind.PAGER -> {
-                                    tracker.resetTracking()
-                                    pager.beginDrag()
-                                    change.consume()
-                                    tracker.addPosition(change.uptimeMillis, change.position)
-                                    pager.dragBy(totalX, rubberLimit)
+                                    val velocity = tracker.calculateVelocity().x
+                                    pager.endDrag(
+                                        velocityX = velocity,
+                                        dragSpan = dragSpan,
+                                        opposingVelocity = opposingVelocity,
+                                        maxVelocity = maxVelocity,
+                                        landedWithin = landedWithin,
+                                        onHaptic = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                                        onStep = currentStep,
+                                    )
                                 }
-                                BarGestureKind.DECK_PULL -> change.consume()
-                                BarGestureKind.NONE -> active = false
+                                BarGestureKind.DECK_PULL -> {
+                                    val pull = pulled
+                                    pulled = null
+                                    if (pull != null) pull.end(tracker.calculateVelocity().y * awayFromEdge) else if (totalY * awayFromEdge > tabsAt) currentSwipeToTabs?.invoke()
+                                }
+                                BarGestureKind.NONE -> {}
                             }
+                            break
                         }
-                    } else if (intent == BarGestureKind.PAGER) {
-                        change.consume()
-                        tracker.addPosition(change.uptimeMillis, change.position)
-                        pager.dragBy(delta.x, rubberLimit)
-                    } else if (intent == BarGestureKind.DECK_PULL) {
-                        change.consume()
+                        val delta = change.positionChange()
+                        totalX += delta.x
+                        totalY += delta.y
+                        if (intent == BarGestureKind.NONE) {
+                            if (hypot(totalX, totalY) > slop) {
+                                intent = barGestureIntent(
+                                    dx = totalX.toDouble(),
+                                    dy = (-totalY * awayFromEdge).toDouble(),
+                                    pullEnabled = currentSwipeToTabs != null,
+                                    pagerEnabled = true,
+                                )
+                                when (intent) {
+                                    BarGestureKind.PAGER -> {
+                                        tracker.resetTracking()
+                                        from = change.position
+                                        pager.beginDrag()
+                                        change.consume()
+                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        pager.dragBy(totalX, rubberLimit)
+                                    }
+                                    BarGestureKind.DECK_PULL -> {
+                                        change.consume()
+                                        tracker.resetTracking()
+                                        tracker.addPosition(down.uptimeMillis, place.onScreen(down.position))
+                                        place.track(change, tracker)
+                                        from = place.onScreen(change.position)
+                                        pulled = pager.pull?.takeIf { it.begin() }
+                                    }
+                                    BarGestureKind.NONE -> active = false
+                                }
+                            }
+                        } else if (intent == BarGestureKind.PAGER) {
+                            change.consume()
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            pager.dragBy(delta.x, rubberLimit)
+                            liquid?.pull(change.position.x - from.x, 0f, change.position.x)
+                        } else if (intent == BarGestureKind.DECK_PULL) {
+                            change.consume()
+                            val at = place.onScreen(change.position)
+                            place.track(change, tracker)
+                            pulled?.move((at.y - from.y) * awayFromEdge, at.x - from.x)
+                            liquid?.pull(0f, at.y - from.y, change.position.x)
+                        }
                     }
+                } finally {
+                    pulled?.cancel()
+                    liquid?.release()
                 }
             }
         }
+}
+
+/** Where something lies on the screen, whatever its page does to it meanwhile. */
+internal class Place {
+    var coordinates: LayoutCoordinates? = null
+
+    fun onScreen(at: Offset): Offset = coordinates?.takeIf { it.isAttached }?.localToRoot(at) ?: at
+
+    /** Slow phones bring several touches at once. A short flick is over within two or three of those, so each touch counts. */
+    fun track(change: PointerInputChange, tracker: VelocityTracker) {
+        change.historical.forEach { tracker.addPosition(it.uptimeMillis, onScreen(it.position)) }
+        tracker.addPosition(change.uptimeMillis, onScreen(change.position))
+    }
+}
+
+/** A swipe from the bar over the page. Where no page can come along, it opens Tabs once the finger lets go. */
+internal fun Modifier.deckPullGesture(pager: TabSwipeController?, down: Boolean, onSwipeToTabs: () -> Unit): Modifier = composed {
+    val open by rememberUpdatedState(onSwipeToTabs)
+    val place = remember { Place() }
+    val awayFromEdge = if (down) 1f else -1f
+    onPlaced { place.coordinates = it }.pointerInput(pager, down) {
+        val tracker = VelocityTracker()
+        var from = Offset.Zero
+        var away = 0f
+        var pulled: BarPull? = null
+        try {
+            detectVerticalDragGestures(
+                onDragStart = {
+                    from = place.onScreen(it)
+                    away = 0f
+                    tracker.resetTracking()
+                },
+                onDragEnd = {
+                    val held = pulled
+                    pulled = null
+                    if (held != null) held.end(tracker.calculateVelocity().y * awayFromEdge) else if (away > BarPull.CALM_OPENS_DP.dp.toPx()) open()
+                },
+                onDragCancel = {
+                    pulled?.cancel()
+                    pulled = null
+                },
+            ) { change, _ ->
+                val at = place.onScreen(change.position)
+                place.track(change, tracker)
+                away = (at.y - from.y) * awayFromEdge
+                if (pulled == null && away > 0f) pulled = pager?.pull?.takeIf { it.begin() }
+                pulled?.move(away, at.x - from.x)
+            }
+        } finally {
+            pulled?.cancel()
+        }
+    }
 }
 
 @Composable

@@ -9,6 +9,35 @@ import org.junit.Test
 
 /** The same cases as the desktop's cloud_merge.rs, so both sides keep to the same rules. */
 class CloudMergeTest {
+    @Test
+    fun `only local visits can ride with tabs and names survive history compaction`() {
+        val here = CloudVisit("https://a.test/", "A", 10, device = "phone")
+        val book = HistoryBook(listOf(here, here.copy(visitedAt = 9), here.copy(visitedAt = 8, device = "pc"), here.copy(visitedAt = 7, device = "")), names = mapOf("phone" to "Pixel"))
+        assertEquals(listOf(10L, 9L), book.localNews("phone", HistoryBook(), emptyList()).map { it.visitedAt })
+        assertEquals(book, HistoryBook.parse(book.json()))
+        assertEquals(1, Regex("device_name").findAll(book.json()).count())
+    }
+
+    @Test
+    fun `a device names itself, and an old name does not replace it`() {
+        val known = joinLabels(emptyMap(), mapOf("pc" to "Desk", "" to "x", "tablet" to " "), live = true)
+        assertEquals(mapOf("pc" to "Desk"), known)
+        assertEquals(mapOf("pc" to "Desk", "old" to "Laptop"), joinLabels(known, mapOf("pc" to "Before", "old" to "Laptop"), live = false))
+        assertEquals("Renamed", joinLabels(known, mapOf("pc" to "Renamed"), live = true)["pc"])
+    }
+
+    @Test
+    fun `what desktop says about its devices stays, and both apps cut at the same visit`() {
+        // The form desktop writes. See json() in its src/storage/cloud_merge.rs.
+        val desktop = HistoryBook.parse("""[{"id":0,"url":"https://a.test/","title":"A","visited_at":10,"device":"pc","device_name":"Desk","platform":"windows"}]""")
+        val first = JSONArray(HistoryBook(names = desktop.names).merge(desktop, now).json()).getJSONObject(0)
+        assertEquals("Desk windows", first.getString("device_name") + " " + first.getString("platform"))
+
+        val long = HistoryBook((1L..1000L).map { CloudVisit("https://p.test/" + "x".repeat(1500), "", it, device = "pc") })
+        val named = long.copy(names = mapOf("pc" to "n".repeat(80)), platforms = mapOf("pc" to "windows"))
+        assertEquals(HistoryBook.parse(long.json()).visits, HistoryBook.parse(named.json()).visits)
+    }
+
     private val now = 1_800_000_000_000
 
     private fun mark(id: String, url: String, title: String = url, folder: String? = null, created: Long = 1, edited: Long = 0) =

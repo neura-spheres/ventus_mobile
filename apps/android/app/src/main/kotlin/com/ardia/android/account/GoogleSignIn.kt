@@ -116,12 +116,14 @@ internal class GoogleSignIn(private val keys: CloudKeys, private val state: Stri
                 try{
                   const {user}=await signInWithPopup(auth,google);
                   const answer={id_token:await user.getIdToken(),refresh_token:user.refreshToken||'',uid:user.uid,email:user.email||'',display_name:user.displayName||'',photo_url:user.photoURL||''};
-                  const sent=await fetch('/complete?state=__STATE__',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(answer)});
+                  show('Almost done','Going back to Ventus…');
+                  const slow=setTimeout(()=>{el('go').hidden=true;el('back').hidden=false;show('Almost done','Tap below to finish in Ventus.')},2500);
+                  const sent=await fetch('/complete?state=__STATE__',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(answer)}).finally(()=>clearTimeout(slow));
                   if(!sent.ok)throw 0;
                   await signOut(auth).catch(()=>{});
                   el('go').hidden=true;el('back').hidden=false;show('You’re signed in','You can return to Ventus now.');location.href='__BACK__';
                 }catch(e){
-                  el('go').disabled=false;
+                  el('go').disabled=false;el('go').hidden=false;el('back').hidden=true;
                   show('Sign in to Ventus',e&&(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request')?'Sign-in was canceled. You can try again.':'That didn’t work. Please try again.');
                 }
               };

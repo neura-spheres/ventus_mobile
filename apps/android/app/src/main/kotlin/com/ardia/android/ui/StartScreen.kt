@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -406,7 +405,7 @@ private fun StartButtons(
                 }
             }
         }
-        StartCircle(ArdiaSymbols.gearshape, "Settings", plate, ink, enabled = !searching, dot = rememberUpdateDot()) {
+        StartCircle(ArdiaSymbols.gearshape, "Settings", plate, ink, enabled = !searching) {
             haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
             browser.openSettings()
         }
@@ -414,7 +413,7 @@ private fun StartButtons(
 }
 
 @Composable
-private fun StartCircle(glyph: ImageVector, label: String, plate: Color, ink: Color, enabled: Boolean, dot: Boolean = false, onPress: () -> Unit) {
+private fun StartCircle(glyph: ImageVector, label: String, plate: Color, ink: Color, enabled: Boolean, onPress: () -> Unit) {
     val presses = remember { MutableInteractionSource() }
     val pressed by presses.collectIsPressedAsState()
     Box(
@@ -423,11 +422,10 @@ private fun StartCircle(glyph: ImageVector, label: String, plate: Color, ink: Co
             .size(StartLayout.control)
             .startPane(CircleShape, plate)
             .clickable(interactionSource = presses, indication = null, enabled = enabled, role = Role.Button, onClick = onPress)
-            .semantics { contentDescription = if (dot) "$label, $UPDATE_DOT_WORDS" else label },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Symbol(glyph, size = StartLayout.circleGlyph, tint = ink, modifier = Modifier.startPress(pressed))
-        if (dot) NoticeDot(Modifier.align(Alignment.TopEnd).offset(x = (-10).dp, y = 10.dp), described = false)
     }
 }
 

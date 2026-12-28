@@ -50,7 +50,6 @@ import com.ardia.android.browse.Browser
 import com.ardia.android.theme.AiMark
 import com.ardia.android.theme.LocalMaterialDesign
 import com.ardia.android.theme.MaterialType
-import com.ardia.android.update.AppUpdates
 import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
 
@@ -63,16 +62,16 @@ private class RootEntry(
 
 private fun homeRows(browser: Browser, canAskDefault: Boolean) = listOfNotNull(
     if (browser.account.available) RootEntry(SettingsPane.Account, ArdiaSymbols.checkmarkIcloudFill, "sign in out profile photo sync tabs bookmarks history password database devices") else null,
-    RootEntry(SettingsPane.General, ArdiaSymbols.gearshapeFill, "open app links privacy clear data on exit set up again" + if (canAskDefault) " default browser" else "", "General"),
+    RootEntry(SettingsPane.General, ArdiaSymbols.gearshapeFill, "open app links privacy clear data on exit set up again learn gestures tutorial tour help practice how to swipe" + if (canAskDefault) " default browser" else "", "General"),
     RootEntry(SettingsPane.Ai, AiMark, "assistant search answer ChatGPT OpenAI Claude Anthropic Gemini OpenRouter Ollama provider key model", "General"),
     RootEntry(SettingsPane.Appearance, ArdiaSymbols.paintpaletteFill, "color light dark mode interface style font google sans classic liquid glass clarity wallpaper dynamic colors bar tint", "General"),
-    RootEntry(SettingsPane.HomeScreen, ArdiaSymbols.iphone, "start page wallpaper nature photo background clock date greeting search box bookmarks reading list recent history", "General"),
+    RootEntry(SettingsPane.HomeScreen, ArdiaSymbols.iphone, "start page homepage open new tab launch wallpaper nature photo background clock date greeting search box bookmarks reading list recent history", "General"),
     RootEntry(SettingsPane.Search, ArdiaSymbols.magnifyingglass, "engine suggestions auto open launch keyboard", "General"),
     RootEntry(SettingsPane.Tabs, ArdiaSymbols.squareFillOnSquareFill, "tab view grid stack archive inactive archived export open", "General"),
     RootEntry(SettingsPane.SiteSettings, ArdiaSymbols.globe, "content blocking adblock ads trackers cookie banners trusted sites permissions camera microphone location swipe navigate collapse bottom bar", "Privacy and security"),
     if (browser.account.available) RootEntry(SettingsPane.Passwords, ArdiaSymbols.keyFill, "passphrase autofill fill save logins sync biometrics fingerprint screen lock", "Privacy and security") else null,
     RootEntry(SettingsPane.PictureInPicture, ArdiaSymbols.pipEnter, "PiP video keep playing in the background mini player skip length", "Tools"),
-    RootEntry(SettingsPane.About, ArdiaSymbols.info, "version build release notes source code licenses" + if (AppUpdates.offered) " update beta" else "", "Ventus"),
+    RootEntry(SettingsPane.About, ArdiaSymbols.info, "version build release notes source code licenses", "Ventus"),
     if (BuildConfig.DEBUG) RootEntry(SettingsPane.Debug, ArdiaSymbols.chevronLeftForwardslashChevronRight, group = "Ventus") else null,
 )
 
@@ -103,7 +102,7 @@ private fun settingsRows(browser: Browser, query: String): List<RootEntry> {
             add(RootEntry(SettingsPane.MyFilters, ArdiaSymbols.docText, "custom rules"))
         }
         add(RootEntry(SettingsPane.BrowseForMe, AiMark, "ai assistant Gemini Nano ChatGPT$voice"))
-        add(RootEntry(SettingsPane.PinchToSummarize, AiMark, "ai summary Gemini Nano ChatGPT"))
+        add(RootEntry(SettingsPane.PageSummaries, AiMark, "ai summarize Gemini Nano ChatGPT"))
         if (BuildConfig.DEBUG) add(RootEntry(SettingsPane.DesignSystem, ArdiaSymbols.paintpaletteFill, "debug gallery"))
     }
     val terms = query.trim().split(wordBreak)
@@ -120,11 +119,10 @@ internal fun SettingsHome(browser: Browser, selectedCategory: SettingsPane?, ope
     val scroll = key(query) { rememberScrollState() }
     val back: () -> Unit = {
         focus.clearFocus()
-        if (query.isNotEmpty()) query = "" else browser.closeSettings()
+        if (query.isNotEmpty()) query = "" else browser.leaveSettings()
     }
     BackHandler(enabled = selectedCategory == null && query.isNotEmpty(), onBack = back)
     val rows = settingsRows(browser, query)
-    val updateDot = rememberUpdateDot()
     SettingsFrame(
         title = SettingsPane.Root.title,
         back = null,
@@ -144,7 +142,7 @@ internal fun SettingsHome(browser: Browser, selectedCategory: SettingsPane?, ope
             rows.filter { searching || it.pane != SettingsPane.Account }.groupBy { if (searching) "" else it.group }.forEach { (group, entries) ->
                 SettingsGroup(header = group.ifEmpty { null }) {
                     entries.forEach { entry ->
-                        item { SettingsHomeRow(entry, entry.pane == selectedCategory, updateDot) { choose(entry.pane) } }
+                        item { SettingsHomeRow(entry, entry.pane == selectedCategory) { choose(entry.pane) } }
                     }
                 }
             }
@@ -154,7 +152,7 @@ internal fun SettingsHome(browser: Browser, selectedCategory: SettingsPane?, ope
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsHomeRow(entry: RootEntry, selected: Boolean, updateDot: Boolean, open: () -> Unit) {
+private fun SettingsHomeRow(entry: RootEntry, selected: Boolean, open: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -174,7 +172,6 @@ private fun SettingsHomeRow(entry: RootEntry, selected: Boolean, updateDot: Bool
         ) {
             Text(entry.pane.title, style = MaterialType.rowTitle, color = if (selected) scheme.primary else scheme.onSurface)
         }
-        if (updateDot && entry.pane == SettingsPane.About) NoticeDot()
         Symbol(ArdiaSymbols.chevronRight, size = 14.dp, tint = scheme.onSurfaceVariant.copy(alpha = 0.7f))
     }
 }

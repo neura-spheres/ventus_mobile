@@ -2,6 +2,41 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## 1.0.1 - 2026-12-28
+
+- Changed the AI on the phone to run only while you ask for a summary or an answer. It no longer checks, downloads or loads anything when Ventus opens, except to finish a Gemma 4 download you started, and leaves the memory soon after it finishes.
+- Changed Tabs to open faster and move more smoothly, most of all on older phones.
+- Added a new motion for the Tabs button. The page shrinks into its card while the other cards fly up from below.
+- Changed the address bar to feel like a drop of liquid. It stretches after your finger to the left, the right and up, and wobbles back when you let go.
+- Changed swiping the address bar up to bring the page along. It shrinks into its place among your tabs while you pull, and returns if you let go early.
+- Changed the practice run to teach that swipe for opening tabs. Swiping in from the edge and holding still works too.
+- Added a choice to open the home screen in a new tab, when Ventus opens, or both. Both are off at first, in Settings, Home Screen.
+- Added the device to the pages in History. Pages from your computer or another phone show its name.
+- Removed pinching in on a page to sum it up, so that pinching only zooms. Summarize Page in the page menu stays.
+
+## 1.0.0 - 2026-12-26
+
+A fresh start for GitHub and Google Play. Version numbers begin again here. An earlier version has to be removed first, because its number is higher.
+
+- Added a practice run through the gestures after setup. You learn going back, opening tabs, closing a tab, switching tabs and short versions of pages by doing them. Skip it any time, and find it again in Settings, General, Learn the Gestures.
+- Added Gemma 4 as a second AI that runs on the phone. It writes better answers than Qwen3 and is for phones with 8 GB of memory. Download it (2.5 GB) and choose between the two in Settings, AI.
+- Added a recommendation in Settings, AI: Ventus checks the phone's memory, free storage and processor, and marks the model that suits it.
+- Added an offer to set up AI the first time you use Browse for Me or a page summary without one. It goes straight to the AI settings, and Ventus picks up what you asked for when you come back.
+- Fixed signing in with Google or ChatGPT staying on the browser page after you chose an account. Ventus now opens again by itself.
+- Fixed the frosted background of an open menu staying the old way round when you turn the phone.
+
+# Early versions
+
+## 1.0.5 - 2026-12-26
+
+- Added a free AI that works without an account or a key. It runs on the phone and answers in Browse for Me and in page summaries. Ventus downloads it once on Wi-Fi (343 MB). Remove it any time in Settings, AI.
+- Changed page summaries to be on from the start. Pinch in on a page, or choose Summarize Page in the page menu.
+- Changed Use AI in Settings to turn off every AI, also the one on the phone.
+- Added Delete Account in Settings, Account. It removes the account, everything synced to it and the profile photo. Bookmarks and history on the phone stay.
+- Added Report to answers from Browse for Me and to page summaries. The report says nothing about who sent it.
+- Added the privacy policy and the terms to About and to creating an account.
+- Removed updating from inside the app, with its settings, notifications and permissions. Later versions come from Google Play.
+
 ## 1.0.4 - 2026-12-26
 
 - Redesigned Tabs as a stack of cards. Cards tuck behind each other with depth and shadow, follow your finger as you scroll, and open and close from the page itself. The grid is still a choice under Settings, Tabs.

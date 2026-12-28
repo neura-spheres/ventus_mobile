@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ardia.android.browse.Browser
+import com.ardia.android.chatgpt.ChatGPTAccount
 import com.ardia.android.chatgpt.ChatGPTHttp
 import com.ardia.android.theme.MaterialType
 import com.ardia.android.ui.DeleteQuestion
@@ -279,6 +283,16 @@ internal fun AccountForm(account: VentusAccount, startingEmail: String = "", don
                 Text("Continue with Google", style = MaterialType.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = scheme.onSurface)
             }
         }
+        if (creating && activity != null) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("By creating an account you agree to the terms and the privacy policy.", style = MaterialType.rowDetail, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Row {
+                    listOf("Terms" to VentusSite.TERMS, "Privacy Policy" to VentusSite.PRIVACY).forEach { (title, page) ->
+                        TextButton(onClick = { ChatGPTAccount.openBrowser(activity, page, "Open with") }) { Text(title) }
+                    }
+                }
+            }
+        }
         if (!creating) {
             TextButton(
                 onClick = {
@@ -384,6 +398,7 @@ private fun AccountDetails(browser: Browser, state: AccountState, openPasswords:
     val scope = rememberCoroutineScope()
     var editing by rememberSaveable { mutableStateOf<ProfileField?>(null) }
     var changingPassword by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     fun run(done: String?, work: suspend () -> Unit) {
         working = true
@@ -423,7 +438,7 @@ private fun AccountDetails(browser: Browser, state: AccountState, openPasswords:
             item { SettingsNavRow(field.title, detail = field.shown(state.profile), enabled = !working) { editing = field } }
         }
     }
-    SettingsGroup(header = "Account") {
+    SettingsGroup(header = "Account", footer = "Deleting your account removes it, and everything saved in it, for good.") {
         item { SettingsNavRow("Change Password") { changingPassword = true } }
         item {
             SettingsButtonRow("Sign Out", destructive = true, enabled = !working) {
@@ -442,6 +457,13 @@ private fun AccountDetails(browser: Browser, state: AccountState, openPasswords:
                 )
             }
         }
+        item { SettingsButtonRow("Delete Account", destructive = true, enabled = !working) { deleting = true } }
+    }
+    if (deleting) {
+        DeleteAccountDialog(account, close = { deleting = false }) {
+            deleting = false
+            browser.notice("Account deleted")
+        }
     }
     val field = editing
     if (field != null) {
@@ -456,6 +478,70 @@ private fun AccountDetails(browser: Browser, state: AccountState, openPasswords:
             run("Password changed") { account.changePassword(value) }
         }
     }
+}
+
+/** Asks for the password, or for Google once more, because the account service only deletes an account right after a sign-in. */
+@Composable
+private fun DeleteAccountDialog(account: VentusAccount, close: () -> Unit, done: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val activity = LocalActivity.current
+    val email = account.state.collectAsState().value.profile.email
+    // Kept in memory only, so a password is never written to saved state.
+    var password by remember { mutableStateOf("") }
+    var hasPassword by remember { mutableStateOf<Boolean?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    fun attempt(work: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        problem = null
+        scope.launch {
+            try {
+                work()
+            } catch (error: CloudProblem) {
+                problem = error.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+    fun delete() = attempt {
+        if (hasPassword == true) account.deleteAccount(password) else account.deleteAccountWithGoogle(activity ?: return@attempt)
+        done()
+    }
+    LaunchedEffect(Unit) { attempt { hasPassword = account.hasPassword() } }
+    AlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        shape = Corners.panel,
+        title = { Text("Delete your account?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "This deletes $email and everything saved in it: your profile, bookmarks, history, open tabs, settings, and passwords. Your other devices stop syncing. Nobody can undo this.",
+                    style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant,
+                )
+                Text("Bookmarks and history on this phone stay here. Saved passwords leave this phone too.", style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant)
+                when (hasPassword) {
+                    true -> Field("Password", password, { password = it }, enabled = !busy, type = KeyboardType.Password, fills = ContentType.Password, onDone = { if (password.isNotEmpty()) delete() })
+                    false -> Text("Sign in with Google once more to confirm. Your account is deleted right after.", style = MaterialType.bodyMedium, color = scheme.onSurface)
+                    null -> Unit
+                }
+                problem?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialType.rowDetail, color = scheme.error) }
+                if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).size(24.dp), strokeWidth = 2.dp)
+            }
+        },
+        confirmButton = {
+            if (hasPassword == null) {
+                TextButton(enabled = !busy, onClick = { attempt { hasPassword = account.hasPassword() } }) { Text("Try Again") }
+            } else {
+                TextButton(enabled = !busy && (hasPassword == false || password.isNotEmpty()), onClick = ::delete) {
+                    Text(if (hasPassword == true) "Delete Account" else "Continue with Google", color = if (busy || hasPassword == true && password.isEmpty()) Color.Unspecified else scheme.error)
+                }
+            }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("Cancel") } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

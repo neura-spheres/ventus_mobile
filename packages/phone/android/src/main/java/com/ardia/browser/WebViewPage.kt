@@ -547,7 +547,7 @@ internal class WebViewPage(
         }
     }
 
-    override suspend fun snapshot(maxWidth: Int, windowCopy: Boolean): Capture? = withContext(Dispatchers.Main.immediate) {
+    override suspend fun snapshot(maxWidth: Int, windowCopy: Boolean, clearUntil: Int?): Capture? = withContext(Dispatchers.Main.immediate) {
         val web = webView ?: return@withContext null
         if (mutableState.value.url == null) return@withContext null
         if (!ErrorPages.capturable(mutableState.value.failure)) return@withContext null
@@ -557,7 +557,26 @@ internal class WebViewPage(
                 if (webView === web) drawSnapshot(web, maxWidth, windowCopy) else null
             }
         }
-        drawSnapshot(web, maxWidth, windowCopy)
+        clearUntil?.let { copyShown(web, maxWidth, it) } ?: drawSnapshot(web, maxWidth, windowCopy)
+    }
+
+    /** Drawing a whole page anew holds up everything else for several frames, so only what the bar covers is drawn. */
+    private suspend fun copyShown(web: WebView, maxWidth: Int, clearUntil: Int): Capture? {
+        if (!PageCapture.windowCopyIsTrustworthy(web)) return null
+        val (width, height) = snapshotSize(Rect(0, 0, web.width, web.height), maxWidth)
+        val top = IntArray(2).also(web::getLocationInWindow)[1]
+        val shown = height * (clearUntil - top).coerceIn(0, web.height) / web.height
+        if (shown < height / 2) return null
+        val clear = shown * web.height / height
+        val version = viewVersion
+        val covered = if (shown == height) null else PageCapture.drawView(web, Rect(0, clear, web.width, web.height), web.width, web.height - clear)
+        val copied = PageCapture.copyWindow(web, Rect(0, 0, web.width, clear), width, shown)
+        val picture = if (copied == null || covered == null) copied else PageCapture.stack(copied, covered, height)
+        covered?.recycle()
+        if (picture == null) return null
+        if (webView === web && viewVersion == version && !isSuspect(web, picture)) return Capture(picture, CaptureRoute.WindowCopy)
+        picture.recycle()
+        return null
     }
 
     private suspend fun drawSnapshot(web: WebView, maxWidth: Int, windowCopy: Boolean): Capture? {

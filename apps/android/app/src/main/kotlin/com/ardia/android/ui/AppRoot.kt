@@ -86,9 +86,11 @@ import com.ardia.mobile.SettingKey
 import com.ardia.mobile.SettingValue
 import com.ardia.mobile.Tab
 import com.ardia.phone.HapticChoices
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppRoot(app: ArdiaRustApp, tabsHold: TabsHold, chooseFiles: (PageRequest) -> Unit) {
@@ -210,7 +212,7 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
     ArdiaRustTheme(choice, synced, incognito = privateContext, pageTone = pageTone.takeIf { surface == Surface.Browsing }) {
         val scheme = MaterialTheme.colorScheme
         val dark = LocalAppDark.current
-        val covered = settingsOpen || library != null || archive || !onboarded
+        val covered = settingsOpen || library != null || archive || !onboarded || Tour.isOpen
         val browsing = surface == Surface.Browsing
         val readingCovers = research != null || (browsing && page != null && (reader?.pageId == page?.id || summary?.pageId == page?.id))
         val pageCovers = browsing && (pageMenu || fullscreen != null || request != null || peek != null)
@@ -279,6 +281,9 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
                     val place = deckPlace()
                     deckTransition.prepareEnterDeck(leavingTab, pageFrame, place.frame, place.cornerDp, place.elevationDp)
                 }
+            } else if (surface == Surface.Deck && previousSurface != Surface.Deck && !deckTransition.isActive) {
+                // There is no page to turn into a card, so all of them fly in.
+                if (reduceMotion) deckTransition.cancel() else deckTransition.prepareRise()
             } else if (surface == Surface.Start) {
                 deckTransition.cancel()
             } else if (surface == Surface.Browsing && deckTransition.active != null && !deckTransition.isHandling(selected?.id)) {
@@ -286,6 +291,12 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
             }
             SideEffect { previousSurface = surface }
             val activeTransition = deckTransition.active
+            LaunchedEffect(surface) {
+                if (surface != Surface.Deck || activeTransition != null || !deckTransition.flies) return@LaunchedEffect
+                repeat(2) { withFrameNanos {} }
+                deckTransition.rise()
+                deckTransition.endRise()
+            }
             LaunchedEffect(activeTransition?.serial) {
                 val current = activeTransition ?: return@LaunchedEffect
                 deckTransition.syncTo(current)
@@ -293,11 +304,17 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
                     DeckTransitionPhase.EnteringDeck -> {
                         // The deck is laid out first, under the page, so that a large one doesn't swallow the start of the motion.
                         if (current.initialProgress == 0f) repeat(2) { withFrameNanos {} }
-                        deckTransition.progress.animateTo(1f, DeckTransitionController.EnterSpring)
+                        coroutineScope {
+                            if (deckTransition.flies) launch { deckTransition.rise() }
+                            deckTransition.progress.animateTo(1f, DeckTransitionController.EnterSpring, deckTransition.thrown)
+                        }
                         deckTransition.finish(current.serial)
                     }
                     DeckTransitionPhase.OpeningTab -> {
-                        deckTransition.progress.animateTo(0f, DeckTransitionController.OpenSpring)
+                        coroutineScope {
+                            launch { deckTransition.sink() }
+                            deckTransition.progress.animateTo(0f, DeckTransitionController.OpenSpring)
+                        }
                         deckTransition.markExpanded(current.serial)
                         awaitWebViewDrawn(browser.shownPage, current.tab.id)
                         deckTransition.overlayAlpha.animateTo(0f, DeckTransitionController.SettleFade)
@@ -315,17 +332,19 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
             val view = LocalView.current
             val scope = rememberCoroutineScope()
             // A page can be held where nothing lies over it and the keyboard is closed. A swipe back closes those instead.
+            val barPull = remember { BarPull() }
             val typing = WindowInsets.ime.getBottom(density) > 0
             val holdable = browsing && page != null && selected?.id == page.id && !overlayVisible && !finding && !typing && rootSize.width > 0
             SideEffect {
-                tabsHold.stage = if (!holdable) null else HoldStage(
+                val stage = if (!holdable) null else HoldStage(
                     scope = scope,
                     density = density.density,
                     width = rootSize.width.toFloat(),
+                    height = rootSize.height.toFloat(),
                     calm = reduceMotion,
                     transition = deckTransition,
-                    lift = {
-                        browser.picturePage()
+                    lift = { bare ->
+                        browser.picturePage(bare)
                         val place = deckPlace()
                         if (!reduceMotion && selected != null) deckTransition.holdPage(selected, pageFrame, place.frame, place.cornerDp, place.elevationDp)
                     },
@@ -334,6 +353,8 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
                     },
                     open = { browser.showDeck(pictured = true) },
                 )
+                tabsHold.stage = stage
+                barPull.stage = stage
             }
             // The deck stays under the home page until that has faded in.
             val home = remember { MutableTransitionState(surface == Surface.Start) }
@@ -351,7 +372,13 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
                             .zIndex(if (holding) 1f else 0f)
                             .then(if (holding) Modifier.asCard(deckTransition) else Modifier)
                             .graphicsLayer { alpha = 1f - FADED * tabsHold.faded },
-                    ) { CompositionLocalProvider(LocalDownloadPill provides downloadPill) { BrowsingSurface(browser, page, miniPlayer, deckTransition, tabsHold.takeIf { holdable }, trayColor) } }
+                    ) {
+                        CompositionLocalProvider(LocalDownloadPill provides downloadPill) {
+                            // Nothing but the bar lies over the page, which can then be taken from the screen.
+                            val bare = holdable && !miniPlayer.shows && !install.shows && !downloadPill.shows && snackbar.currentSnackbarData == null
+                            BrowsingSurface(browser, page, miniPlayer, deckTransition, tabsHold.takeIf { holdable }, barPull, trayColor, bare)
+                        }
+                    }
                 }
                 if (surface == Surface.Deck || deckTransition.keepDeckVisible || deckUnderHome) {
                     TabDeck(
@@ -384,7 +411,6 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
             if (peekRequest != null && surface == Surface.Browsing) PageRequestDialog(peekRequest, chooseFiles)
             if (peekRequest == null && surface == Surface.Browsing && !covered) peek?.page?.let { UntrustedCertificatePrompt(it, dismissedCertificates) }
             DownloadConfirmHost(browser)
-            UpdatePrompt(browser, quiet = !overlayVisible)
             ReadingOverlays(browser.reading, page, browsing = surface == Surface.Browsing)
             val aboveBar = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = AddressBarPlace.bottomRoom(surface) + Bar.inset * 2 + miniPlayerRoom(miniPlayer, surface, miniPlayer.shows && barCollapsed))
             CompositionLocalProvider(LocalGlass provides glass) { InstallPrompt(browser, install, aboveBar.padding(horizontal = Bar.edge)) }
@@ -404,9 +430,11 @@ private fun BrowserRoot(browser: Browser, tabsHold: TabsHold, chooseFiles: (Page
                 library?.let { section -> SideEffect { lastSection.value = section } }
                 (library ?: lastSection.value)?.let { LibraryScreen(browser, it) }
             }
-            BrowserOverlay(visible = settingsOpen, onBack = browser::closeSettings) { SettingsScreen(browser) }
+            BrowserOverlay(visible = settingsOpen, onBack = browser::leaveSettings) { Box(if (Tour.isOpen) Modifier.clearAndSetSemantics {} else Modifier) { SettingsScreen(browser) } }
+            TourHost(browser)
             NativeOnboarding(browser, visible = !onboarded)
             DeleteQuestionHost()
+            AiInviteSheet(browser::openAiSettings)
         }
     }
 }

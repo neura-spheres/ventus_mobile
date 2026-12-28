@@ -68,6 +68,10 @@ internal fun HomeScreenPane() {
     val store = rememberStartPreferences()
     val preferences by store.current.collectAsState()
     HomePreview(preferences)
+    SettingsGroup(header = "When to Open It", footer = "The page you were on stays open. Go back to return to it, or pick it in your tabs.") {
+        item { SettingsToggleRow("In a New Tab", preferences.newTabs) { on -> store.update { it.copy(newTabs = on) } } }
+        item { SettingsToggleRow("When Ventus Opens", preferences.launch) { on -> store.update { it.copy(launch = on) } } }
+    }
     WallpaperGroup(store, preferences)
     SettingsGroup(header = "Clock") {
         item { SettingsToggleRow("Clock", preferences.clock) { on -> store.update { it.copy(clock = on) } } }

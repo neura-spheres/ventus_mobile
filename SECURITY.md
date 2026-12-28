@@ -16,7 +16,7 @@ Give us a reasonable amount of time to release a fix before you publish anything
 
 ## Supported versions
 
-Fixes go to the `main` branch and into a new release. Only the latest release gets them, and Ventus offers it as an update.
+Fixes go to the `main` branch and into a new release. Only the latest release gets them.
 
 ## What to look at
 
@@ -25,7 +25,7 @@ These areas handle untrusted input or private data:
 - Scripts the app adds to web pages, and the messages they send back
 - Links and files received from other apps
 - Site permissions for camera, microphone and location
-- Downloads and in-app updates
+- Downloads
 - Ventus account sign-in, and what is saved to the account
 - Saved passwords, sync keys and the recovery phrase
 - Anything that could leave traces of an incognito tab

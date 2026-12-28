@@ -19,7 +19,7 @@ checker = importlib.util.module_from_spec(spec)
 loader.exec_module(checker)
 
 NS = "http://schemas.android.com/apk/res/android"
-EXPECTED = {"name": "1.1.0", "code": "101000999"}
+EXPECTED = {"name": "1.1.0", "code": "101009"}
 
 
 def attribute(indent, name, value, resource="0x01010003"):
@@ -63,7 +63,7 @@ PASSKEY_ORIGIN = "android.permission.CREDENTIAL_MANAGER_SET_ORIGIN"
 REQUIRED_PERMISSIONS = (NOTIFICATIONS, PASSKEY_ORIGIN)
 
 
-def dump(package="com.neuraspheres.ventus", name="1.1.0", code=101000999, min_sdk=29, label="Ventus", debuggable=None, test_only=None, shell=None, permissions=REQUIRED_PERMISSIONS, components=None):
+def dump(package="com.neuraspheres.ventus", name="1.1.0", code=101009, min_sdk=29, label="Ventus", debuggable=None, test_only=None, shell=None, permissions=REQUIRED_PERMISSIONS, components=None):
     lines = [
         f"N: android={NS} (line=1)",
         "  E: manifest (line=1)",
@@ -88,7 +88,7 @@ def dump(package="com.neuraspheres.ventus", name="1.1.0", code=101000999, min_sd
 
 
 def failures(text):
-    results, _ = checker.manifest_checks(checker.parse_xmltree(text), EXPECTED)
+    results = checker.manifest_checks(checker.parse_xmltree(text), EXPECTED)
     return {label for label, _, _, passed in results if not passed}
 
 
@@ -116,12 +116,9 @@ class ManifestRules(unittest.TestCase):
     def test_missing_passkey_origin_permission_fails(self):
         self.assertEqual(failures(dump(permissions=(NOTIFICATIONS,))), {"CREDENTIAL_MANAGER_SET_ORIGIN asked for"})
 
-    def test_missing_notifications_fails_and_the_updater_is_reported(self):
+    def test_missing_notifications_or_asking_to_install_apps_fails(self):
         self.assertEqual(failures(dump(permissions=(PASSKEY_ORIGIN,))), {"POST_NOTIFICATIONS asked for"})
-        _, has_updater = checker.manifest_checks(checker.parse_xmltree(dump()), EXPECTED)
-        self.assertFalse(has_updater)
-        _, has_updater = checker.manifest_checks(checker.parse_xmltree(dump(permissions=REQUIRED_PERMISSIONS + ("android.permission.REQUEST_INSTALL_PACKAGES",))), EXPECTED)
-        self.assertTrue(has_updater)
+        self.assertEqual(failures(dump(permissions=REQUIRED_PERMISSIONS + ("android.permission.REQUEST_INSTALL_PACKAGES",))), {"REQUEST_INSTALL_PACKAGES asked for"})
 
     def test_the_launcher_keeps_the_published_component_name(self):
         renamed = [component("activity", "com.ardia.android.MainActivity", [LAUNCHER, WEB])]
@@ -303,13 +300,6 @@ def encode_node(tag, attrs=(), children=()):
 
 
 class PlayBundleRules(unittest.TestCase):
-    def test_updater_verdict_modes(self):
-        self.assertTrue(checker.updater_verdict(True, "required")[0])
-        self.assertFalse(checker.updater_verdict(False, "required")[0])
-        self.assertTrue(checker.updater_verdict(False, "optional")[0])
-        self.assertTrue(checker.updater_verdict(False, "forbidden")[0])
-        self.assertFalse(checker.updater_verdict(True, "forbidden")[0])
-
     def test_proto_manifest_decodes_for_play_aab(self):
         web_filter = encode_node("intent-filter", children=(
             encode_node("action", (encode_attr("name", "android.intent.action.VIEW"),)),
@@ -324,7 +314,7 @@ class PlayBundleRules(unittest.TestCase):
         manifest_bytes = encode_node("manifest", attrs=(
             encode_attr("package", "com.neuraspheres.ventus"),
             encode_attr("versionName", "1.1.0"),
-            encode_attr("versionCode", int_val=101000999),
+            encode_attr("versionCode", int_val=101009),
         ), children=(
             encode_node("uses-sdk", (encode_attr("minSdkVersion", int_val=29),)),
             encode_node("uses-permission", (encode_attr("name", NOTIFICATIONS),)),
@@ -335,9 +325,8 @@ class PlayBundleRules(unittest.TestCase):
             )),
         ))
         manifest = checker.parse_proto_manifest(manifest_bytes)
-        results, has_updater = checker.manifest_checks(manifest, EXPECTED)
+        results = checker.manifest_checks(manifest, EXPECTED)
         self.assertEqual({label for label, _, _, passed in results if not passed}, set())
-        self.assertFalse(has_updater)
 
     def test_proto_string_resources_extracts_build_stamps(self):
         def string_entry(name, value):
@@ -355,7 +344,7 @@ class PlayBundleRules(unittest.TestCase):
 
 
 STUBS = {
-    "node": "echo name=1.1.0; echo code=101000999",
+    "node": "echo name=1.1.0; echo code=101009",
     "dexdump": 'cat "$1"',
     "aapt2": 'if [ "$2" = xmltree ]; then unzip -p "$5" AndroidManifest.xml; fi',
 }

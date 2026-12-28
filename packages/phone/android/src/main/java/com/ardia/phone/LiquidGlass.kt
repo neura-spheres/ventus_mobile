@@ -5,12 +5,38 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/**
+ * How a piece of glass gives way like a drop. Around [x] its edge swells by [crest], up or, below zero, down, and towards
+ * each end it can be thinner. All in pixels, with [x] from the left of the glass.
+ */
+data class GlassFlow(val x: Float, val spread: Float, val crest: Float, val thinLeft: Float, val thinRight: Float) {
+    /** How far the upper edge lies below its place. */
+    fun top(at: Float, width: Float): Float = thin(at, width) - swell(at) * if (crest > 0f) 1f else FOOT
+
+    /** How far the lower edge lies below its place. */
+    fun bottom(at: Float, width: Float): Float = -thin(at, width) - swell(at) * if (crest > 0f) FOOT else 1f
+
+    private fun swell(at: Float): Float = ((at - x) / spread).let { crest * exp(-it * it) }
+
+    private fun thin(at: Float, width: Float): Float {
+        val side = (at / width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        return thinLeft + (thinRight - thinLeft) * side * side * (3f - 2f * side)
+    }
+
+    companion object {
+        /** How much of a swell the far edge follows. */
+        const val FOOT = 0.25f
+        val still = GlassFlow(0f, 1f, 0f, 0f, 0f)
+    }
+}
 
 internal object LiquidGlassRules {
     const val FLAT_GLASS_ARGUMENT = "ArdiaFlatGlass"
@@ -199,6 +225,20 @@ internal object LiquidGlassRules {
 
     private const val SHAPE = """
 uniform float exponent;
+uniform float3 crest;
+uniform float2 thin;
+
+// Where a point of glass that has given way lies in the glass at rest. The same rule as GlassFlow.
+float2 settled(float2 p, float4 box) {
+    if (crest.z == 0.0 && thin.x == 0.0 && thin.y == 0.0) return p;
+    float from = (p.x - crest.x) / max(crest.y, 1.0);
+    float swell = crest.z * exp(-from * from);
+    float side = clamp((p.x - box.x) / max(box.z - box.x, 1.0), 0.0, 1.0);
+    float slim = mix(thin.x, thin.y, side * side * (3.0 - 2.0 * side));
+    float top = box.y + slim - swell * (swell > 0.0 ? 1.0 : ${GlassFlow.FOOT});
+    float bottom = box.w - slim - swell * (swell > 0.0 ? ${GlassFlow.FOOT} : 1.0);
+    return float2(p.x, box.y + (p.y - top) * (box.w - box.y) / max(bottom - top, 1.0));
+}
 
 float pnorm(float2 v) {
     float2 a = abs(v);
@@ -264,7 +304,7 @@ half4 main(float2 p) {
     float4 shape = float4(0.0);
     for (int i = 0; i < $MAX_LENSES; i++) {
         if (float(i) < count) {
-            float d = boxDistance(p, boxes[i], shapes[i].x);
+            float d = boxDistance(settled(p, boxes[i]), boxes[i], shapes[i].x);
             if (d < edge) {
                 edge = d;
                 box = boxes[i];
@@ -282,7 +322,7 @@ half4 main(float2 p) {
     float slope = inward > bezel ? 0.0 : min(2.0 * u * u * u / sqrt(inside), maxSlope);
     if (slope <= 0.0) return saturated(backdrop.eval(p));
     float height = depth + sqrt(inside) * bezel;
-    float3 normal = normalize(float3(boxNormal(p, box, shape.x) * slope, 1.0));
+    float3 normal = normalize(float3(boxNormal(settled(p, box), box, shape.x) * slope, 1.0));
     half4 green = backdrop.eval(p + shift(bend(normal, ior), height, maxShift));
     half red = backdrop.eval(p + shift(bend(normal, ior + dispersion), height, maxShift)).r;
     half blue = backdrop.eval(p + shift(bend(normal, max(ior - dispersion, 1.0001)), height, maxShift)).b;
@@ -304,7 +344,8 @@ uniform float opacity;
 uniform float4 box;
 uniform float radius;
 
-half4 main(float2 p) {
+half4 main(float2 place) {
+    float2 p = settled(place, box);
     float edge = boxDistance(p, box, radius);
     float inward = max(-edge, 0.0);
     float outer = 1.0 - smoothstep(0.0, $EDGE_FEATHER_PX, edge);
@@ -417,6 +458,7 @@ internal object LiquidGlassShaders {
     fun lens(): RuntimeShader = RuntimeShader(LiquidGlassRules.LENS_SHADER)
 
     fun apply(shader: RuntimeShader, field: LiquidGlassRules.LensField): RuntimeShader = shader.apply {
+        flow(GlassFlow.still)
         val boxes = FloatArray(LiquidGlassRules.MAX_LENSES * 4)
         val shapes = FloatArray(LiquidGlassRules.MAX_LENSES * 4)
         field.lenses.forEachIndexed { index, lens ->
@@ -439,11 +481,18 @@ internal object LiquidGlassShaders {
         setFloatUniform("saturation", field.saturation)
     }
 
+    /** Lets the glass give way, in a picture drawn at [scale] whose glass starts at [margin]. */
+    fun RuntimeShader.flow(flow: GlassFlow, margin: Float = 0f, scale: Float = 1f) {
+        setFloatUniform("crest", (margin + flow.x) * scale, flow.spread * scale, flow.crest * scale)
+        setFloatUniform("thin", flow.thinLeft * scale, flow.thinRight * scale)
+    }
+
     fun lensEffect(shader: RuntimeShader): RenderEffect = RenderEffect.createRuntimeShaderEffect(shader, "backdrop")
 
     fun rim(): RuntimeShader = RuntimeShader(LiquidGlassRules.RIM_SHADER)
 
     fun apply(shader: RuntimeShader, rim: LiquidGlassRules.Rim) {
+        shader.flow(GlassFlow.still)
         shader.setFloatUniform("box", 0f, 0f, rim.width, rim.height)
         shader.setFloatUniform("radius", rim.radius)
         shader.setFloatUniform("exponent", rim.exponent)

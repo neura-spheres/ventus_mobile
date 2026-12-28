@@ -21,11 +21,12 @@ internal class HoldStage(
     val scope: CoroutineScope,
     val density: Float,
     val width: Float,
+    val height: Float,
     /** With reduced motion the page only fades a little instead of becoming a card. */
     val calm: Boolean,
     val transition: DeckTransitionController,
-    /** Gets the page ready to be moved, which is once per swipe. */
-    val lift: () -> Unit,
+    /** Gets the page ready to be moved, which is once per swipe. [bare] when nothing but the bar lies over it. */
+    val lift: (bare: Boolean) -> Unit,
     val feel: (opensTabs: Boolean) -> Unit,
     val open: () -> Unit,
 )
@@ -64,6 +65,8 @@ class TabsHold : EdgeHoldHost {
 
     override fun begin(x: Float, y: Float, taken: () -> Float) {
         val now = stage ?: return
+        // The address bar may be holding the page already.
+        if (now.transition.isHoldingPage && !lifted) return
         held = now
         this.taken = taken
         fromLeft = x < now.width / 2f
@@ -142,7 +145,7 @@ class TabsHold : EdgeHoldHost {
             val wanted = if (down) rules.pull(at) else 0f
             if (wanted > 0f && !lifted) {
                 lifted = true
-                stage.lift()
+                stage.lift(false)
             }
             pull.follow(wanted, seconds)
             across.follow(if (down) aside(x - downX, ACROSS, stage) * wanted else 0f, seconds)

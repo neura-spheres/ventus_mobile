@@ -12,9 +12,13 @@ sealed interface ModelReadiness {
 interface OnDeviceModel {
     val name: String
 
-    suspend fun readiness(): ModelReadiness
+    /** [asked] when someone waits for an answer, and not when a page only shows how things are. */
+    suspend fun readiness(asked: Boolean = true): ModelReadiness
 
     suspend fun warmUp()
+
+    /** Whoever asked has left. What was loaded for them can go. */
+    fun rest() {}
 
     suspend fun characterBudget(): Int
 
@@ -39,7 +43,7 @@ interface CloudWriter {
 object GeminiNano : OnDeviceModel {
     override val name: String = "Gemini Nano"
 
-    override suspend fun readiness(): ModelReadiness = missing(OnDeviceWriter.availability()) ?: ModelReadiness.Ready
+    override suspend fun readiness(asked: Boolean): ModelReadiness = missing(OnDeviceWriter.availability()) ?: ModelReadiness.Ready
 
     override suspend fun warmUp() = OnDeviceWriter.prepare()
 

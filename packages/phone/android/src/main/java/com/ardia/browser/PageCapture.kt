@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
@@ -71,6 +72,17 @@ internal object PageCapture {
         } finally {
             frame.recycle()
         }
+    }
+
+    /** [above] with [below], made as wide, filling the rest of [height]. */
+    fun stack(above: Bitmap, below: Bitmap, height: Int): Bitmap {
+        val whole = Bitmap.createBitmap(above.width, height, Bitmap.Config.ARGB_8888)
+        Canvas(whole).run {
+            drawBitmap(above, 0f, 0f, null)
+            drawBitmap(below, null, Rect(0, above.height, above.width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        above.recycle()
+        return whole
     }
 
     fun windowCopyIsTrustworthy(view: View): Boolean {

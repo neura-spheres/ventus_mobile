@@ -63,9 +63,9 @@ object ChatGPTCopy {
     private val EFFORT_NAMES = mapOf("none" to "None", "minimal" to "Minimal", "low" to "Low", "medium" to "Medium", "high" to "High", "xhigh" to "Extra High")
 
     fun subtitle(provider: String?): String = if (provider != null) {
-        "Answers come from $provider. When it can’t answer, Gemini Nano writes them on this phone if it has it."
+        "Answers come from $provider. When it can’t answer, the built-in AI writes them on this phone."
     } else {
-        "Answers are written on this phone by Gemini Nano where your phone has it. On other phones, Browse for Me needs an AI provider."
+        "Answers are written on this phone by the built-in AI. Connect a provider in Settings > AI for better ones."
     }
 
     fun privacy(provider: String): String = "Your search and the text of the pages it read go straight from this phone to $provider, never through a server of ours."

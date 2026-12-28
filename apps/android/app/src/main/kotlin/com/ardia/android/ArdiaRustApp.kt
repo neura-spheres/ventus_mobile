@@ -23,7 +23,6 @@ import com.ardia.android.system.AppLinkPreferences
 import com.ardia.android.system.SystemEntryPoints
 import com.ardia.android.telemetry.NativeTelemetry
 import com.ardia.android.ui.FaviconCache
-import com.ardia.android.update.AppUpdates
 import com.ardia.browser.DevelopmentWebViewEngine
 import com.ardia.mobile.SettingKey
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +47,8 @@ sealed interface Launch {
 
 private const val FIRST_FRAME_WAIT_MS = 500L
 
+private val OLD_UPDATE = Regex("""Ventus-[0-9A-Za-z.-]+\.apk""")
+
 class ArdiaRustApp : Application(), SyncOwner {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val launchState = MutableStateFlow<Launch>(Launch.Opening)
@@ -58,6 +59,9 @@ class ArdiaRustApp : Application(), SyncOwner {
     val settled: StateFlow<Boolean> = settledState.asStateFlow()
     internal val pendingIntent = MutableStateFlow<Intent?>(null)
     internal var launchSearchDecided = false
+
+    /** Android closed Ventus behind another app and now brings it back. */
+    internal var comesBack = false
 
     internal fun opensSearchOnLaunch(browser: Browser): Boolean {
         if (launchSearchDecided) return false
@@ -105,7 +109,7 @@ class ArdiaRustApp : Application(), SyncOwner {
                 browser.blocking.startPreparing()
                 engine.warmUp()
                 browser.clearLeftFromLastSession()
-                browser.start()
+                browser.start(opensAnew = !comesBack)
                 DownloadService.watch(this@ArdiaRustApp, downloads, scope)
                 browser
             } catch (error: Throwable) {
@@ -162,7 +166,16 @@ class ArdiaRustApp : Application(), SyncOwner {
         scope.launch { store.maintain() }
         browser.runAutoArchive()
         browser.engine.prepareNewWebView()
-        AppUpdates.start(this, scope, saveTabs = browser::persistShown, open = browser::openSettings)
+        scope.launch(Dispatchers.IO) { dropOldUpdater() }
+    }
+
+    /** Ventus updated itself up to 1.0.4. Clears the APK, settings and notification categories that left on the phone. */
+    private fun dropOldUpdater() {
+        java.io.File(cacheDir, "updates").deleteRecursively()
+        getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.listFiles { file -> OLD_UPDATE.matches(file.name) }?.forEach { it.delete() }
+        listOf("ardia_app_update", "ardia_app_update_install").forEach(::deleteSharedPreferences)
+        val notifications = getSystemService(android.app.NotificationManager::class.java) ?: return
+        listOf("app_updates", "app_updated").forEach(notifications::deleteNotificationChannel)
     }
 
     private suspend fun dropUnlistedIcons(browser: Browser, sync: AndroidSync) {

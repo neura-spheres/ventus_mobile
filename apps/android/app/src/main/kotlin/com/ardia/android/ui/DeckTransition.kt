@@ -1,6 +1,9 @@
 package com.ardia.android.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -88,12 +91,28 @@ data class DeckTransitionPose(
     companion object {
         private const val CORNER_END = 0.3f
         private const val CHROME_START = 0.55f
-        private const val PAGE_BAR_END = 0.35f
+        private const val PAGE_BAR_END = 0.5f
         private const val BACKDROP_END = 0.45f
 
         /** Until here, only the cards on the left have come in, because an open page may still lie over the others. */
         private const val REST_START = 0.6f
         private const val LEFT_AWAY = 0.35f
+
+        /** How much of the way up from below the screen is left for the card that is [place] cards from the first, while [risen] goes evenly from 0 to 1. */
+        fun below(risen: Float, place: Int): Float {
+            val start = RISE_START + RISE_STEP * place.coerceIn(0, RISE_STEPS)
+            return 1f - RiseEasing.transform(((risen - start) / (1f - RISE_START - RISE_STEP * RISE_STEPS)).coerceIn(0f, 1f))
+        }
+
+        /** The page sinks a little on its way to its card and comes up again, in heights of the screen. */
+        fun dip(progress: Float): Float = progress.coerceIn(0f, 1f).let { DIP * 4f * it * (1f - it) }
+
+        /** The page has to shrink a little first, or nobody would see the cards come. */
+        private const val RISE_START = 0.1f
+        private const val RISE_STEP = 0.1f
+        private const val RISE_STEPS = 3
+        private val RiseEasing = CubicBezierEasing(0.2f, 0.55f, 0.2f, 1f)
+        private const val DIP = 0.05f
 
         /** How far the cards before the one that moves still are to the left, in widths of a card. */
         fun leftAway(progress: Float): Float = LEFT_AWAY * (1f - progress)
@@ -136,9 +155,37 @@ class DeckTransitionController {
     /** Where the card in the deck is now, while the deck knows. It may be scrolled during the transition. */
     var card by mutableStateOf<(() -> DeckRect?)?>(null)
 
+    /** Whether the cards fly up from below the screen, rather than come in from the sides as for a page that a finger holds. */
+    var flies by mutableStateOf(false)
+        private set
+    private var risen by mutableFloatStateOf(1f)
+
+    /** In heights of the screen, how far below its place the card is that lies [place] cards from the first. */
+    fun below(place: Int): Float = if (flies) DeckTransitionPose.below(risen, place) else 0f
+
+    /** Called while the deck is first built, so that its cards aren't seen at rest before they fly. */
+    fun prepareRise() {
+        flies = true
+        risen = 0f
+    }
+
+    suspend fun rise() = animate(risen, 1f, animationSpec = RiseSpec) { value, _ -> risen = value }
+
+    /** Back down again, when a tab is opened while the cards still fly. */
+    suspend fun sink() {
+        if (flies) animate(risen, 0f, animationSpec = SinkSpec) { value, _ -> risen = value }
+    }
+
+    fun endRise() {
+        flies = false
+    }
+
     /** Where the finger holds the page, between open and a card, and how far aside. */
     private var heldProgress by mutableFloatStateOf(0f)
     private var heldAside by mutableStateOf(Offset.Zero)
+
+    /** How fast a finger threw the page towards its card when it let go, in whole ways a second. */
+    internal var thrown = 0f
 
     fun currentProgress(): Float {
         val current = active ?: return 0f
@@ -156,16 +203,16 @@ class DeckTransitionController {
         val current = active ?: return null
         val now = currentProgress()
         val pose = card?.invoke()?.let { current.pose.copy(cardFrame = it) } ?: current.pose
-        val frame = pose.frame(now)
+        val frame = pose.frame(now).let { if (flies) it.copy(top = it.top + DeckTransitionPose.dip(now) * pose.pageFrame.height) else it }
         if (heldAside == Offset.Zero) return frame
         // After the finger let go, the way it held the page aside is made up for on the rest of the way.
         val left = if (current.phase == DeckTransitionPhase.HoldingPage) 1f else ((1f - now) / (1f - heldProgress).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
         return frame.copy(left = frame.left + heldAside.x * left, top = frame.top + heldAside.y * left)
     }
 
-    fun leftAway(): Float = if (active == null) 0f else DeckTransitionPose.leftAway(currentProgress())
+    fun leftAway(): Float = if (active == null || flies) 0f else DeckTransitionPose.leftAway(currentProgress())
 
-    fun rightAway(): Float = if (active == null) 0f else DeckTransitionPose.rightAway(currentProgress())
+    fun rightAway(): Float = if (active == null || flies) 0f else DeckTransitionPose.rightAway(currentProgress())
 
     fun headerAlpha(): Float = if (active == null) 1f else DeckTransitionPose.rest(currentProgress())
 
@@ -205,6 +252,8 @@ class DeckTransitionController {
         serial += 1L
         heldProgress = 0f
         heldAside = Offset.Zero
+        thrown = 0f
+        flies = false
         active = ActiveDeckTransition(serial, DeckTransitionPhase.HoldingPage, tab, DeckTransitionPose(pageFrame, cardFrame, cardCornerDp), cardElevationDp, 0f)
     }
 
@@ -227,6 +276,8 @@ class DeckTransitionController {
             continuing -> progress.value.coerceIn(0f, 1f)
             else -> 0f
         }
+        if (held == null) thrown = 0f
+        if (start == 0f) prepareRise()
         if (start != heldProgress) heldAside = Offset.Zero
         serial += 1L
         active = ActiveDeckTransition(
@@ -285,16 +336,21 @@ class DeckTransitionController {
     }
 
     fun finish(expectedSerial: Long) {
-        if (active?.serial == expectedSerial) active = null
+        if (active?.serial != expectedSerial) return
+        active = null
+        flies = false
     }
 
     fun cancel() {
         if (active != null) active = null
+        flies = false
     }
 
     companion object {
         val EnterSpring = ArdiaSpring(response = 0.4f, dampingFraction = 0.9f).spec(visibilityThreshold = 0.0005f)
         val OpenSpring = ArdiaSpring(response = 0.34f, dampingFraction = 1f).spec(visibilityThreshold = 0.0005f)
+        val RiseSpec = tween<Float>(durationMillis = 680, easing = LinearEasing)
+        val SinkSpec = tween<Float>(durationMillis = 240, easing = LinearEasing)
         val SettleFade = tween<Float>(durationMillis = 50)
     }
 }

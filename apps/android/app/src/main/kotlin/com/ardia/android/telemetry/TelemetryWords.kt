@@ -56,8 +56,8 @@ object TelemetryWords {
                     listOf("browse_for_me_opened", "browse_answers_chatgpt", "browse_answers_on_device", "browse_answers_need_chatgpt", "browse_answers_failed", "browse_chatgpt_fallbacks"),
                 ),
                 SentItem(
-                    "In the same daily counts: how often you summarized a page by pinching in or from the page menu, how many summaries your AI provider or Gemini Nano wrote or were the page’s own lines, how many couldn’t be written, and how often your AI provider couldn’t summarize so the phone did. Counts only, never which page or what the summary said, and never from a private tab",
-                    listOf("page_summaries_pinched", "page_summaries_from_menu", "page_summaries_chatgpt", "page_summaries_on_device", "page_summaries_excerpts", "page_summaries_failed", "page_summaries_chatgpt_fallbacks"),
+                    "In the same daily counts: how often you summarized a page from the page menu, how many summaries your AI provider or Gemini Nano wrote or were the page’s own lines, how many couldn’t be written, and how often your AI provider couldn’t summarize so the phone did. Counts only, never which page or what the summary said, and never from a private tab",
+                    listOf("page_summaries_from_menu", "page_summaries_chatgpt", "page_summaries_on_device", "page_summaries_excerpts", "page_summaries_failed", "page_summaries_chatgpt_fallbacks"),
                 ),
                 SentItem(
                     "In the same daily counts: when a search answer or a page summary couldn’t use Gemini Nano, why: it was still downloading, its download stopped, Google doesn’t offer it to apps on this phone, it needed a Google AICore or system update, it didn’t start, or it started but couldn’t write. Counts only, never what you searched for or which page",
@@ -98,10 +98,6 @@ object TelemetryWords {
                 SentItem(
                     "In the same daily counts: how often you chose Grid for your tabs, how often you chose a new app icon in Settings › Appearance › App Icon, and how often the phone refused the change. Counts only, never which icon",
                     listOf("deck_grid_shown", "app_icons_changed", "app_icon_changes_failed"),
-                ),
-                SentItem(
-                    "In the same daily counts: how often Ventus checked GitHub for a newer version of the app, how often a new version first put its dot on Settings, how often you tapped Download in Settings › About, how often the phone had nothing that could download it, how often Ventus started Android’s install of a checked download, how often that install was cancelled, failed or finished, and how often a download didn’t match the release’s checksum and was deleted. Counts only, never which version it offered",
-                    listOf("app_update_checks", "app_update_offers_shown", "app_update_offers_opened", "app_update_handoffs_failed", "app_update_installs_started", "app_update_installs_cancelled", "app_update_installs_failed", "app_update_installs_completed", "app_update_checksums_refused"),
                 ),
             ),
         ),

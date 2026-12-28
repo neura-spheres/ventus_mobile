@@ -5,14 +5,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 
 class DownloadOpenActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uri = intent.getStringExtra(DownloadNotifications.EXTRA_URI)
-        val fileName = intent.getStringExtra(DownloadNotifications.EXTRA_FILE_NAME).orEmpty()
         val isPrivate = intent.getBooleanExtra(DownloadNotifications.EXTRA_PRIVATE, true)
         val parsed = uri?.let(Uri::parse)
         if (parsed == null || parsed.scheme != "content") {
@@ -20,19 +17,7 @@ class DownloadOpenActivity : Activity() {
             return
         }
         if (!isPrivate) PendingCounts.add(this, DOWNLOAD_NOTIFICATIONS_OPENED, UsageConsent.window(this))
-        if (DownloadNotices.opensInInstaller(fileName)) install(parsed) else view(parsed)
-    }
-
-    private fun install(uri: Uri) {
-        val app = applicationContext
-        Thread {
-            val result = runCatching { AppUpdateHandoff.installDownloadedFile(app, uri.toString())["result"] }.getOrNull()
-            Handler(Looper.getMainLooper()).post {
-                if (result == "needs_permission") AppUpdateHandoff.openInstallPermission(app, this)
-                else if (result != "committed") view(uri)
-                finish()
-            }
-        }.start()
+        view(parsed)
     }
 
     private fun view(uri: Uri) {

@@ -31,6 +31,10 @@ Ventus Mobile includes or uses third-party work under its own licenses, includin
 - UniFFI (MPL-2.0), https://github.com/mozilla/uniffi-rs
 - SQLite (public domain), https://www.sqlite.org
 - OkHttp, Kotlin, AndroidX and Jetpack Compose (Apache-2.0)
+- LiteRT-LM and LiteRT (Apache-2.0), https://github.com/google-ai-edge/LiteRT-LM
+- Qwen3 0.6B (Apache-2.0), copyright Alibaba Cloud, converted at https://huggingface.co/litert-community/Qwen3-0.6B.
+- Gemma 4 E2B (Apache-2.0), copyright Google LLC, converted at https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm.
+  The app downloads it from there
 - Phonon 31M (Apache-2.0), copyright Gradium, https://huggingface.co/gradium/phonon-31m-en, run through Gradium's ptts
   package (MIT or Apache-2.0), https://github.com/gradium-ai/xn-ptts: the voice for Talk to Me, only in builds that
   include it. Those builds list the license of each linked Rust crate in assets/phonon/THIRD_PARTY_NOTICES.txt

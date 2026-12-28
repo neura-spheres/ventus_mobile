@@ -223,12 +223,22 @@ data class CloudVisit(
 /** From the first moment up to, but not including, the second. It says nothing about which pages were deleted. */
 internal data class DeletedSpan(val from: Long, val until: Long)
 
-internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val deleted: List<DeletedSpan> = emptyList()) {
+internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val deleted: List<DeletedSpan> = emptyList(), val names: Map<String, String> = emptyMap(), val platforms: Map<String, String> = emptyMap()) {
+    // Tab packets imply the sender is the author. Only send locally recorded visits.
+    fun localNews(id: String, cloud: HistoryBook, elsewhere: List<CloudVisit>) =
+        news(cloud, elsewhere).filter { it.device == id && id.isNotEmpty() }
     fun json(): String {
         var room = MOST_HISTORY_BYTES
-        val lines = visits.take(MOST_HISTORY).map { it.json() }.takeWhile {
-            room -= it.toString().toByteArray().size
+        val labeled = HashSet<String>()
+        // Counted without the names, as desktop does. Both have to stop at the same visit.
+        val lines = visits.take(MOST_HISTORY).map { it to it.json() }.takeWhile { (_, line) ->
+            room -= line.toString().toByteArray().size
             room > 0
+        }.map { (visit, line) ->
+            if (labeled.size < 64 && visit.device.isNotEmpty() && labeled.add(visit.device)) {
+                names[visit.device]?.let { line.put("device_name", it.take(80)).putOpt("platform", platforms[visit.device]) }
+            }
+            line
         }
         val spans = deleted.map { JSONObject().put("id", 0).put("url", "").put("title", "").put("visited_at", it.from).put("until", it.until) }
         return JSONArray(lines + spans).toString()
@@ -243,7 +253,7 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
             all.merge(visit.url to visit.visitedAt, visit) { mine, theirs -> if (mine.device.isEmpty()) mine.copy(device = theirs.device) else mine }
         }
         val kept = all.values.filter { visit -> gone.none { visit.visitedAt >= it.from && visit.visitedAt < it.until } }
-        return HistoryBook(kept.sortedByDescending { it.visitedAt }, gone)
+        return HistoryBook(kept.sortedByDescending { it.visitedAt }, gone, other.names + names, other.platforms + platforms)
     }
 
     /** The visits only this device knows. [elsewhere] are those other devices still show with their tabs. */
@@ -257,7 +267,14 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
     companion object {
         fun parse(text: String?): HistoryBook {
             val lines = runCatching { JSONArray(text.orEmpty()) }.getOrNull().objects()
+            fun byDevice(field: String, longest: Int) = lines.mapNotNull { line ->
+                val id = deviceOf(line.textOrNull("device"))
+                val text = line.textOrNull(field)?.trim()?.take(longest)
+                if (id.isEmpty() || text.isNullOrBlank()) null else id to text
+            }.take(64).toMap()
             return HistoryBook(
+                names = byDevice("device_name", 80),
+                platforms = byDevice("platform", 16),
                 visits = lines.mapNotNull { line ->
                     val url = line.textOrNull("url")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                     if (!line.has("visited_at")) return@mapNotNull null
@@ -267,6 +284,13 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
             )
         }
     }
+}
+
+/** The names of devices, by id. A [live] one comes from the device itself, and replaces what is known. */
+internal fun joinLabels(known: Map<String, String>, incoming: Map<String, String>, live: Boolean): Map<String, String> {
+    val valid = incoming.filter { (id, name) -> id.length in 1..LONGEST_DEVICE_ID && name.isNotBlank() }.mapValues { it.value.take(80) }
+    if (valid.all { (id, name) -> if (live) known[id] == name else id in known }) return known
+    return (if (live) known + valid else valid + known).entries.toList().takeLast(256).associate { it.toPair() }
 }
 
 internal fun joinSpans(spans: List<DeletedSpan>): List<DeletedSpan> {
@@ -301,7 +325,8 @@ internal object TabsBook {
             val device = devices.optJSONObject(id) ?: return@mapNotNull null
             DeviceTabs(
                 id = id,
-                name = device.textOrNull("name")?.takeIf { it.isNotBlank() } ?: "Another device",
+                // An absent name must not overwrite a cached history label with UI copy.
+                name = device.textOrNull("name").orEmpty(),
                 platform = device.textOrNull("platform").orEmpty(),
                 updatedAt = device.optLong("updated_at"),
                 tabs = device.optJSONArray("tabs").objects().mapNotNull { tab ->

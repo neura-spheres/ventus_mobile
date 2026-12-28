@@ -55,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -408,6 +409,13 @@ private fun HistoryList(browser: Browser, query: String) {
         failed = false
         scope.launch { more() }
     }
+    val known by browser.account.historyLabels.collectAsState()
+    val phone by produceState("") { value = browser.account.deviceId() }
+    val names = remember(known, phone) { known - phone }
+    val labels = remember(names) {
+        val counts = names.values.groupingBy { it }.eachCount()
+        names.mapValues { (id, name) -> if (counts[name] == 1) name else "$name · ${id.take(6)}" }
+    }
     val synced = remember(profile, query) { syncedHistory(profile, query) }
     val days = remember(visits, synced, done) { mergeHistoryDays(visits, synced, done) }
     val list = rememberLazyListState()
@@ -434,11 +442,20 @@ private fun HistoryList(browser: Browser, query: String) {
             item(key = "day-${day.dayStartMs}") { SectionHeader(dayTitle(day.dayStartMs)) }
             items(day.entries, key = { it.key }) { entry ->
                 val isSynced = entry is HistoryEntry.Synced
+                val source = when (entry) {
+                    is HistoryEntry.Synced -> profile?.name
+                    is HistoryEntry.Local -> when (val id = entry.visit.device) {
+                        // Without other devices it says nothing new.
+                        null, phone.ifEmpty { null } -> "This phone".takeIf { names.isNotEmpty() }
+                        "" -> "Source not recorded"
+                        else -> labels[id] ?: "Device ${id.take(6)}"
+                    }
+                }
                 Box {
                     ListItemRow(
                         leading = { Favicon(null, entry.url, 24.dp) },
                         headline = entry.title.ifBlank { entry.url },
-                        supporting = if (isSynced) listOfNotNull(shownHost(entry.url), profile?.name).joinToString(" · ") else shownHost(entry.url),
+                        supporting = listOfNotNull(shownHost(entry.url), source).joinToString(" · "),
                         trailing = clock(entry.atMs),
                         onClick = {
                             if (isSynced) openSyncedLink(browser, profile, entry.url, entry.title) else {
@@ -649,7 +666,7 @@ private fun DeviceTabsList(browser: Browser) {
             item(key = "device-${device.id}") {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
-                        Text(device.name, style = MaterialType.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(device.name.ifBlank { "Device ${device.id.take(6)}" }, style = MaterialType.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("Updated ${DateUtils.getRelativeTimeSpanString(device.updatedAt)}", style = MaterialType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = {

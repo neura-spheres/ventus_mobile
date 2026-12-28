@@ -9,6 +9,9 @@ Blocking works from the first page you open. That includes cookie banners. Choos
 READ WITHOUT THE CLUTTER
 Reader view shows just the article, in the font, size and theme you prefer. Hide a distracting part of a page and it stays hidden. Translate pages, save them to your reading list, or switch on dark mode for sites that don't have one.
 
+AI THAT RUNS ON YOUR PHONE
+Ask a question and Browse for Me reads the best pages and writes one answer with its sources. Choose Summarize Page in the menu to get the main points of a page. The free AI runs on your phone after one download, so there is no account or key to set up. Phones with little memory show quotes from the pages instead. AI can be wrong, so check the sources, report a bad answer, or turn all AI off with one switch.
+
 SEARCH YOUR WAY
 Pick your search engine, add your own site searches, and use !bang shortcuts to go straight to the site you need.
 
@@ -22,7 +25,7 @@ THE SAME BROWSER ON EVERY DEVICE
 Sign in with your Ventus account to sync bookmarks, history and settings with Ventus on your computer, and to share open tabs between your phones and tablets. Each has its own switch.
 
 YOUR DATA, YOUR CHOICE
-Without an account, your tabs, history and settings stay on your phone. Incognito tabs are never synced, and Ventus doesn't collect usage statistics.
+Without an account, your tabs, history and settings stay on your phone. Incognito tabs are never synced.
 
 Ventus is made by Neuraspheres. The source code is public:
 https://github.com/neura-spheres/ventus_mobile

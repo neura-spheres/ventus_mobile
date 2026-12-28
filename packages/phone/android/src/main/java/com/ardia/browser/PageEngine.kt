@@ -70,7 +70,8 @@ interface Page : AutoCloseable {
 
     suspend fun readableContent(): ReadableContent
 
-    suspend fun snapshot(maxWidth: Int = SNAPSHOT_WIDTH, windowCopy: Boolean = true): Capture?
+    /** Nothing lies over the page above [clearUntil], in pixels of the window. That part is then taken from the screen, which is quick. */
+    suspend fun snapshot(maxWidth: Int = SNAPSHOT_WIDTH, windowCopy: Boolean = true, clearUntil: Int? = null): Capture?
 
     suspend fun sampleTone(topInset: Int, bottomInset: Int): PageTone?
 

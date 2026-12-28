@@ -359,10 +359,6 @@ private fun BadgesGroup() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             BadgePalette.all.zip(symbols).drop(4).forEach { (tone, symbol) -> SettingsIconBadge(symbol) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
-            NoticeDot()
-            Text("Notice dot", style = MaterialType.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 
@@ -370,7 +366,7 @@ private fun BadgesGroup() {
 private fun SettingsPattern() {
     var sync by rememberSaveable { mutableStateOf(true) }
     SettingsGroup(header = "Settings rows") {
-        item { SettingsNavRow("General", leading = { SettingsIconBadge(ArdiaSymbols.gear) }, dot = true) {} }
+        item { SettingsNavRow("General", leading = { SettingsIconBadge(ArdiaSymbols.gear) }) {} }
         item { SettingsNavRow("Passwords", leading = { SettingsIconBadge(ArdiaSymbols.lockFill) }) {} }
         item { SettingsToggleRow("Sync Tabs", on = sync, leading = { SettingsIconBadge(ArdiaSymbols.squareOnSquare) }) { sync = it } }
     }

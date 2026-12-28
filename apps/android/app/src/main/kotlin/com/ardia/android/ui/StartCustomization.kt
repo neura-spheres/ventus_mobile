@@ -73,6 +73,10 @@ data class StartPreferences(
     val date: Boolean = true,
     val greeting: Boolean = true,
     val search: Boolean = false,
+    /** Whether a new tab starts here instead of with the search over what is open. */
+    val newTabs: Boolean = false,
+    /** Whether Ventus opens here instead of with the last tab. */
+    val launch: Boolean = false,
 ) {
     val backdropPreset: ProfileLook.Preset? get() = backdrop?.let { key -> ProfileLook.Preset.entries.firstOrNull { it.key == key } }
 
@@ -88,6 +92,8 @@ data class StartPreferences(
         const val DATE = "date"
         const val GREETING = "greeting"
         const val SEARCH = "search"
+        const val NEW_TABS = "newTabs"
+        const val LAUNCH = "launch"
 
         fun read(preferences: SharedPreferences): StartPreferences = StartPreferences(
             readingList = preferences.getBoolean(READING_LIST, true),
@@ -102,6 +108,8 @@ data class StartPreferences(
             date = preferences.getBoolean(DATE, true),
             greeting = preferences.getBoolean(GREETING, true),
             search = preferences.getBoolean(SEARCH, false),
+            newTabs = preferences.getBoolean(NEW_TABS, false),
+            launch = preferences.getBoolean(LAUNCH, false),
         )
     }
 }
@@ -126,6 +134,8 @@ class StartPreferencesStore(private val preferences: SharedPreferences) {
             .putBoolean(StartPreferences.DATE, next.date)
             .putBoolean(StartPreferences.GREETING, next.greeting)
             .putBoolean(StartPreferences.SEARCH, next.search)
+            .putBoolean(StartPreferences.NEW_TABS, next.newTabs)
+            .putBoolean(StartPreferences.LAUNCH, next.launch)
             .apply()
     }
 
@@ -174,7 +184,7 @@ fun rememberStartPreferences(): StartPreferencesStore {
 @Composable
 fun StartHomeEffect(browser: Browser, preferences: StartPreferences, active: Boolean) {
     LaunchedEffect(Unit) {
-        if (active && preferences.home == HomeBehavior.NewTab) browser.newTab()
+        if (active && preferences.home == HomeBehavior.NewTab) browser.startTyping()
     }
 }
 

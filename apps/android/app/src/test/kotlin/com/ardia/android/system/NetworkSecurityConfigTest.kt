@@ -48,7 +48,7 @@ class NetworkSecurityConfigTest {
         val domains = services.children("domain")
         for (domain in domains) assertEquals(domain.textContent, "true", domain.getAttribute("includeSubdomains"))
         assertEquals(
-            listOf("anthropic.com", "chatgpt.com", "cloudinary.com", "github.com", "googleapis.com", "openai.com", "openrouter.ai", "release-assets.githubusercontent.com"),
+            listOf("anthropic.com", "chatgpt.com", "cloudinary.com", "github.com", "googleapis.com", "hf.co", "huggingface.co", "openai.com", "openrouter.ai", "release-assets.githubusercontent.com", "ventus.neuraspheres.com"),
             domains.map { it.textContent.trim() }.sorted(),
         )
     }
@@ -58,7 +58,7 @@ class NetworkSecurityConfigTest {
         val shared = "../../../packages/phone/android/src/main/java/com/ardia"
         val clients = listOf(
             "src/main/kotlin/com/ardia/android/account/VentusCloud.kt",
-            "src/main/kotlin/com/ardia/android/update/ReleaseCheck.kt",
+            "src/main/kotlin/com/ardia/android/reading/BuiltInAi.kt",
             "src/main/kotlin/com/ardia/android/chatgpt/ChatGPTAccount.kt",
             "$shared/chatgpt/ChatGPTAuth.kt",
             "$shared/sync/GoogleDriveClient.kt",

@@ -11,7 +11,7 @@ class NewTabModeTest {
         val ui = File("src/main/kotlin/com/ardia/android/ui")
         val current = Regex("""browser(::newTab\b|\.newTab\(\))""")
         val users = ui.walkTopDown().filter { it.extension == "kt" && current.containsMatchIn(it.readText()) }.map { it.name }.toSortedSet()
-        assertEquals(sortedSetOf("StartCustomization.kt", "StartScreen.kt", "TabDeck.kt"), users)
+        assertEquals(sortedSetOf("StartScreen.kt", "TabDeck.kt"), users)
     }
 
     @Test

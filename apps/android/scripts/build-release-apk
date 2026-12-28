@@ -2,9 +2,8 @@
 # build-release-apk <out dir> --version RELEASE [--abi arm64-v8a[,x86_64]] [--phonon DIR] [--format apk|aab] [--prebuilt] [--allow-changes]
 # Builds the native Compose and Rust app as an unsigned release: package com.neuraspheres.ventus, the
 # versionName and versionCode android-version.ts gives for RELEASE (1.0.1 or 1.0.1-pre.2), and the commit and
-# release version stamped in its resources. --format apk (default) builds the direct GitHub APK
-# (-PardiaUpgradeTarget=store, with the in-app updater); --format aab builds the Google Play App Bundle
-# (-PardiaUpgradeTarget=play, without REQUEST_INSTALL_PACKAGES or the in-app updater). --prebuilt tells Gradle the
+# release version stamped in its resources. --format apk (default) builds the APK for
+# GitHub and --format aab the App Bundle for Google Play, from the same app. --prebuilt tells Gradle the
 # Android Rust core in packages/mobile-core/android/core is already built. It builds only from a clean checkout and
 # fails when the build changes a tracked or untracked file; --allow-changes builds the checkout as it is and leaves
 # the commit stamp out. Writes <out dir>/android-<RELEASE>.<ext> and
@@ -61,19 +60,16 @@ if command -v cygpath >/dev/null; then
     [ -z "$newer" ] || { echo "build-release-apk: the Rust core for $abi is older than $newer" >&2; exit 1; }
   done
 fi
-target="store" task=":app:assembleRelease"
-if [ "$format" = aab ]; then
-  target="play"
-  task=":app:bundleRelease"
-fi
+task=":app:assembleRelease"
+[ "$format" = apk ] || task=":app:bundleRelease"
 [ -z "$before" ] && gradle_extra+=(-PardiaCommit="$commit")
 [ -n "$phonon" ] && gradle_extra+=(-PardiaPhononDir="$phonon")
 if [ "$prebuilt" = 1 ]; then
   gradle_extra+=(-Pardia.core.prebuilt=true)
 fi
-echo "building $name (versionCode $code, $format/$target) for $abis from $commit"
+echo "building $name (versionCode $code, $format) for $abis from $commit"
 (cd "$root/apps/android" && ./gradlew --no-daemon --console=plain -q --build-cache --parallel --max-workers="${ARDIA_GRADLE_WORKERS:-4}" \
-  -PardiaBuildRoot="$build" -PardiaUpgradeTarget="$target" \
+  -PardiaBuildRoot="$build" -PardiaUpgradeTarget=store \
   -PardiaVersionName="$name" -PardiaVersionCode="$code" -Pardia.core.abis="$abis" \
   ${gradle_extra[@]+"${gradle_extra[@]}"} "$task")
 if [ "$(changes)" != "$before" ] || [ "$(git -C "$root" rev-parse HEAD)" != "$commit" ]; then
@@ -100,7 +96,6 @@ fi
 {
   echo "$format: android-$name.$format"
   echo "app: native (apps/android)"
-  echo "distribution: $target"
   echo "commit: $commit"
   echo "dirty: $([ -z "$before" ] && echo no || echo yes)"
   echo "abis: $abis"

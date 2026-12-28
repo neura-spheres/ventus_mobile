@@ -28,8 +28,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ardia.android.BuildConfig
-import com.ardia.android.update.AppUpdates
 import com.ardia.android.account.SyncKind
+import com.ardia.android.account.VentusSite
 import com.ardia.android.browse.Browser
 import com.ardia.android.filtering.AndroidBlocking
 import com.ardia.android.filtering.BlockingOverview
@@ -89,14 +89,14 @@ private object PictureInPictureWords {
     const val skipLengthFooter = "How far the skip buttons move."
 }
 
-private object PinchWords {
-    const val title = "Pinch to Summarize"
-    const val subtitle = "Pinch in on a page, or choose Summarize Page in the page menu, for a short summary over the page you’re reading."
+private object SummaryWords {
+    const val title = "Page Summaries"
+    const val subtitle = "Choose Summarize Page in the page menu for a short summary over the page you’re reading."
     const val onDevice = "On This Phone"
-    const val onDeviceDetail = "Gemini Nano, on phones that have it"
+    const val onDeviceDetail = "The built-in AI"
     const val onDeviceFooter = "By default, the page’s text stays on this phone."
     fun cloudFooter(name: String) = "Choosing $name sends the text of each page you summarize straight from this phone to $name, never through a server of ours. Incognito pages stay on this phone unless you say otherwise on the summary card."
-    const val offFooter = "Off until you turn it on. Ventus reads a page only when you pinch in or choose Summarize Page."
+    const val offFooter = "Ventus reads a page only when you choose Summarize Page."
 }
 
 @Composable
@@ -172,6 +172,13 @@ internal fun GeneralPane(browser: Browser, open: (SettingsPane) -> Unit) {
         }
     }
     SettingsGroup(header = "Setup") {
+        item {
+            SettingsNavRow(
+                "Learn the Gestures",
+                detail = "Practice every move in about a minute",
+                leading = { SettingsIconBadge(ArdiaSymbols.handDrawFill) },
+            ) { Tour.isOpen = true }
+        }
         item {
             SettingsNavRow(
                 "Set Up Ventus Again",
@@ -458,7 +465,7 @@ internal fun SiteSettingsPane(browser: Browser, open: (SettingsPane) -> Unit) {
 }
 
 @Composable
-internal fun pinchRowValue(browser: Browser): String {
+internal fun summariesRowValue(browser: Browser): String {
     val reading = browser.reading
     val on by reading.choices.summariesOn.collectAsState()
     val writer by reading.choices.writer.collectAsState()
@@ -467,33 +474,33 @@ internal fun pinchRowValue(browser: Browser): String {
     return when {
         !on -> "Off"
         writer == SummaryWriterChoice.ChatGPT && cloud != null -> if (connected) cloud?.name.orEmpty() else "Not Connected"
-        else -> PinchWords.onDevice
+        else -> SummaryWords.onDevice
     }
 }
 
 @Composable
-internal fun PinchToSummarizePane(browser: Browser) {
+internal fun PageSummariesPane(browser: Browser) {
     val reading = browser.reading
     val on by reading.choices.summariesOn.collectAsState()
     val writer by reading.choices.writer.collectAsState()
     val cloud by reading.cloud.collectAsState()
     val connected = cloud?.isConnected?.collectAsState()?.value == true
     var readiness by remember { mutableStateOf<ModelReadiness?>(null) }
-    LaunchedEffect(reading) { readiness = reading.modelReadiness() }
+    LaunchedEffect(reading) { readiness = reading.modelReadiness(asked = false) }
     val choosesChatGPT = cloud != null && writer == SummaryWriterChoice.ChatGPT
-    SettingsHero(PinchWords.title, PinchWords.subtitle) { SettingsAvatarTile(AiMark, SettingsLayout.heroTile) }
-    SettingsGroup(footer = if (on) null else PinchWords.offFooter) {
-        item { SettingsToggleRow(PinchWords.title, on) { reading.turnSummaries(it) } }
+    SettingsHero(SummaryWords.title, SummaryWords.subtitle) { SettingsAvatarTile(AiMark, SettingsLayout.heroTile) }
+    SettingsGroup(footer = if (on) null else SummaryWords.offFooter) {
+        item { SettingsToggleRow(SummaryWords.title, on) { reading.turnSummaries(it) } }
     }
     if (on) {
         val footer = when {
-            cloud == null -> listOfNotNull(PinchWords.onDeviceFooter, readinessNote(reading.model.name, readiness)).joinToString(" ")
-            choosesChatGPT -> PinchWords.cloudFooter(cloud?.name.orEmpty())
-            else -> "${PinchWords.onDeviceFooter} ${PinchWords.cloudFooter(cloud?.name.orEmpty())}"
+            cloud == null -> listOfNotNull(SummaryWords.onDeviceFooter, readinessNote(reading.model.name, readiness)).joinToString(" ")
+            choosesChatGPT -> SummaryWords.cloudFooter(cloud?.name.orEmpty())
+            else -> "${SummaryWords.onDeviceFooter} ${SummaryWords.cloudFooter(cloud?.name.orEmpty())}"
         }
         SettingsGroup(footer = footer) {
             item {
-                SettingsCheckRow(PinchWords.onDevice, !choosesChatGPT, detail = PinchWords.onDeviceDetail) {
+                SettingsCheckRow(SummaryWords.onDevice, !choosesChatGPT, detail = SummaryWords.onDeviceDetail) {
                     reading.chooseWriter(SummaryWriterChoice.OnDevice)
                 }
             }
@@ -646,7 +653,9 @@ internal fun ClearDataPane(browser: Browser, done: () -> Unit) {
 }
 
 private val aboutLinks = listOf(
-    Triple("neuraspheres.com", "https://neuraspheres.com", ArdiaSymbols.globe),
+    Triple("ventus.neuraspheres.com", "https://ventus.neuraspheres.com", ArdiaSymbols.globe),
+    Triple("Privacy Policy", VentusSite.PRIVACY, ArdiaSymbols.lockFill),
+    Triple("Terms", VentusSite.TERMS, ArdiaSymbols.docText),
     Triple("Release Notes", "https://github.com/neura-spheres/ventus_mobile/releases", ArdiaSymbols.docText),
     Triple("Source Code", "https://github.com/neura-spheres/ventus_mobile", ArdiaSymbols.chevronLeftForwardslashChevronRight),
 )
@@ -661,7 +670,6 @@ internal fun AboutPane(browser: Browser, open: (SettingsPane) -> Unit) {
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialType.bodyMedium, color = scheme.onSurfaceVariant)
         }
     }
-    if (AppUpdates.offered) AppUpdateGroup(browser)
     SettingsGroup(footer = if (browser.account.available) "Without an account, your data stays on this phone. When you sign in, only what you choose to sync is saved to your Ventus account." else "Your data stays on this phone.") {
         aboutLinks.forEach { (title, url, vector) ->
             item {
@@ -693,6 +701,9 @@ private val openSourceLibraries = listOf(
     Triple("Google Sans", "OFL-1.1", "https://github.com/googlefonts/googlesans"),
     Triple("Ardia Browser", "Apache-2.0", "https://github.com/ardia-browser/ardia"),
     Triple("SQLite", "Public Domain", "https://www.sqlite.org"),
+    Triple("LiteRT-LM", "Apache-2.0", "https://github.com/google-ai-edge/LiteRT-LM"),
+    Triple("Qwen3", "Apache-2.0", "https://huggingface.co/litert-community/Qwen3-0.6B"),
+    Triple("Gemma 4", "Apache-2.0", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm"),
     Triple("OkHttp", "Apache-2.0", "https://square.github.io/okhttp"),
     Triple("RE2J", "BSD-3-Clause", "https://github.com/google/re2j"),
     Triple("Chromium / Android WebView", "BSD-3-Clause", "https://www.chromium.org"),

@@ -1,17 +1,19 @@
 # Releasing
 
-Releases are published on the [releases page](https://github.com/neura-spheres/ventus_mobile/releases) of this repository. Installed apps look there for updates, so publishing a release is all it takes to reach everyone who has Ventus.
+Releases are published on the [releases page](https://github.com/neura-spheres/ventus_mobile/releases) of this repository. The same version also goes to Google Play. The app doesn't update itself.
 
 ## Versions
 
 `version.env` holds the current version. The tag is always `v` followed by the version.
 
-| Version | Tag | Who gets it |
+| Version | Tag | On GitHub |
 | --- | --- | --- |
-| `1.0.1` | `v1.0.1` | Everyone |
-| `1.1.0-pre.1` | `v1.1.0-pre.1` | People who turned on **Get beta updates** under Settings, About Ventus |
+| `1.0.1` | `v1.0.1` | Release |
+| `1.1.0-pre.1` | `v1.1.0-pre.1` | Pre-release |
 
 A new version has to be higher than every version already published. `1.1.0-pre.1` counts as lower than `1.1.0`, so people on a beta move to the finished version when it comes out.
+
+Versions started again at 1.0.0 on December 26, 2026, with much smaller version codes (`100010` for 1.0.0). Android won't install a new version over one from before that, so people have to remove the old one first.
 
 ## The signing key
 
@@ -51,17 +53,17 @@ This builds again, uploads the APK and its SHA-256 checksum as a draft, and publ
 apps/android/scripts/release --replace --publish --notes notes.md
 ```
 
-Phones that already have this version are not offered the new build, because its number is the same. People have to install the APK over it themselves. Use a new version for anything that should reach everyone.
-
-## How the app updates
-
-The app asks GitHub for new versions a few times a day and when someone taps **Check for updates**. On Wi-Fi it downloads the new version in the background, checks it against the published checksum and the signing key, and offers to restart.
-
-Android decides two things. The first update needs **Allow from this source** for Ventus. Ventus can only open itself again afterwards if it may appear over other apps. Without that, people open it themselves, or from a notification if they allow those.
+People who already have this version have to install the APK over it themselves. Use a new version for anything that should reach everyone.
 
 ## Google Play
 
-`build-release-apk --format aab` makes an App Bundle, and `sign-release-aab` signs it. That build leaves updating to Google Play.
+`build-release-apk --format aab` makes an App Bundle, and `sign-release-aab` signs it.
+
+Set `TMPDIR` to a folder on the same drive as the code, as `release` does (`TMPDIR="$PWD/target"`), or the Kotlin compiler fails on Windows.
+
+Before the first upload, choose the existing key (`release.p12`) for Play App Signing in the Play Console. With a key made by Google, phones that have Ventus from GitHub can't update from Google Play.
+
+`check-release-apk` checks a universal APK made from the bundle with bundletool.
 
 ## Still open
 

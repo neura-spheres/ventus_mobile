@@ -55,7 +55,6 @@ enum class Counted(val wire: String) {
     BrowseAnswersChatGPT("browse_answers_chatgpt"),
     BrowseAnswersNeedChatGPT("browse_answers_need_chatgpt"),
     BrowseChatGPTFallbacks("browse_chatgpt_fallbacks"),
-    PageSummariesPinched("page_summaries_pinched"),
     PageSummariesFromMenu("page_summaries_from_menu"),
     PageSummariesOnDevice("page_summaries_on_device"),
     PageSummariesExcerpts("page_summaries_excerpts"),
@@ -104,15 +103,6 @@ enum class Counted(val wire: String) {
     DeckGridShown("deck_grid_shown"),
     AppIconsChanged("app_icons_changed"),
     AppIconChangesFailed("app_icon_changes_failed"),
-    AppUpdateChecks("app_update_checks"),
-    AppUpdateOffersShown("app_update_offers_shown"),
-    AppUpdateOffersOpened("app_update_offers_opened"),
-    AppUpdateHandoffsFailed("app_update_handoffs_failed"),
-    AppUpdateInstallsStarted("app_update_installs_started"),
-    AppUpdateInstallsCancelled("app_update_installs_cancelled"),
-    AppUpdateInstallsFailed("app_update_installs_failed"),
-    AppUpdateInstallsCompleted("app_update_installs_completed"),
-    AppUpdateChecksumsRefused("app_update_checksums_refused"),
     ;
 
     companion object {
@@ -123,12 +113,6 @@ enum class Counted(val wire: String) {
 }
 
 object CountedOutcomes {
-    fun pageSummaryOpened(trigger: String): Counted? = when (trigger) {
-        "pinch" -> Counted.PageSummariesPinched
-        "menu" -> Counted.PageSummariesFromMenu
-        else -> null
-    }
-
     fun pageSummarySettled(outcome: String, chatGPTFellBack: Boolean = false): List<Counted> {
         val written = when (outcome) {
             "chatgpt" -> Counted.PageSummariesChatGPT

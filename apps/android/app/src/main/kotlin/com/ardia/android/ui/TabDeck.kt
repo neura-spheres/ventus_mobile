@@ -43,7 +43,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -52,18 +52,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +90,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -123,6 +127,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -357,11 +362,19 @@ fun TabDeck(
         {
             val progress = transition.currentProgress()
             when (transition.active?.phase) {
-                DeckTransitionPhase.HoldingPage, DeckTransitionPhase.EnteringDeck -> requireNotNull(transition.active).pose.backdropAlpha(progress)
+                DeckTransitionPhase.HoldingPage, DeckTransitionPhase.EnteringDeck -> if (transition.flies) 1f else requireNotNull(transition.active).pose.backdropAlpha(progress)
                 DeckTransitionPhase.OpeningTab -> 0.4f + 0.6f * progress.coerceIn(0f, 1f)
                 DeckTransitionPhase.SettlingTab -> 0f
                 null -> 1f
             }
+        }
+    }
+    // Built all at once, a deck would hold up the first frames of its own entrance. So it is built from the middle, a step each frame.
+    val built = remember(visit) { mutableIntStateOf(if (transition.flies) 0 else BUILT) }
+    LaunchedEffect(visit) {
+        while (built.intValue < BUILT) {
+            withFrameNanos {}
+            built.intValue++
         }
     }
     val density = LocalDensity.current
@@ -372,7 +385,8 @@ fun TabDeck(
     val flying = activeTransition?.takeIf { it.phase == DeckTransitionPhase.EnteringDeck || it.phase == DeckTransitionPhase.OpeningTab }
     val glass = rememberGlassSource()
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
-        if (!incognito) ClassicDeckBackdrop(LocalProfileLook.current, LocalAppDark.current, LocalShownTheme.current, Modifier.fillMaxSize())
+        // It never changes while cards move over it, so it is drawn once and kept, not blended anew for each frame.
+        if (!incognito) ClassicDeckBackdrop(LocalProfileLook.current, LocalAppDark.current, LocalShownTheme.current, Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen })
         BoxWithConstraints(Modifier.fillMaxSize().glassSource(glass).then(if (grid) Modifier.graphicsLayer { alpha = tiles() } else Modifier)) {
             val width = with(density) { maxWidth.toPx() }
             val height = with(density) { maxHeight.toPx() }
@@ -407,12 +421,14 @@ fun TabDeck(
                 )
             } else {
                 key(incognito) {
-                    DeckCards(browser, visit, tabs, all, geometry, selectedId, transition, flying, head, exiting, backEnabled, onOpenTab, pictureRevision, groups, groupNames, onNewGroup)
+                    DeckCards(browser, visit, built, height, tabs, all, geometry, selectedId, transition, flying, head, exiting, backEnabled, onOpenTab, pictureRevision, groups, groupNames, onNewGroup)
                 }
             }
         }
         Box(Modifier.graphicsLayer { alpha = chrome() }) {
-            DeckTopBar(browser, incognito, groups, ordered.map { it.id }) { group -> naming = GroupNaming.Rename(group.id, group.name) }
+            Once(built, atLeast = 3) {
+                DeckTopBar(browser, incognito, groups, ordered.map { it.id }) { group -> naming = GroupNaming.Rename(group.id, group.name) }
+            }
         }
         if (flying != null && grid) DeckFlyingCard(browser, flying, transition, head, pictureRevision)
         val imeAboveNavigation = WindowInsets.ime.exclude(WindowInsets.navigationBars)
@@ -432,7 +448,7 @@ fun TabDeck(
         BarPlace(Modifier.graphicsLayer { translationY = -imeAboveNavigation.getBottom(this).toFloat() }) {
             if (!top) pageBar()
             val closeIncognito = { DeleteQuestions.ask(DeleteQuestion("Close All Incognito Tabs?", "They can’t be reopened.", "Close All", everything = true, delete = browser::closeIncognito)) }
-            DeckBar(
+            Once(built, atLeast = 2) { DeckBar(
                 incognito = incognito,
                 query = query,
                 onQuery = { query = it },
@@ -448,18 +464,32 @@ fun TabDeck(
                     { DeleteQuestions.ask(DeleteQuestion("Close All Tabs?", "Every open tab is closed.", "Close All", everything = true, delete = browser::closeAll)) }
                 },
                 onHome = browser::showStart,
-                modifier = if (exiting) Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = chrome() } else Modifier.graphicsLayer { alpha = chrome() },
-            )
+                modifier = (if (exiting) Modifier.clearAndSetSemantics {} else Modifier).graphicsLayer {
+                    alpha = chrome()
+                    translationY = (1f - alpha) * Bar.height.toPx() / 2f
+                },
+            ) }
         }
         }
     }
     naming?.let { GroupNameDialog(browser, it) { naming = null } }
 }
 
+private const val BUILT = DeckPhysics.MOUNT_REACH + 1
+
+/** Reads [built] by itself, so that a step builds only what is new. */
+@Composable
+private fun Once(built: IntState, atLeast: Int, content: @Composable () -> Unit) {
+    val ready by remember(built, atLeast) { derivedStateOf { built.intValue >= atLeast } }
+    if (ready) content()
+}
+
 @Composable
 private fun DeckCards(
     browser: Browser,
     visit: Int,
+    built: IntState,
+    height: Float,
     tabs: List<Tab>,
     everyTab: List<Tab>,
     g: DeckGeometry,
@@ -512,8 +542,13 @@ private fun DeckCards(
     }
     val latestGeometry by rememberUpdatedState(g)
     val latestCount by rememberUpdatedState(count)
+    val opened = remember(visit) { scroll.targetValue.roundToInt() }
+    val middle = if (movingIndex >= 0) movingIndex else opened
     Box(Modifier.fillMaxSize().deckScroll(scroll, { latestGeometry }, { latestCount }, dragged, reduceMotion)) {
         mounted.forEach { index ->
+            val away = abs(index - middle)
+            // The page that flies hides its own card until the end.
+            if (built.intValue < if (index == movingIndex) BUILT else min(away, BUILT)) return@forEach
             val tab = tabs[index]
             key(tab.id) {
                 val liftOffset = remember { Animatable(0f) }
@@ -541,6 +576,7 @@ private fun DeckCards(
                             else -> transition.rightAway() * g.width
                         }
                     },
+                    below = { if (index == movingIndex) 0f else transition.below(if (movingIndex < 0) away else away - 1) * height },
                     settled = { transition.headerAlpha() },
                     z = index.toFloat(),
                     pictureRevision = pictureRevision,
@@ -695,7 +731,7 @@ private fun TabGrid(
             horizontalArrangement = Arrangement.spacedBy(TabGridGeometry.SPACING.dp),
             verticalArrangement = Arrangement.spacedBy(TabGridGeometry.ROW_SPACING.dp),
         ) {
-            items(tabs, key = { it.id }, contentType = { "tab" }) { tab ->
+            itemsIndexed(tabs, key = { _, tab -> tab.id }, contentType = { _, _ -> "tab" }) { index, tab ->
                 GridTile(
                     browser = browser,
                     tab = tab,
@@ -705,6 +741,7 @@ private fun TabGrid(
                     hidden = tab.id == hiddenTabId,
                     exiting = exiting,
                     transition = transition,
+                    place = { (index - state.firstVisibleItemIndex) / g.columns },
                     onOpenTab = onOpenTab,
                     pictureRevision = pictureRevision,
                     groupName = groupNames[tab.id],
@@ -752,6 +789,7 @@ private fun GridTile(
     hidden: Boolean,
     exiting: Boolean,
     transition: DeckTransitionController,
+    place: () -> Int,
     onOpenTab: (Tab, DeckRect, Float, Float) -> Unit,
     pictureRevision: Long,
     groupName: String?,
@@ -769,6 +807,7 @@ private fun GridTile(
     LaunchedEffect(exiting, swipe) {
         if (exiting) swipe.snapTo(0f)
     }
+    val screenHeight = LocalWindowInfo.current.containerSize.height
     val tileBoundsRef = remember(tab.id) { arrayOfNulls<DeckRect>(1) }
     var picture by remember(tab.id) { mutableStateOf<ImageBitmap?>(browser.pictures.cached(tab.id)) }
     LaunchedEffect(tab.snapshotFile, pictureRevision) {
@@ -782,6 +821,8 @@ private fun GridTile(
             .width(g.columnWidth.dp)
             .graphicsLayer {
                 translationX = swipe.value
+                // The page flies to where its own tile says it is, so that one stays put.
+                if (!hidden) translationY = transition.below(place()) * screenHeight
                 alpha = if (hidden) 0f else TabGridGeometry.swipeFade(swipe.value / density, g.columnWidth)
             }
             .pointerInput(tab.id, g, reduceMotion, exiting) {
@@ -931,6 +972,7 @@ private fun DeckCard(
     scroll: () -> Float,
     isLast: Boolean,
     aside: () -> Float,
+    below: () -> Float,
     settled: () -> Float,
     z: Float,
     pictureRevision: Long,
@@ -976,7 +1018,7 @@ private fun DeckCard(
                 scaleX = scale
                 scaleY = scale
                 translationX = g.leading(at, scroll()) + aside()
-                translationY = g.cardTop - above + liftOffset.value
+                translationY = g.cardTop - above + liftOffset.value + below()
                 alpha = ((liftOffset.value / g.cardHeight + CARD_GONE) / CARD_FADE).coerceIn(0f, 1f)
             },
         verticalArrangement = Arrangement.spacedBy(DeckGeometry.HEADER_GAP),

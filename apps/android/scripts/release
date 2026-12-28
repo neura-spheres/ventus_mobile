@@ -3,16 +3,15 @@
 # Makes a Ventus Mobile release from start to finish: checks the version is above every published one, builds the
 # direct APK, signs it, checks the signed file and writes its SHA-256. The files land in target/release-<version>.
 # The version defaults to VENTUS_VERSION in version.env: 1.0.1 is a stable release and 1.0.1-pre.1 a pre-release.
-# --publish then puts it on GitHub as v<version>, marked as a pre-release when it is one. Installed apps find it there:
-# stable versions go to everyone, pre-releases to people who turned on beta updates. Nothing is pushed: GitHub puts the
-# tag on its own newest commit, so push first if the tag should hold this source.
+# --publish then puts it on GitHub as v<version>, marked as a pre-release when it is one. Nothing is
+# pushed: GitHub puts the tag on its own newest commit, so push first if the tag should hold this source.
 # --replace builds the newest published version again and, with --publish, swaps its files and notes. Phones that already
-# have that version aren't offered it, so it is only for a release hardly anyone has installed yet.
+# have that version don't get it, so it is only for a release hardly anyone has installed yet.
 # The signing key is release.p12 in ~/.ventus-mobile, or VENTUS_KEYS, with its password in release.password beside it.
 # Without a key there, --new-key makes one. Back it up: phones refuse an update signed with any other key.
 set -euo pipefail
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
