@@ -164,9 +164,7 @@ class PageDragDecisionTest {
         assertNull(TouchScrollers.parse("touchScroller:1x00", 7L))
         assertNull(TouchScrollers.parse("nightShade", 7L))
         val key = Any()
-        assertEquals(false, TouchScrollers.everReported(key))
         TouchScrollers.report(key, "touchScroller:1100", 100L)
-        assertEquals(true, TouchScrollers.everReported(key))
         assertEquals(true, TouchScrollers.since(key, 90L)?.canScrollLeft)
         assertNull(TouchScrollers.since(key, 120L))
         assertNull(TouchScrollers.since(Any(), 0L))
@@ -174,11 +172,11 @@ class PageDragDecisionTest {
 
     @Test
     fun aPullWaitsForThePageAndLeavesTheDragToAScrollerThatCanScrollUp() {
-        fun settle(report: TouchScrollers.Report?, claimed: Boolean = false, stillPulls: Boolean = true, reports: Boolean = true, millis: Long = 0L) =
-            PageDragDecision.settlePull(claimed, stillPulls, report, reports, millis)
+        fun settle(report: TouchScrollers.Report?, claimed: Boolean = false, stillPulls: Boolean = true, millis: Long = 0L) =
+            PageDragDecision.settlePull(claimed, stillPulls, report, millis)
         val touched = TouchScrollers.Report(false, false, 0L)
         val atTop = touched.copy(answered = true)
-        val limit = PageDragDecision.REPORT_WAIT_MILLIS
+        val limit = PageDragDecision.PULL_WAIT_MILLIS
         assertEquals(PageDragDecision.Settle.Yield, settle(touched.copy(canScrollUp = true)))
         assertEquals(PageDragDecision.Settle.Yield, settle(atTop.copy(canScrollUp = true)))
         assertEquals(PageDragDecision.Settle.Yield, settle(atTop, claimed = true))
@@ -186,9 +184,8 @@ class PageDragDecisionTest {
         assertEquals(PageDragDecision.Settle.Claim, settle(atTop))
         assertEquals("the page may still take the drag", PageDragDecision.Settle.Wait, settle(touched, millis = limit - 1))
         assertEquals(PageDragDecision.Settle.Claim, settle(touched, millis = limit))
-        assertEquals("a busy page is not reloaded by guess", PageDragDecision.Settle.Wait, settle(null, millis = 5_000L))
-        assertEquals("the first touch waits too", PageDragDecision.Settle.Wait, settle(null, reports = false))
-        assertEquals(PageDragDecision.Settle.Claim, settle(null, reports = false, millis = limit))
+        assertEquals("a busy page gets time to answer", PageDragDecision.Settle.Wait, settle(null, millis = limit - 1))
+        assertEquals("a page without scripts never answers", PageDragDecision.Settle.Claim, settle(null, millis = limit))
     }
 
     @Test

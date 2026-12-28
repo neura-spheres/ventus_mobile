@@ -41,11 +41,6 @@ object TouchScrollers {
         return synchronized(reports) { reports[view] }?.takeIf { it.atMillis >= downMillis }
     }
 
-    fun everReported(view: Any?): Boolean {
-        view ?: return false
-        return synchronized(reports) { reports.containsKey(view) }
-    }
-
     val script: String = """
 (() => {
   if (window.__ardiaTouchScroller || typeof ardiaPage === "undefined") return;
@@ -59,6 +54,14 @@ object TouchScrollers {
     if (!rootNode || rootNode === document || !rootNode.host) return null;
     if (watchShadowRoot) watchShadowRoot(rootNode);
     return rootNode.host;
+  };
+  // How far the content shown above is. Chats often fill from the bottom, or are turned upside down.
+  const above = (node, style) => {
+    const height = node.scrollHeight - node.clientHeight;
+    const reversed = style.flexDirection === "column-reverse" && style.display.includes("flex");
+    const top = Math.max(0, node.scrollTop + (reversed ? height : 0));
+    const upsideDown = style.transform !== "none" && new DOMMatrixReadOnly(style.transform).d < 0;
+    return upsideDown ? Math.max(0, height - top) : top;
   };
   const pansDown = (touchAction) => /auto|manipulation|pan-y|pan-up/.test(touchAction);
   const post = (left, right, up, answered) => {
@@ -80,11 +83,9 @@ object TouchScrollers {
     for (let node = start; node && node.nodeType === 1 && node !== root; node = parentAcrossShadow(node)) {
       const style = getComputedStyle(node);
       if (!foundScroller && !pansDown(style.touchAction)) up = true;
-      const height = node.scrollHeight - node.clientHeight;
-      if (height > 1 && scrolls(style.overflowY)) {
+      if (node.scrollHeight - node.clientHeight > 1 && scrolls(style.overflowY)) {
         foundScroller = true;
-        const reversed = style.flexDirection === "column-reverse" && style.display.includes("flex");
-        if (node.scrollTop + (reversed ? height : 0) > 1 || style.overscrollBehaviorY !== "auto") up = true;
+        if (above(node, style) > 1 || style.overscrollBehaviorY !== "auto") up = true;
       }
       const room = node === document.documentElement || node === document.body ? 0 : node.scrollWidth - node.clientWidth;
       if (room > 1 && scrolls(style.overflowX)) {
@@ -123,7 +124,7 @@ object TouchScrollers {
     queued = null;
     if (!node || !node.isConnected) return;
     const seen = scrollers.get(node);
-    const top = Math.max(0, node.scrollTop);
+    const top = above(node, getComputedStyle(node));
     if (seen.top === top) return;
     seen.top = top;
     const atEnd = node.scrollHeight - node.clientHeight - top <= 2;

@@ -62,6 +62,7 @@ internal object PageDragDecision {
     const val CONFIRM_DP = 12f
     const val CONFIRM_MILLIS = 80L
     const val REPORT_WAIT_MILLIS = 200L
+    const val PULL_WAIT_MILLIS = 1_000L
 
     fun settle(contentClaimed: Boolean, scrollerTakes: Boolean?, travelledPx: Float, millisSinceSlop: Long, density: Float): Settle = when {
         contentClaimed || scrollerTakes == true -> Settle.Yield
@@ -74,12 +75,10 @@ internal object PageDragDecision {
         if (direction == SwipeDirection.Back) it.canScrollLeft else it.canScrollRight
     }
 
-    /** A page that reports but has not for this touch is busy. It may still be about to scroll, so it is never reloaded by guess. */
-    fun settlePull(contentClaimed: Boolean, stillPulls: Boolean, report: TouchScrollers.Report?, pageReports: Boolean, millisSinceSlop: Long): Settle = when {
+    /** A page that has not answered may be busy and about to scroll. One that runs no scripts never answers, so the wait ends. */
+    fun settlePull(contentClaimed: Boolean, stillPulls: Boolean, report: TouchScrollers.Report?, millisSinceSlop: Long): Settle = when {
         contentClaimed || !stillPulls || report?.canScrollUp == true -> Settle.Yield
-        report?.answered == true -> Settle.Claim
-        report == null && pageReports -> Settle.Wait
-        millisSinceSlop >= REPORT_WAIT_MILLIS -> Settle.Claim
+        report?.answered == true || millisSinceSlop >= PULL_WAIT_MILLIS -> Settle.Claim
         else -> Settle.Wait
     }
 
@@ -309,7 +308,7 @@ internal class PageGestures(private val owner: ViewGroup, private val host: View
         val report = scrollerReport(current)
         val waited = event.eventTime - pendingAt
         val stillPulls = PullToRefreshRules.begins(event.x - downX, event.y - downY, canScrollUp = false)
-        when (PageDragDecision.settlePull(contentClaimed, stillPulls, report, TouchScrollers.everReported(current.view.value), waited)) {
+        when (PageDragDecision.settlePull(contentClaimed, stillPulls, report, waited)) {
             PageDragDecision.Settle.Wait -> return false
             PageDragDecision.Settle.Yield -> {
                 pending = null

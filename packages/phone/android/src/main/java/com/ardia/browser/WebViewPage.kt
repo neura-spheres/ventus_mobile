@@ -900,11 +900,7 @@ internal class WebViewPage(
                     data?.startsWith(TouchScrollers.INNER_SCROLL_PREFIX) == true -> {
                         if (isMainFrame) TouchScrollers.parseInnerScroll(data)?.let { innerScrolled(web, it) }
                     }
-                    else -> {
-                        val around = mutableScroll.value
-                        val surroundingScrolled = !isMainFrame && around.scroller != null && around.scroller != ROOT_SCROLLER && around.offset > 1
-                        TouchScrollers.report(web, data, SystemClock.uptimeMillis(), surroundingScrolled)
-                    }
+                    else -> touchReported(web, data, isMainFrame)
                 }
             }
         }
@@ -1620,6 +1616,12 @@ internal class WebViewPage(
         val current = mutableState.value
         if (atTop == current.isScrolledToTop && (direction == null || direction == current.scrollDirection)) return
         update { it.copy(isScrolledToTop = atTop, scrollDirection = direction ?: it.scrollDirection) }
+    }
+
+    internal fun touchReported(web: WebView, message: String?, isMainFrame: Boolean) {
+        val around = mutableScroll.value
+        val surroundingScrolled = !isMainFrame && around.scroller != ROOT_SCROLLER && around.offset > 1
+        TouchScrollers.report(web, message, SystemClock.uptimeMillis(), surroundingScrolled)
     }
 
     internal fun innerScrolled(web: WebView, scroll: TouchScrollers.InnerScroll) {
