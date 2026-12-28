@@ -38,6 +38,7 @@ class PopupRequest internal constructor(
     val isPrivate: Boolean,
     val openerId: String,
     internal val transport: Message,
+    internal val openerUrl: String? = null,
 ) {
     @Volatile
     internal var isClaimed = false
@@ -53,6 +54,9 @@ sealed interface PageEvent {
     data class LongPress(val target: PressTarget, val x: Float, val y: Float) : PageEvent
 
     data object CloseRequested : PageEvent
+
+    /** This page is a new window that turned out to be an ad. It should go away without a trace. */
+    data class PopupBlocked(val openerId: String) : PageEvent
 
     data class ProcessEnded(val outcome: PageProcessOutcome) : PageEvent
 

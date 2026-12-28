@@ -255,6 +255,10 @@ class DevelopmentWebViewEngine(
 
     override fun existing(id: String): Page? = roster.page(id)
 
+    internal fun popupBlocked(openerId: String) {
+        roster.page(openerId)?.countBlocked()
+    }
+
     private val mediaParking = PageMediaParking({ hostActivity() }, { pageSize })
 
     private val mediaSettle: Runnable = Runnable { mediaSettler.settle() }

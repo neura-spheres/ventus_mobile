@@ -141,6 +141,9 @@ class ContentBlocker(
         return engine.blocks(context)
     }
 
+    fun blocksPopup(popupUrl: String, openerUrl: String?, isPrivate: Boolean): Boolean =
+        blocks(popupUrl, openerUrl, isMainFrame = false, type = RequestType.POPUP, isPrivate = isPrivate)
+
     fun scriptsAtDocumentStart(pageUrl: String): List<String> = scriptsAtDocumentStart(pageUrl, isPrivate = false)
 
     fun scriptsAtDocumentStart(pageUrl: String, isPrivate: Boolean): List<String> {
@@ -293,6 +296,8 @@ class PageFilter internal constructor(
         if (blocked) counter?.add(1)
         return blocked
     }
+
+    fun blocksPopup(popupUrl: String, openerUrl: String?): Boolean = blocker.blocksPopup(popupUrl, openerUrl, isPrivate)
 
     fun scriptsAtDocumentStart(pageUrl: String): List<String> = blocker.scriptsAtDocumentStart(pageUrl, isPrivate)
 

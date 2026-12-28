@@ -158,6 +158,23 @@
         },
       });
     },
+    "no-window-open-if": (pattern = "", delay = "") => {
+      const blocksMatches = !pattern.startsWith("!");
+      const condition = toRegExp(blocksMatches ? pattern : pattern.slice(1));
+      const original = globalThis.open;
+      if (!condition || typeof original !== "function") return;
+      globalThis.open = new ProxyType(original, {
+        apply(fn, self, args) {
+          let text = "";
+          for (let i = 0; i < args.length; i++) text += (i ? " " : "") + args[i];
+          if (matches(condition, text) !== blocksMatches) return reflectApply(fn, self, args);
+          if (delay === "") return null;
+          // Sites whose rule has a delay check for a window that stays open.
+          const nothing = () => {};
+          return { closed: false, opener: null, location: { href: "about:blank" }, close: nothing, focus: nothing, blur: nothing, postMessage: nothing };
+        },
+      });
+    },
   };
 
   for (const [name, ...args] of chosen.values()) {

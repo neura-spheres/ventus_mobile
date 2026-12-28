@@ -185,6 +185,8 @@ internal class SwitchedPageFilter(
     override fun blocks(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, accept: String?): Boolean =
         isOn() && filter.blocks(requestUrl, pageUrl, isMainFrame, accept)
 
+    override fun blocksPopup(popupUrl: String, openerUrl: String?): Boolean = isOn() && filter.blocksPopup(popupUrl, openerUrl)
+
     override fun scriptsAtDocumentStart(pageUrl: String): List<String> = if (isOn()) filter.scriptsAtDocumentStart(pageUrl) else emptyList()
 
     override fun scriptsAtDocumentEnd(pageUrl: String): List<String> = if (isOn()) filter.scriptsAtDocumentEnd(pageUrl) else emptyList()

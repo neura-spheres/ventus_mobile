@@ -25,6 +25,9 @@ internal class NetworkRule(
         val type = context.type
         if (type == RequestType.UNKNOWN) {
             if (restrictsType && !isException) return false
+            if (typeMask and RequestType.SUBRESOURCES == 0) return false
+        } else if (type == RequestType.POPUP && typeMask and type.bit == 0) {
+            if (!coversPopups) return false
         } else if (typeMask and type.bit == 0) {
             return false
         }
@@ -46,6 +49,10 @@ internal class NetworkRule(
         }
         return true
     }
+
+    // An ad server blocked whole has no business opening a tab either. Trackers do: their own sites are ordinary links.
+    private val coversPopups: Boolean
+        get() = !restrictsType && (isException || (isHostOnly && party == Party.ANY && categoryBit != BlockingCategory.TRACKERS.bit))
 
     fun matchesAfterHost(context: RequestContext, hostEnd: Int): Boolean {
         if (isHostOnly) return true
