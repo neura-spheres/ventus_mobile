@@ -2,6 +2,11 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## 1.0.3 - 2026-12-30
+
+- Tap the palette at the top left to customize Home. Use the top-right button to switch to Incognito and back.
+- Incognito Home has a solid dark gray background and hides the wallpaper, recent history, bookmarks and reading list. Private searches also hide regular page suggestions and address completions.
+
 ## 1.0.2 - 2026-12-30
 
 - The search field now shows a magnifying glass in regular tabs and the Incognito icon only in private tabs. Tapping the icon no longer switches browsing modes.

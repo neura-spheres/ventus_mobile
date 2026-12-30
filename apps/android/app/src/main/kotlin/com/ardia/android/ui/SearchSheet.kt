@@ -100,8 +100,10 @@ import com.ardia.mobile.CancelToken
 import com.ardia.mobile.InputKind
 import com.ardia.mobile.RemoteSuggestions
 import com.ardia.mobile.SearchScopeInfo
+import com.ardia.mobile.SearchScopeKind
 import com.ardia.mobile.SettingKey
 import com.ardia.mobile.SuggestOptions
+import com.ardia.mobile.SuggestResult
 import com.ardia.mobile.Suggestion
 import com.ardia.mobile.TabOrigin
 import com.ardia.mobile.ViewPinnedTile
@@ -111,6 +113,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+
+// The shared index includes regular tabs, history and bookmarks, even for local-only queries.
+internal fun SuggestResult.forBrowsingMode(incognito: Boolean): SuggestResult =
+    if (incognito) SuggestResult(items.filterNot { it is Suggestion.Page }, "") else this
 
 internal data class SearchRows<T>(val query: String, val local: List<T>, val merged: List<T>? = null, val held: List<T> = emptyList()) {
     fun shown(text: String, incognito: Boolean): List<T> = when {
@@ -199,10 +205,12 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
     }
     val dismiss: () -> Unit = browser::cancelSearch
     BackHandler(enabled = !leaving, onBack = dismiss)
-    fun showLocal(query: String, items: List<Suggestion>, completion: String): Boolean {
+    fun showLocal(query: String, local: SuggestResult): Boolean {
+        val (items, completion) = local.forBrowsingMode(incognito)
         if (!address.complete(query, completion)) return false
         results = results?.followedBy(query, items) { it.rowKey() } ?: SearchRows(query, items)
         offered = runCatching { browser.store.omnibox.offeredSearchScope(query, address.completion) }.getOrNull()
+            ?.takeUnless { incognito && it.kind == SearchScopeKind.HISTORY }
         return true
     }
     fun warm(query: String) {
@@ -212,7 +220,7 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
             return
         }
         val local = runCatching { browser.store.omnibox.suggestWarm(query, options(browser, selected?.id, selected?.url, address.preventInline, noRemote)) }.getOrNull() ?: return
-        showLocal(query, local.items, local.completion)
+        showLocal(query, local)
     }
     fun enterScope(next: SearchScopeInfo, from: TextFieldValue = address.field) {
         searchScope = next
@@ -241,7 +249,7 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
                         browser.store.omnibox.suggestWarm(query, options(browser, selected?.id, selected?.url, address.preventInline, noRemote))
                     }.getOrNull()
                 } ?: browser.store.suggest(query, options(browser, selected?.id, selected?.url, address.preventInline, noRemote), token)
-                if (!showLocal(query, local.items, local.completion)) return@LaunchedEffect
+                if (!showLocal(query, local)) return@LaunchedEffect
             }
             if (!incognito) {
                 delay(REMOTE_SUGGESTION_PAUSE_MS)
@@ -347,6 +355,7 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
                                 if (next.text != address.field.text && searchScope == null) {
                                     val keyword = SearchScopeRules.keywordBeforeSpace(address.typed, address.typedIn(next))
                                     val keywordScope = keyword?.let { runCatching { browser.store.omnibox.keywordSearchScope(it) }.getOrNull() }
+                                        ?.takeUnless { incognito && it.kind == SearchScopeKind.HISTORY }
                                     if (keywordScope != null) {
                                         enterScope(keywordScope, next)
                                         return@AddressField

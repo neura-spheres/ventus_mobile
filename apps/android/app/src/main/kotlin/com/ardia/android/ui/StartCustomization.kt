@@ -30,15 +30,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ardia.android.browse.Browser
 import com.ardia.android.core.CoreStore
 import com.ardia.android.browse.LibrarySection
 import com.ardia.android.theme.MaterialType
-import com.ardia.design.ArdiaSymbols
 import com.ardia.design.Corners
 import com.ardia.design.ProfileLook
 import com.ardia.design.Spacing
@@ -312,22 +309,6 @@ private fun ShelfTile(link: StartLink, plate: Color, ink: Color, onOpen: () -> U
         Favicon(null, link.url, StartShelfLayout.favicon)
         Text(link.title.ifBlank { shownHost(link.url) }, style = MaterialType.bodyMedium, color = ink, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         Text(shownHost(link.url), style = MaterialType.labelSmall, color = ink.copy(alpha = SECONDARY_INK), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-fun StartCustomizeButton(plate: Color, ink: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier
-            .startPane(Corners.pill, plate)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Customize Home Screen" }
-            .padding(horizontal = Spacing.small, vertical = Spacing.tight),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.hairline),
-    ) {
-        Symbol(ArdiaSymbols.paintpaletteFill, size = Bar.pillIcon, tint = ink)
-        Text("Customize", style = MaterialType.labelLarge, color = ink)
     }
 }
 

@@ -4,12 +4,24 @@ import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.geometry.Rect
 import com.ardia.android.browse.SearchOrigin
+import com.ardia.mobile.SuggestResult
+import com.ardia.mobile.Suggestion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchMorphTest {
+    @Test
+    fun privateSearchDropsRegularPagesAndCompletionsButKeepsTypedSearch() {
+        val visit = Suggestion.Page("visit", "https://example.org", "Visited", null, null, false, true)
+        val bookmark = visit.copy(key = "saved", bookmarked = true, visited = false)
+        val search = Suggestion.Search("query", "ex", "https://example.com/?q=ex", "Search", false, false)
+        val local = SuggestResult(listOf(visit, bookmark, search), "ample.org")
+        assertEquals(SuggestResult(listOf(search), ""), local.forBrowsingMode(true))
+        assertEquals(local, local.forBrowsingMode(false))
+    }
+
     private val panel = Rect(0f, 900f, 1080f, 2400f)
     private val pill = Rect(200f, 2200f, 880f, 2296f)
 

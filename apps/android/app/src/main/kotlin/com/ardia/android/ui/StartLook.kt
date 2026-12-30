@@ -30,7 +30,7 @@ object StartLayout {
     val circleGlyph = 19.2.dp
     val plusGlyph = 22.4.dp
     val dragReach = 180.dp
-    val customizeRoom = 48.dp
+    val customizeRoom = control + 16.dp
     val lyingHeight = 480.dp
     const val DRAG_FOLLOW = 0.72f
     const val DRAG_TILT = 10f

@@ -126,7 +126,6 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
     }
     val reduceMotion = LocalReduceMotion.current
     val searching = search != null
-    val hasTabs = if (incognito) snapshot.privates.isNotEmpty() else snapshot.open.any { !it.isPrivate }
     var spacesOpen by rememberSaveable { mutableStateOf(false) }
     val spacesRequested by browser.syncedSpacesRequested.collectAsState()
     val showsOwnScreen = spacesRequested || spacesOpen
@@ -143,7 +142,7 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
     }
     val lookOf = { space: ViewProfile? -> backdropLook ?: space?.let { spaceLook(colorChoice, it) } ?: appLook }
     val leading = when {
-        hasTabs -> StartLeading(ArdiaSymbols.squareStack, "Tabs", browser::showDeck)
+        incognito || snapshot.open.any { !it.isPrivate } -> StartLeading(ArdiaSymbols.squareStack, "Tabs", browser::showDeck)
         syncState?.isEnabled == true -> StartLeading(ArdiaSymbols.laptopcomputer, "Spaces") { spacesOpen = true }
         else -> StartLeading(ArdiaSymbols.archivebox, "Archive", browser::openArchive)
     }
@@ -152,7 +151,7 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
         val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val barCenter = StartLayout.barCenterFromBottom(navigationInset)
         val barTop = maxHeight - barCenter - StartLayout.control / 2
-        val paged = spaces.size > 1
+        val paged = !incognito && spaces.size > 1
         val pager = rememberPagerState(initialPage = spaces.indexOfFirst { it.syncId == shownSpace?.syncId }.coerceAtLeast(0)) { spaces.size }
         val currentSpace = if (paged) spaces.getOrNull(pager.currentPage) else shownSpace
         val stops = gradientOf(lookOf(currentSpace), themeOf(currentSpace))
@@ -161,7 +160,9 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
             val tomorrow = Wallpapers.photo(startPreferences.wallpaper, now.toLocalDate().plusDays(1)).takeIf { it != photo }
             WallpaperBackdrop(photo, tomorrow, Modifier.glassSource(glass), fallback = themed)
         }
-        if (paged) {
+        if (incognito) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF202124)))
+        } else if (paged) {
             SpacePager(browser, spaces, shownSpace, pager, searching) { space ->
                 if (photo == null) StartBackdrop(gradientOf(lookOf(space), themeOf(space)), themeOf(space), if (washed) lookOf(space) else null, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize())
             }
@@ -207,7 +208,7 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
                 val belowStatus = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = StartLayout.customizeRoom)
                 if (lying) {
                     Row(Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), verticalAlignment = Alignment.CenterVertically) {
-                        head(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars))
+                        head(Modifier.weight(1f).fillMaxHeight().then(belowStatus))
                         shelf(Modifier.weight(1f).then(belowStatus).padding(vertical = Spacing.small))
                     }
                 } else {
@@ -216,19 +217,28 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
                 }
             }
         }
-        if (!incognito) {
-            StartCustomizeButton(
-                plate,
-                ink,
-                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(Spacing.page).hiddenWhile(obscured).graphicsLayer { alpha = 1f - searchProgress.value },
-            ) {
-                if (!obscured) {
+        Row(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = Spacing.page, vertical = 8.dp)
+                .hiddenWhile(obscured).graphicsLayer { alpha = 1f - searchProgress.value },
+            horizontalArrangement = if (incognito) Arrangement.End else Arrangement.SpaceBetween,
+        ) {
+            if (!incognito) {
+                StartCircle(ArdiaSymbols.paintpaletteFill, "Customize Home Screen", plate, ink, enabled = !obscured) {
                     SettingsNav.request(SettingsPane.HomeScreen)
                     browser.openSettings()
                 }
             }
+            StartCircle(
+                if (incognito) ArdiaSymbols.house else ArdiaSymbols.eyes,
+                if (incognito) "Return to Regular Browsing" else "Switch to Incognito",
+                plate, ink, enabled = !obscured,
+            ) {
+                browser.setIncognito(!incognito)
+            }
         }
-        if (paged && !incognito) {
+        if (paged) {
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -255,7 +265,7 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
             plate = plate,
             ink = ink,
             incognito = incognito,
-            canReopen = snapshot.canReopen,
+            canReopen = !incognito && snapshot.canReopen,
             searching = obscured,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
