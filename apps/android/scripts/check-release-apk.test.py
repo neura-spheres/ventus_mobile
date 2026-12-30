@@ -300,6 +300,15 @@ def encode_node(tag, attrs=(), children=()):
 
 
 class PlayBundleRules(unittest.TestCase):
+    def test_optional_voice_engine_must_be_complete_when_present(self):
+        abis = ["arm64-v8a", "x86_64"]
+        libs = {f"base/lib/{abi}/libptts_ffi.so" for abi in abis}
+        notices = {"base/assets/phonon/THIRD_PARTY_NOTICES.txt"}
+        self.assertTrue(checker.bundle_engine_check(set(), abis)[-1])
+        self.assertTrue(checker.bundle_engine_check(libs | notices, abis)[-1])
+        for partial in (libs, notices, notices | {"base/lib/arm64-v8a/libptts_ffi.so"}):
+            self.assertFalse(checker.bundle_engine_check(partial, abis)[-1])
+
     def test_proto_manifest_decodes_for_play_aab(self):
         web_filter = encode_node("intent-filter", children=(
             encode_node("action", (encode_attr("name", "android.intent.action.VIEW"),)),

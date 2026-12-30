@@ -395,6 +395,15 @@ def plain(fingerprint):
     return fingerprint.replace(":", "").replace(" ", "").lower()
 
 
+def bundle_engine_check(entries, abis):
+    if not any(name.endswith("/libptts_ffi.so") or name.startswith("base/assets/phonon/") for name in entries):
+        return ("Talk to Me's engine", "left out", "left out", True)
+    missing = [f"missing libptts_ffi.so for {abi}" for abi in abis if f"base/lib/{abi}/libptts_ffi.so" not in entries]
+    if "base/assets/phonon/THIRD_PARTY_NOTICES.txt" not in entries:
+        missing.append("missing THIRD_PARTY_NOTICES.txt")
+    return ("Talk to Me's engine problems", ", ".join(missing) or "none", "none", not missing)
+
+
 def main():
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("apk")
@@ -433,11 +442,7 @@ def main():
         kept = dex_constructors(options.apk, tools / "dexdump", is_aab=True)
         results += registrar_checks(manifest, kept) + work_manager_checks(manifest, kept)
         results += native_checks(options.apk, abis, is_aab=True)
-        missing_phonon = [abi for abi in abis if f"base/lib/{abi}/libptts_ffi.so" not in entries]
-        has_notices = "base/assets/phonon/THIRD_PARTY_NOTICES.txt" in entries
-        phonon_ok = not missing_phonon and has_notices
-        phonon_status = "none" if phonon_ok else ", ".join(([f"missing libptts_ffi.so for {abi}" for abi in missing_phonon] + ([] if has_notices else ["missing THIRD_PARTY_NOTICES.txt"])))
-        results.append(("Talk to Me's engine problems", phonon_status, "none", phonon_ok))
+        results.append(bundle_engine_check(entries, abis))
         results.append(("the commit stamp", proto_strings.get("ardia_build_commit"), options.commit, proto_strings.get("ardia_build_commit") == options.commit))
         results.append(("the release version stamp", proto_strings.get("ardia_release_version"), options.version, proto_strings.get("ardia_release_version") == options.version))
     else:
