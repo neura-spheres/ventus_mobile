@@ -2,7 +2,9 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
-## Unreleased
+## 1.0.2 - 2026-12-30
+
+- The search field now shows a magnifying glass in regular tabs and the Incognito icon only in private tabs. Tapping the icon no longer switches browsing modes.
 
 - Fixed ads that open in a new tab. The blocker now uses the popup rules in its filter lists, which it used to skip. A tab that turns out to be an ad closes by itself, also after a redirect, and the ad stays out of History and Archive.
 - Fixed pull to refresh starting while you scroll a website. Chats, embedded pages, maps, sliders and slow pages now keep the drag, and a website that turns pull to refresh off is respected.

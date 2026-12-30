@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,7 +62,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -73,7 +71,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -156,7 +153,6 @@ private const val REMOTE_SUGGESTION_PAUSE_MS = 160L
 fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<Float, *>, leaving: Boolean, onGone: () -> Unit, onVoiceSearch: () -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val incognito by browser.incognito.collectAsState()
     val snapshot by browser.snapshot.collectAsState()
     val selected by browser.selectedTab.collectAsState()
@@ -330,14 +326,17 @@ fun SearchSheet(browser: Browser, session: SearchSession, progress: Animatable<F
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
-                        onClick = {
-                            if (!incognito) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            browser.toggleSearchIncognito()
+                    Box(
+                        modifier = Modifier.size(44.dp, Bar.touchTarget).semantics {
+                            if (incognito) contentDescription = "Incognito, On"
                         },
-                        modifier = Modifier.size(44.dp, Bar.touchTarget).semantics { contentDescription = if (incognito) "Incognito, On" else "Incognito, Off" },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Symbol(ArdiaSymbols.eyes, size = Bar.icon, tint = if (incognito) scheme.primary else scheme.onSurfaceVariant)
+                        Symbol(
+                            if (incognito) ArdiaSymbols.eyes else ArdiaSymbols.magnifyingglass,
+                            size = Bar.icon,
+                            tint = if (incognito) scheme.primary else scheme.onSurfaceVariant,
+                        )
                     }
                     searchScope?.let { SearchScopePill(it, onExit = ::leaveScope) }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {

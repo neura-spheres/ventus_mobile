@@ -504,10 +504,6 @@ class Browser(
         searchState.value = null
     }
 
-    fun toggleSearchIncognito() {
-        setIncognito(!incognito.value)
-    }
-
     fun submit(text: String): Boolean {
         val typed = text.trim()
         if (typed.isEmpty()) return false
