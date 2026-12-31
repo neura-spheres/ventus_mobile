@@ -16,7 +16,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PageLaunchGateTest {
-    private class GatedFilter(initiallyReady: Boolean = false) : PageFilter {
+    private class GatedFilter(initiallyReady: Boolean = false, override val waitForLocalRules: Boolean = false) : PageFilter {
         private val ready = CompletableDeferred<Unit>().also { if (initiallyReady) it.complete(Unit) }
         var awaitCalls = 0
 
@@ -76,6 +76,23 @@ class PageLaunchGateTest {
             filter.markReady()
             runCurrent()
             assertFalse(gate.isWaiting)
+            assertEquals(1, proceeds)
+        } finally {
+            gate.close()
+        }
+    }
+
+    @Test
+    fun localRulesHoldColdNavigationAcrossTimeouts() = runTest {
+        val gate = PageLaunchGate(StandardTestDispatcher(testScheduler))
+        val filter = GatedFilter(waitForLocalRules = true)
+        try {
+            var proceeds = 0
+            gate.begin(filter) { proceeds++ }
+            advanceTimeBy(12_500L)
+            assertEquals(0, proceeds)
+            filter.markReady()
+            runCurrent()
             assertEquals(1, proceeds)
         } finally {
             gate.close()

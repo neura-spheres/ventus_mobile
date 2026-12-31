@@ -25,6 +25,7 @@
 uniffi::setup_scaffolding!("ardia_mobile");
 
 mod appearance;
+mod brave;
 mod browsing;
 mod cancel;
 mod capabilities;

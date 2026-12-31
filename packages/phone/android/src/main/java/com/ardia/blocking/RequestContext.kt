@@ -30,7 +30,7 @@ internal class RequestContext {
     var regexRulesSkipped = 0L
     val regexScratch = RegexScratch()
 
-    fun loadRequest(url: String): Boolean {
+    fun loadRequest(url: String, tokenizeUrl: Boolean = true): Boolean {
         val count = url.length
         if (raw.size < count) {
             raw = CharArray(count + count / 2)
@@ -57,7 +57,7 @@ internal class RequestContext {
             return false
         }
         hostSuffixCount = suffixes(target, hostStart, hostEnd, hostSuffixHashes, hostSuffixStarts)
-        tokenize()
+        if (tokenizeUrl) tokenize()
         return true
     }
 

@@ -119,7 +119,9 @@ tapad.com adsymptotic.com agkn.com rfihub.com mookie1.com pippio.com intentiq.co
     }
 
     fun sources(): List<EngineSource> = BlockingCategory.entries.map { category ->
-        EngineSource(FilterParser.parse(list(category), "seed-${category.rawValue}"), category)
+        val text = list(category)
+        val network = if (category == BlockingCategory.COOKIE_BANNERS) "" else text
+        EngineSource(FilterParser.parse(text, "seed-${category.rawValue}"), category, seedNetwork = network)
     }
 
     private fun words(text: String): List<String> = text.split(' ', '\n', '\t').filter { it.isNotEmpty() }

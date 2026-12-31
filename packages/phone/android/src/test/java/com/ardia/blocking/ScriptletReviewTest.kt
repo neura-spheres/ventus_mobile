@@ -19,7 +19,7 @@ class ScriptletReviewTest {
     fun aDocumentExceptionInsideABlockThatDoesNotHoldLeavesTheScriptletOn() {
         val list = FilterParser.parse("!#if env_firefox\n@@||example.com^\$document\n!#endif\n$rule", "ublock-filters")
         assertEquals(1, list.scriptlets.bodies("example.com").size)
-        assertEquals(listOf("example.com"), list.documentAllows)
+        assertTrue(list.documentAllows.isEmpty())
     }
 
     @Test

@@ -91,8 +91,9 @@ class ParsedFilterList internal constructor(
     internal val textChars: Long = 0,
     internal val scriptlets: ScriptletTable = ScriptletTable(),
     internal val regexOverBudget: Set<String> = emptySet(),
+    internal val nativeRules: String? = null,
 ) {
-    val networkRuleCount: Int get() = network.size
+    val networkRuleCount: Int get() = network.size + (nativeRules?.count { it == '\n' } ?: 0)
     val cosmeticRuleCount: Int get() = cosmetic.size
 
     companion object {
@@ -126,8 +127,8 @@ object FilterParser {
     private const val MAX_PATTERN_LENGTH = 2_048
     private val defaultBudget = ListBudget()
 
-    fun parse(text: String, id: String, maxRules: Int = defaultBudget.maxRulesPerList, maxChars: Long = defaultBudget.maxCharsPerList): ParsedFilterList {
-        val builder = ListBuilder(id, maxRules, maxChars)
+    fun parse(text: String, id: String, maxRules: Int = defaultBudget.maxRulesPerList, maxChars: Long = defaultBudget.maxCharsPerList, compiler: NetworkCompiler? = null): ParsedFilterList {
+        val builder = ListBuilder(id, maxRules, maxChars, compiler)
         var start = 0
         val length = text.length
         while (start <= length) {
@@ -139,8 +140,8 @@ object FilterParser {
         return builder.build()
     }
 
-    fun parse(reader: java.io.BufferedReader, id: String, maxRules: Int = defaultBudget.maxRulesPerList, maxChars: Long = defaultBudget.maxCharsPerList): ParsedFilterList {
-        val builder = ListBuilder(id, maxRules, maxChars)
+    fun parse(reader: java.io.BufferedReader, id: String, maxRules: Int = defaultBudget.maxRulesPerList, maxChars: Long = defaultBudget.maxCharsPerList, compiler: NetworkCompiler? = null): ParsedFilterList {
+        val builder = ListBuilder(id, maxRules, maxChars, compiler)
         while (true) {
             val line = reader.readLine() ?: break
             builder.line(line, 0, line.length)
@@ -148,7 +149,41 @@ object FilterParser {
         return builder.build()
     }
 
-    private class ListBuilder(val id: String, val maxRules: Int, val maxChars: Long) {
+    internal fun regexPattern(rule: String): String? {
+        val start = if (rule.startsWith("@@")) 2 else 0
+        if (!rule.startsWith("/", start)) return null
+        val end = if (rule.endsWith('/')) rule.lastIndex else rule.lastIndexOf("/$")
+        return if (end > start + 1) rule.substring(start + 1, end) else null
+    }
+
+    private class ListBuilder(val id: String, val maxRules: Int, val maxChars: Long, val compiler: NetworkCompiler?) {
+        private val native = compiler?.let { StringBuilder() }
+        private var candidates = 0
+
+        private fun candidate(rule: String) {
+            // Run Ventus's list safety checks once at ingestion. Matching stays in Rust.
+            val pattern = regexPattern(rule)
+            if (pattern != null) {
+                when (ListRegex.check(pattern, rule.contains("match-case", ignoreCase = true))) {
+                    ListRegex.Checked.OverBudget -> {
+                        if (regexOverBudget.add(rule)) spend(rule.length)
+                        return skip(SkipReason.REGEX_OVER_BUDGET)
+                    }
+                    ListRegex.Checked.Unsupported -> return skip(SkipReason.UNSUPPORTED_REGEX)
+                    is ListRegex.Checked.Ready -> Unit
+                }
+                if (Tokens.regexCandidates(pattern).isEmpty() && ++unindexedRegex > ListRegex.MAX_UNINDEXED_PER_LIST) {
+                    return skip(SkipReason.UNINDEXED_REGEX)
+                }
+            } else if (rule.startsWith('*') || rule.startsWith('$')) {
+                val parsed = parseNetwork(rule)
+                if (parsed is NetworkParse.Skip && parsed.reason == SkipReason.TOO_BROAD) return skip(parsed.reason)
+            }
+            spend(rule.length)
+            native?.appendLine(rule)
+            candidates++
+        }
+
         var converted = 0
         var skipped = 0
         var units = 0
@@ -189,6 +224,7 @@ object FilterParser {
             var first = start
             while (first < end && text[first].isWhitespace()) first++
             if (text.startsWith("!#", first) && blocks.directive(text.substring(first, minOf(end, first + MAX_LINE_LENGTH)).trim(), isWhole = end - start <= MAX_LINE_LENGTH)) return
+            if (!blocks.applies) return
             if (end - start > MAX_LINE_LENGTH) {
                 if (text.substring(start, minOf(end, start + 64)).trim().let { it.isNotEmpty() && !it.startsWith("!") }) skip(SkipReason.UNSUPPORTED_PATTERN)
                 return
@@ -199,8 +235,12 @@ object FilterParser {
             if (line.startsWith("#") && !line.startsWith("##") && !line.startsWith("#@#") && !line.startsWith("#?#") && !line.startsWith("#$#")) return
             if (isIgnoredHostsLine(line)) return
             hostsFileDomain(line)?.let { host ->
-                converted++
                 val key = "||$host^"
+                if (native != null) {
+                    candidate(key)
+                    return
+                }
+                converted++
                 if (seenNetwork.add(key)) {
                     spend(key.length + host.length + 1)
                     network += NetworkFilter(
@@ -225,6 +265,15 @@ object FilterParser {
                             }
                         }
                     }
+                    return
+                }
+            }
+            // Keep WebView-specific page exemptions and cosmetic exceptions in Kotlin.
+            // Send the original network syntax to Brave, including options Kotlin doesn't know.
+            if (native != null) {
+                val exception = line.startsWith("@@") && line.contains('$')
+                if (!exception || parseNetwork(line) !is NetworkParse.HostAllow) {
+                    candidate(line)
                     return
                 }
             }
@@ -286,9 +335,22 @@ object FilterParser {
             return true
         }
 
-        fun build() = ParsedFilterList(
-            id, converted, skipped, network, cosmetic, badfilters, documentAllows, elemhideAllows, genericHideAllows, reasons, units, chars, scriptlets, regexOverBudget,
-        )
+        fun build(): ParsedFilterList {
+            val rules = compiler?.prepare(native.toString())
+            if (rules != null) {
+                val accepted = rules.count { it == '\n' }
+                converted += accepted
+                val rejected = candidates - accepted
+                if (rejected > 0) {
+                    skipped += rejected
+                    reasons[SkipReason.UNSUPPORTED_OPTION] = (reasons[SkipReason.UNSUPPORTED_OPTION] ?: 0) + rejected
+                }
+            }
+            return ParsedFilterList(
+                id, converted, skipped, network, cosmetic, badfilters, documentAllows, elemhideAllows, genericHideAllows,
+                reasons, units, chars, scriptlets, regexOverBudget, rules,
+            )
+        }
     }
 
     internal fun hostsFileDomain(line: String): String? {

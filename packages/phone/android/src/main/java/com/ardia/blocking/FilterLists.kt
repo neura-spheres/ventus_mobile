@@ -135,6 +135,7 @@ class FilterLists(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val workDispatcher: CoroutineDispatcher = BlockingWorker.dispatcher,
     val budget: ListBudget = ListBudget(),
+    val networkCompiler: NetworkCompiler? = null,
 ) {
     private val serial = Dispatchers.Default.limitedParallelism(1)
     private var selection: MutableSet<String>
@@ -286,7 +287,7 @@ class FilterLists(
         }
         val parsed = withContext(workDispatcher) {
             try {
-                FilterParser.parse(fetched.text, id, budget.maxRulesPerList, budget.maxCharsPerList)
+                FilterParser.parse(fetched.text, id, budget.maxRulesPerList, budget.maxCharsPerList, networkCompiler)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: FilterListTooLargeException) {
@@ -647,14 +648,15 @@ class FilterLists(
             val info = meta[id]
             val currentFingerprint = SourceFingerprint(size, modified, info?.etag, info?.lastModified, info?.generation ?: 0L)
             var fingerprint: SourceFingerprint? = null
-            var list = if (limit.maxRulesPerList > 0) CompiledListFile.read(compiledFile(id), id, size, modified, limit) else null
+            var list = if (limit.maxRulesPerList > 0) CompiledListFile.read(compiledFile(id), id, size, modified, limit)
+                ?.takeIf { (it.nativeRules != null) == (networkCompiler != null) } else null
             if (list != null) {
                 reused++
                 fingerprint = currentFingerprint
             } else {
                 list = try {
                     if (limit.maxRulesPerList <= 0) throw FilterListTooLargeException(id)
-                    val parsed = source.bufferedReader(Charsets.UTF_8).use { FilterParser.parse(it, id, limit.maxRulesPerList, limit.maxCharsPerList) }
+                    val parsed = source.bufferedReader(Charsets.UTF_8).use { FilterParser.parse(it, id, limit.maxRulesPerList, limit.maxCharsPerList, networkCompiler) }
                     parsedCount++
                     runCatching { CompiledListFile.write(compiledFile(id), parsed, size, modified) }
                     fingerprint = currentFingerprint
@@ -685,7 +687,7 @@ class FilterLists(
     }
 
     private fun parseMine(text: String): ParsedFilterList? = try {
-        FilterParser.parse(text, MY_FILTERS_ID, budget.maxRulesPerList, budget.maxCharsPerList)
+        FilterParser.parse(text, MY_FILTERS_ID, budget.maxRulesPerList, budget.maxCharsPerList, networkCompiler)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: FilterListTooLargeException) {
@@ -791,6 +793,7 @@ class FilterLists(
         val defaults = catalog.defaultSelection(languages, isMobile)
         val catalogLists = catalog.lists.map { entry ->
             val saved = record.lists[entry.id]
+            val active = loaded[entry.id]
             FilterListInfo(
                 id = entry.id,
                 title = entry.title,
@@ -802,14 +805,15 @@ class FilterLists(
                 isEnabled = entry.id in selection,
                 isDefault = entry.id in defaults,
                 isCustom = false,
-                ruleCount = saved?.ruleCount ?: 0,
-                skippedCount = saved?.skipped ?: 0,
+                ruleCount = active?.convertedLines ?: saved?.ruleCount ?: 0,
+                skippedCount = active?.skippedLines ?: saved?.skipped ?: 0,
                 updatedAt = saved?.downloadedAt,
                 state = states[entry.id] ?: FilterListState.Ready,
             )
         }
         val customLists = custom.map { list ->
             val saved = record.lists[list.id]
+            val active = loaded[list.id]
             FilterListInfo(
                 id = list.id,
                 title = list.title,
@@ -821,8 +825,8 @@ class FilterLists(
                 isEnabled = list.id in selection,
                 isDefault = false,
                 isCustom = true,
-                ruleCount = saved?.ruleCount ?: 0,
-                skippedCount = saved?.skipped ?: 0,
+                ruleCount = active?.convertedLines ?: saved?.ruleCount ?: 0,
+                skippedCount = active?.skippedLines ?: saved?.skipped ?: 0,
                 updatedAt = saved?.downloadedAt,
                 state = states[list.id] ?: FilterListState.Ready,
             )

@@ -13,6 +13,7 @@ internal enum class Scene(val low: Color, val far: Color, val near: Color, val s
 
 /** What the scenes darken toward in dark mode. */
 internal val SceneNight = Color(0xFF070B1C)
+internal val IncognitoBackdrop = Color(0xFF202124)
 
 internal object KiteColors {
     val violet = Color(0xFF8A2BF5)

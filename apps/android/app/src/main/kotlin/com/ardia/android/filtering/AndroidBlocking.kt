@@ -11,6 +11,7 @@ import com.ardia.blocking.ContentBlocker
 import com.ardia.blocking.ContentBlockerState
 import com.ardia.blocking.FilterLists
 import com.ardia.blocking.HttpFilterListDownloader
+import com.ardia.blocking.NetworkAction
 import com.ardia.browser.DevelopmentWebViewEngine
 import com.ardia.browser.PageFilter
 import com.ardia.mobile.SettingKey
@@ -49,7 +50,8 @@ class AndroidBlocking(context: Context, private val store: CoreStore, private va
     private val enabledState = MutableStateFlow(enabledIn(store.settingValues.value))
 
     val settings = BlockingSettings(backing)
-    val lists = FilterLists(File(File(app.cacheDir, FOLDER), "Filters"), backing, HttpFilterListDownloader())
+    private val filterDir = File(File(app.cacheDir, FOLDER), "Filters")
+    val lists = FilterLists(filterDir, backing, HttpFilterListDownloader(), networkCompiler = BraveCompiler(filterDir))
     val blocker = ContentBlocker(settings, lists)
 
     val overview: StateFlow<BlockingOverview> = combine(enabledState, settings.state, lists.state, blocker.state) { _, _, _, _ -> describe() }
@@ -179,11 +181,15 @@ internal class SwitchedPageFilter(
     private val isOn: () -> Boolean,
 ) : PageFilter {
     override val isReady: Boolean get() = !isOn() || filter.isReady
+    override val waitForLocalRules: Boolean get() = isOn()
 
     override suspend fun awaitReady(timeoutMs: Long): Boolean = if (!isOn()) true else filter.awaitReady(timeoutMs)
 
     override fun blocks(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, accept: String?): Boolean =
         isOn() && filter.blocks(requestUrl, pageUrl, isMainFrame, accept)
+
+    override fun decide(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, accept: String?, method: String): NetworkAction =
+        if (isOn()) filter.decide(requestUrl, pageUrl, isMainFrame, accept, method) else NetworkAction.ALLOW
 
     override fun blocksPopup(popupUrl: String, openerUrl: String?): Boolean = isOn() && filter.blocksPopup(popupUrl, openerUrl)
 

@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ardia.android.browse.Browser
 import com.ardia.android.browse.SearchOrigin
+import com.ardia.android.theme.IncognitoBackdrop
 import com.ardia.android.theme.LocalAppDark
 import com.ardia.android.theme.LocalMaterialDesign
 import com.ardia.android.theme.LocalShownTheme
@@ -161,7 +162,7 @@ fun StartScreen(browser: Browser, searchProgress: State<Float>) {
             WallpaperBackdrop(photo, tomorrow, Modifier.glassSource(glass), fallback = themed)
         }
         if (incognito) {
-            Box(Modifier.fillMaxSize().background(Color(0xFF202124)))
+            Box(Modifier.fillMaxSize().background(IncognitoBackdrop))
         } else if (paged) {
             SpacePager(browser, spaces, shownSpace, pager, searching) { space ->
                 if (photo == null) StartBackdrop(gradientOf(lookOf(space), themeOf(space)), themeOf(space), if (washed) lookOf(space) else null, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize())

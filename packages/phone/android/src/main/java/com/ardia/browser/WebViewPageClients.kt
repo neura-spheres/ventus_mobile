@@ -19,6 +19,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.ardia.blocking.NetworkAction
 import java.io.ByteArrayInputStream
 
 internal class WebViewPageClient(private val page: WebViewPage) : WebViewClient() {
@@ -59,14 +60,14 @@ internal class WebViewPageClient(private val page: WebViewPage) : WebViewClient(
         val requestUrl = uri.toString()
         if (isMainFrame && page.blocksAsPopup(requestUrl)) return blockedResponse()
         val filter = page.engine.filterFor(page.isPrivate) ?: return null
-        val blocked = try {
-            filter.blocks(requestUrl, if (isMainFrame) requestUrl else page.filterPageUrl, isMainFrame, request.requestHeaders?.get("Accept"))
+        val action = try {
+            filter.decide(requestUrl, if (isMainFrame) requestUrl else page.filterPageUrl, isMainFrame, request.requestHeaders?.get("Accept"), request.method.orEmpty())
         } catch (error: RuntimeException) {
-            false
+            NetworkAction.ALLOW
         }
-        if (!blocked) return null
+        if (action == NetworkAction.ALLOW) return null
         page.countBlocked()
-        return blockedResponse()
+        return if (isMainFrame) blockedResponse() else replacementResponse(action) ?: blockedResponse()
     }
 
     private fun blockedResponse() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -296,4 +297,16 @@ internal class WebViewPageChromeClient(private val page: WebViewPage) : WebChrom
     private fun frameHost(url: String?): String = url?.let(BrowserUrl::rawHost).orEmpty()
 
     private fun originHost(origin: String): String = BrowserUrl.rawHost(origin) ?: origin
+}
+
+internal fun replacementResponse(action: NetworkAction): WebResourceResponse? {
+    val (mime, bytes) = when (action) {
+        NetworkAction.SCRIPT -> "application/javascript" to byteArrayOf(59)
+        NetworkAction.CSS -> "text/css" to byteArrayOf()
+        NetworkAction.EMPTY -> "text/plain" to byteArrayOf()
+        NetworkAction.GIF -> "image/gif" to android.util.Base64.decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", 0)
+        else -> return null
+    }
+    return WebResourceResponse(mime, if (action == NetworkAction.GIF) null else "utf-8", 200, "OK",
+        mapOf("Cache-Control" to "no-store", "Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(bytes))
 }

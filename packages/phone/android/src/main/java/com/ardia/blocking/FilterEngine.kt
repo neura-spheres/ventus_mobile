@@ -2,7 +2,12 @@ package com.ardia.blocking
 
 import java.util.concurrent.atomic.AtomicReferenceArray
 
-class EngineSource(val list: ParsedFilterList, val category: BlockingCategory?, val isOwner: Boolean = false) {
+class EngineSource(
+    val list: ParsedFilterList,
+    val category: BlockingCategory?,
+    val isOwner: Boolean = false,
+    internal val seedNetwork: String? = null,
+) {
     internal val categoryBit: Int get() = category?.bit ?: BlockingSettings.OWNER_BIT
 }
 
@@ -47,6 +52,7 @@ class FilterEngine internal constructor(
     private val regexRulesOverCap: Int = 0,
     private val scriptletSources: List<Pair<Int, ScriptletTable>> = emptyList(),
     private val regexRulesOverBudget: Int = 0,
+    internal val native: NetworkDecider? = null,
 ) {
     private val scriptletsByMask = AtomicReferenceArray<Scriptlets>(32)
 
@@ -61,6 +67,18 @@ class FilterEngine internal constructor(
             regexRulesOverCap = regexRulesOverCap,
             regexRulesOverBudget = regexRulesOverBudget,
         )
+
+    // Owned by one immutable rule set, so refreshes also invalidate all decisions.
+    private val decisions = native?.let { RecentDecisions() }
+
+    internal fun decide(context: RequestContext, url: String, page: String?, method: String, isPrivate: Boolean): NetworkAction {
+        val matcher = native ?: return if (blocks(context)) NetworkAction.BLOCK else NetworkAction.ALLOW
+        if (context.pageKnown && documentAllows.containsAny(context.pageSuffixHashes, context.pageSuffixCount)) return NetworkAction.ALLOW
+        if (!isPrivate && method == "GET" && context.pageKnown && page != null && decisions != null) {
+            return decisions.decide(matcher, url, page, context.type, context.categoryMask)
+        }
+        return matcher.decide(url, page.orEmpty(), context.type, method, context.categoryMask)
+    }
 
     internal fun blocks(context: RequestContext): Boolean {
         if (context.pageKnown && documentAllows.containsAny(context.pageSuffixHashes, context.pageSuffixCount)) return false
@@ -97,7 +115,36 @@ class FilterEngine internal constructor(
     }
 
     companion object {
-        fun build(sources: List<EngineSource>): FilterEngine {
+        fun build(sources: List<EngineSource>): FilterEngine = build(sources, null)
+
+        internal fun build(sources: List<EngineSource>, compiler: NetworkCompiler?): FilterEngine {
+            var unindexedRegex = 0
+            var overCap = 0
+            val native = compiler?.let {
+                fun group(category: BlockingCategory?): String = buildString {
+                    for (source in sources) {
+                        if (source.category != category) continue
+                        val rules = source.list.nativeRules ?: source.seedNetwork ?: error("Missing native rules")
+                        // Copy contiguous slices, avoiding one String allocation per ordinary rule.
+                        var from = 0
+                        var pos = 0
+                        while (pos < rules.length) {
+                            val end = rules.indexOf('\n', pos).let { if (it < 0) rules.length else it }
+                            if (rules[pos] == '/' || rules.startsWith("@@/", pos)) {
+                                val pattern = FilterParser.regexPattern(rules.substring(pos, end))
+                                if (pattern != null && Tokens.regexCandidates(pattern).isEmpty() && ++unindexedRegex > ListRegex.MAX_UNINDEXED_TOTAL) {
+                                    append(rules, from, pos)
+                                    from = minOf(end + 1, rules.length)
+                                    overCap++
+                                }
+                            }
+                            pos = end + 1
+                        }
+                        if (from < rules.length) append(rules, from, rules.length).append('\n')
+                    }
+                }
+                it.compile(group(BlockingCategory.ADS), group(BlockingCategory.TRACKERS), group(BlockingCategory.COOKIE_BANNERS), group(null))
+            }
             val badfilters = HashSet<String>()
             sources.forEach { badfilters += it.list.badfilters }
             val lists = RuleSet.Builder()
@@ -106,13 +153,11 @@ class FilterEngine internal constructor(
             val elemhideAllows = LongHashSet()
             val genericHideAllows = LongHashSet()
             val cosmetic = CosmeticIndex.Builder()
-            var unindexedRegex = 0
-            var overCap = 0
             val scriptlets = sources.filter { it.list.scriptlets.hasRules }.sortedBy { it.list.id }.map { it.categoryBit to it.list.scriptlets }
             for (source in sources) {
                 val target = if (source.isOwner) owner else lists
                 val bit = source.categoryBit
-                for (filter in source.list.network) {
+                if (native == null) for (filter in source.list.network) {
                     if (filter.key in badfilters) continue
                     if (ListRegex.isUnindexed(filter) && ++unindexedRegex > ListRegex.MAX_UNINDEXED_TOTAL) {
                         overCap++
@@ -126,7 +171,7 @@ class FilterEngine internal constructor(
                 for (filter in source.list.cosmetic) cosmetic.add(filter, bit, source.isOwner)
             }
             val overBudget = (lists.regexOverBudget + owner.regexOverBudget + sources.flatMap { it.list.regexOverBudget }).size
-            return FilterEngine(lists.build(), owner.build(), documentAllows, elemhideAllows, genericHideAllows, cosmetic.build(), overCap, scriptlets, overBudget)
+            return FilterEngine(lists.build(), owner.build(), documentAllows, elemhideAllows, genericHideAllows, cosmetic.build(), overCap, scriptlets, overBudget, native)
         }
     }
 }

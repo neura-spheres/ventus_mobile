@@ -15,7 +15,7 @@ import java.util.zip.CheckedOutputStream
 import kotlinx.coroutines.CancellationException
 
 internal object CompiledListFile {
-    const val FORMAT = 11
+    const val FORMAT = 12
     private const val MAGIC = 0x41524442
     private const val MAX_FILE_BYTES = 96L * 1024 * 1024
     private const val MAX_TEXT_BYTES = 1 shl 20
@@ -122,6 +122,13 @@ internal object CompiledListFile {
         out.writeIndices(scriptlets.hosts)
         out.writeIndices(scriptlets.exceptions)
         out.writeTexts(list.regexOverBudget.toList())
+        val raw = list.nativeRules
+        out.writeBoolean(raw != null)
+        if (raw != null) {
+            out.writeInt(list.ruleUnits)
+            out.writeLong(list.textChars)
+            out.writeText(raw)
+        }
     }
 
     private fun DataOutputStream.writeIndices(map: Map<String, List<Int>>) {
@@ -215,9 +222,24 @@ internal object CompiledListFile {
             if (!ScriptletTable.trusts(id) && !scriptlets.isEmpty) return null
             val regexOverBudget = texts().toSet()
             repeat(regexOverBudget.size) { spend() }
+            val nativeRules = if (byte() != 0) {
+                val savedUnits = count(budget.maxRulesPerList)
+                val savedChars = long()
+                val size = count(FilterLists.MAX_LIST_BYTES * 2)
+                take(size)
+                val bytes = ByteArray(size)
+                input.readFully(bytes)
+                val rules = String(bytes, Charsets.UTF_8)
+                val lines = rules.count { it == '\n' }
+                if (network.isNotEmpty() || savedUnits < units + lines || savedChars !in 0..budget.maxCharsPerList ||
+                    savedChars < rules.length - lines) return null
+                units = savedUnits
+                chars = savedChars
+                rules
+            } else null
             if (consumed != payloadBytes) return null
             return ParsedFilterList(
-                id, converted, skippedLines, network, cosmetic, badfilters, documentAllows, elemhideAllows, genericHideAllows, skipped, units, chars, scriptlets, regexOverBudget,
+                id, converted, skippedLines, network, cosmetic, badfilters, documentAllows, elemhideAllows, genericHideAllows, skipped, units, chars, scriptlets, regexOverBudget, nativeRules,
             )
         }
 

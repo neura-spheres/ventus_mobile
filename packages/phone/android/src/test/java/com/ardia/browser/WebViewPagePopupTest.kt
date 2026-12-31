@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.Message
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import com.ardia.blocking.NetworkAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -27,6 +28,24 @@ import org.robolectric.shadows.ShadowWebView
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class WebViewPagePopupTest {
+    @Test
+    fun localReplacementsAreInertAndUncached() {
+        assertNull(replacementResponse(NetworkAction.ALLOW))
+        assertNull(replacementResponse(NetworkAction.BLOCK))
+        for ((action, type) in mapOf(
+            NetworkAction.SCRIPT to "application/javascript", NetworkAction.CSS to "text/css",
+            NetworkAction.EMPTY to "text/plain", NetworkAction.GIF to "image/gif",
+        )) {
+            val response = requireNotNull(replacementResponse(action))
+            assertEquals(200, response.statusCode)
+            assertEquals(type, response.mimeType)
+            assertEquals("no-store", response.responseHeaders["Cache-Control"])
+            val data = response.data.readBytes()
+            if (action == NetworkAction.GIF) assertEquals("GIF89a", String(data, 0, 6))
+            else assertEquals(if (action == NetworkAction.SCRIPT) ";" else "", String(data))
+        }
+    }
+
     private lateinit var context: Context
     private lateinit var engine: DevelopmentWebViewEngine
     private val scope = CoroutineScope(Dispatchers.Unconfined)

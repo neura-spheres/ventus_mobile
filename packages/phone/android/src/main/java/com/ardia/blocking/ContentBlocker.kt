@@ -1,6 +1,9 @@
 package com.ardia.blocking
 
 import java.io.File
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,11 +39,12 @@ class ContentBlocker(
     private val onEngineInstalled: (() -> Unit)? = null,
     private val onRegexRulesOverBudget: ((Int) -> Unit)? = null,
     private val onEngineBuildFailed: (() -> Unit)? = null,
-    private val engineBuilder: (List<EngineSource>) -> FilterEngine = FilterEngine::build,
+    private val engineBuilder: (List<EngineSource>) -> FilterEngine = { FilterEngine.build(it, filterLists.networkCompiler) },
 ) {
     private val seeds = SeedRules.sources()
     private val mutableState = MutableStateFlow<ContentBlockerState>(ContentBlockerState.Preparing)
     private val prepareLock = Mutex()
+    private val engineLock = ReentrantReadWriteLock()
     private val installLock = Mutex()
     private val readySignal = CompletableDeferred<Unit>()
     private var prepared = false
@@ -112,6 +116,11 @@ class ContentBlocker(
                         ContentBlockerState.Ready(filterLists.state.value.lastUpdated)
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                mutableState.value = ContentBlockerState.Failed(FilterLists.ENGINE_BUILD_ERROR)
+                throw error
             } finally {
                 if (prepared || mutableState.value !is ContentBlockerState.Preparing) {
                     readySignal.complete(Unit)
@@ -130,15 +139,19 @@ class ContentBlocker(
     fun blocks(requestUrl: String, pageUrl: String?, isMainFrame: Boolean): Boolean =
         blocks(requestUrl, pageUrl, isMainFrame, type = null, isPrivate = false)
 
-    fun blocks(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, type: RequestType?, isPrivate: Boolean, accept: String? = null): Boolean {
+    fun blocks(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, type: RequestType?, isPrivate: Boolean, accept: String? = null): Boolean =
+        decide(requestUrl, pageUrl, isMainFrame, type, isPrivate, accept, "") != NetworkAction.ALLOW
+
+    internal fun decide(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, type: RequestType?, isPrivate: Boolean, accept: String?, method: String): NetworkAction = engineLock.read {
+        val active = engine
         val context = RequestContext.current()
-        if (!context.loadRequest(requestUrl)) return false
+        if (!context.loadRequest(requestUrl, tokenizeUrl = active.native == null)) return NetworkAction.ALLOW
         context.loadPage(pageUrl, isMainFrame)
         val snapshot = settings.snapshot
-        if (context.pageKnown && snapshot.isExempt(context.pageSuffixHashes, context.pageSuffixCount, isPrivate)) return false
+        if (context.pageKnown && snapshot.isExempt(context.pageSuffixHashes, context.pageSuffixCount, isPrivate)) return NetworkAction.ALLOW
         context.categoryMask = snapshot.categoryMask
         context.type = type ?: context.inferType(isMainFrame, accept)
-        return engine.blocks(context)
+        active.decide(context, requestUrl, pageUrl, method, isPrivate)
     }
 
     fun blocksPopup(popupUrl: String, openerUrl: String?, isPrivate: Boolean): Boolean =
@@ -220,7 +233,9 @@ class ContentBlocker(
         when (built) {
             is BuildResult.Success -> {
                 val next = built.engine
-                engine = next
+                // Wait for readers before releasing native memory, without locking during compilation.
+                val retired = engineLock.write { engine.also { engine = next } }
+                if (retired.native !== next.native) retired.native?.close()
                 installedRevision = latest.revision
                 engineRevision.value += 1
                 mutableState.value = ContentBlockerState.Ready(filterLists.state.value.lastUpdated)
@@ -238,7 +253,7 @@ class ContentBlocker(
             BuildResult.Failed -> {
                 mutableState.value = ContentBlockerState.Failed(FilterLists.ENGINE_BUILD_ERROR)
                 runCatching { onEngineBuildFailed?.invoke() }
-                if (latest.sources.isNotEmpty()) filterLists.discardFailedCache(latest)
+                if (filterLists.networkCompiler == null && latest.sources.isNotEmpty()) filterLists.discardFailedCache(latest)
                 false
             }
         }
@@ -284,6 +299,12 @@ class PageFilter internal constructor(
 
     suspend fun awaitReady(timeoutMs: Long = ContentBlocker.DEFAULT_READY_TIMEOUT_MS): Boolean =
         blocker.awaitReady(timeoutMs)
+
+    fun decide(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, accept: String?, method: String): NetworkAction {
+        val result = blocker.decide(requestUrl, pageUrl, isMainFrame, null, isPrivate, accept, method)
+        if (result != NetworkAction.ALLOW) counter?.add(1)
+        return result
+    }
 
     fun blocks(requestUrl: String, pageUrl: String?, isMainFrame: Boolean, accept: String? = null): Boolean {
         val blocked = blocker.blocks(requestUrl, pageUrl, isMainFrame, type = null, isPrivate = isPrivate, accept = accept)

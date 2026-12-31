@@ -33,7 +33,11 @@ class PageLaunchGate(
         val token = ++generation
         waiting = true
         waitJob = scope.launch {
-            filter.awaitReady(timeoutMs)
+            // Slow local compilation must not leak the first page's requests.
+            // Recheck the switch between waits. Failure also completes the ready signal.
+            do {
+                if (filter.awaitReady(timeoutMs)) break
+            } while (timeoutMs > 0 && filter.waitForLocalRules && !filter.isReady && isActive && generation == token)
             if (!isActive || generation != token) return@launch
             waiting = false
             waitJob = null

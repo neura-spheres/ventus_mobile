@@ -11,6 +11,8 @@ doctest = false
 crate-type = ["staticlib", "lib"]
 
 [dependencies]
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+sha2.workspace = true
 ardia-flight-recorder.workspace = true
 ardia-browsing-core.workspace = true
 ardia-content-rules.workspace = true
