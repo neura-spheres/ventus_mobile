@@ -64,6 +64,47 @@ class CoreFlowTest {
         NavigationCommit(tabId, navigation, url, title, null, transition, canGoBack = navigation > 1u, canGoForward = false, committedMs = now)
 
     @Test
+    fun closeAllEndsRegularAndPrivatePages() = runBlocking {
+        val core = Core.open(config(folder.root))
+        try {
+            val tabs = core.tabs()
+            val regular = checkNotNull(tabs.apply(open("https://regular.test/"), now).opened)
+            val privateTab = checkNotNull(tabs.apply(open("https://private.test/", true), now).opened)
+            val change = tabs.apply(TabAction.CloseAll, now)
+            assertEquals(setOf(regular.id, privateTab.id), change.endedPageIds.toSet())
+            assertTrue(tabs.snapshot().privates.isEmpty())
+        } finally {
+            core.shutdown()
+        }
+    }
+
+    @Test
+    fun openAllReportsActualSuccesses() {
+        assertEquals("Couldn’t open any tabs", com.ardia.android.ui.openTabsMessage(0, 3))
+        assertEquals("Opened 1 of 3 tabs", com.ardia.android.ui.openTabsMessage(1, 3))
+        assertEquals("Opened 1 tab", com.ardia.android.ui.openTabsMessage(1, 1))
+        assertEquals("Opened 3 tabs", com.ardia.android.ui.openTabsMessage(3, 3))
+    }
+
+    @Test
+    fun clearDownloadsAcrossPagesWithIdenticalStartTimes() = runBlocking {
+        val core = Core.open(config(folder.root))
+        try {
+            val downloads = core.downloads()
+            val started = now
+            repeat(501) { id ->
+                downloads.put(DownloadRecord("file$id", "https://files.test/file", "file", null,
+                    1, 1, DownloadState.FINISHED, null, started, started))
+            }
+            assertEquals(501, downloads.list(1000u).size)
+            com.ardia.android.ui.clearDownloadRecords(downloads::page) { downloads.remove(it) }
+            assertTrue(downloads.list(1000u).isEmpty())
+        } finally {
+            core.shutdown()
+        }
+    }
+
+    @Test
     fun openingNavigatingAndSuggesting() = runBlocking {
         val core = Core.open(config(folder.root))
         val tabs = core.tabs()

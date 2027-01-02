@@ -82,6 +82,41 @@ class ArchiveRestoreTest {
     private val openIds get() = store.snapshot.value.open.map { it.id }.toSet()
 
     @Test
+    fun closingDuringStateLoadPreventsRestoringThePage() = runBlocking {
+        val tab = store.snapshot.value.open.single()
+        val setup = restoredSetup(tab, { id ->
+            store.apply(TabAction.Close(id))
+            byteArrayOf(1)
+        }) { id -> store.snapshot.value.open.find { it.id == id } }
+        assertEquals(null, setup)
+    }
+
+    @Test
+    fun archiveFailuresCanBeRetriedWithoutLosingTheCursor() = runBlocking {
+        val tab = store.snapshot.value.open.single()
+        var calls = 0
+        val pages = com.ardia.android.ui.ArchivePages { cursor ->
+            when (++calls) {
+                1, 3 -> error("read failed")
+                2 -> List(100) { tab.copy(id = it.toString()) }
+                else -> {
+                    assertEquals("99", cursor?.id)
+                    listOf(tab)
+                }
+            }
+        }
+        pages.more()
+        assertTrue(pages.failed)
+        pages.more(retry = true)
+        pages.more()
+        assertTrue(pages.failed)
+        assertEquals(100, pages.tabs.size)
+        pages.more(retry = true)
+        assertFalse(pages.failed)
+        assertEquals(101, pages.tabs.size)
+    }
+
+    @Test
     fun aFailedFetchLeavesTheArchiveOpenAndTheTabsAlone() {
         val idTheCoreRefuses = ""
         restore { store.fetchArchived(idTheCoreRefuses) }

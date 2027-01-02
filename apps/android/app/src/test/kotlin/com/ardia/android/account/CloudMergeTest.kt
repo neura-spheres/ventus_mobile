@@ -42,14 +42,68 @@ class CloudMergeTest {
     }
 
     @Test
-    fun `an account deletes only its own visits`() {
+    fun `an account deletes only its own visits`() = runBlocking {
         val note = JSONObject().put("account", "first")
         val old = listOf(visit(3, 50), visit(2, 30), visit(1, 10))
         note.changeAccount("second", old, 60)
         val here = (old + visit(4, 70) + visit(5, 40) + visit(6, 35) + visit(7, 5)).sortedByDescending { it.visitedAt }
-        val spans = ownSpans(here, listOf(DeletedSpan(0, 65)), note::ownsVisit)
-        assertEquals(listOf(DeletedSpan(35, 41), DeletedSpan(5, 6)), spans)
-        assertEquals(old + visit(4, 70), here.filter { v -> spans.none { v.visitedAt >= it.from && v.visitedAt < it.until } }.sortedBy { it.id }.let { left -> left.filter { it.id < 4 }.reversed() + left.last() })
+        val removed = mutableListOf<Long>()
+        applyHistoryDeletions(listOf(DeletedSpan(0, 65)), note::ownsVisit, 1000, { here }) { removed += it }
+        assertEquals(listOf(5L, 6L, 7L), removed)
+        assertEquals(old + visit(4, 70), (old + here.filter { it.id >= 4 && it.id !in removed }))
+    }
+
+    @Test
+    fun localClearsNeverQueueRemoteDeletions() {
+        val signedIn = AccountState(signedIn = true)
+        assertTrue(signedIn.syncsHistory(false))
+        assertFalse(signedIn.syncsHistory(true))
+        assertFalse(signedIn.copy(on = setOf(SyncKind.Tabs)).syncsHistory(false))
+        assertFalse(AccountState().syncsHistory(false))
+    }
+
+    @Test
+    fun targetedDeletionPreservesOtherPagesAtTheSameMillisecond() {
+        val first = visit(1, 10)
+        val second = visit(2, 10)
+        val later = first.copy(visitedAt = 11)
+        val marker = DeletedSpan.page(first.url, 10, 11)
+        val serialized = HistoryBook(deleted = listOf(marker)).json()
+        assertFalse(serialized.contains(first.url))
+        assertFalse("old clients must never delete a whole millisecond", serialized.contains("until"))
+        val gone = HistoryBook.parse(serialized)
+        assertEquals(listOf(marker), gone.deleted)
+        val both = HistoryBook(listOf(first, second, later))
+        assertEquals(listOf(later, second), both.merge(gone, 20).visits)
+        assertEquals(listOf(later, second), gone.merge(both, 20).visits)
+        assertEquals(2, joinSpans(listOf(marker, DeletedSpan.page(second.url, 10, 11))).size)
+    }
+
+    @Test
+    fun deletionsTraverseAllPagesEvenAfterFillingTheUploadWindow() = runBlocking {
+        val url = "https://frequent.test/"
+        val visits = (1L..2100L).map { visit(it, it).copy(url = url) }.reversed() + visit(0, 1)
+        val removed = mutableListOf<Long>()
+        suspend fun apply(span: DeletedSpan) {
+            removed.clear()
+            applyHistoryDeletions(listOf(span), { true }, 1000, { last ->
+                visits.dropWhile { last != null && it.id >= last.id }.take(1000)
+            }) { removed += it }
+        }
+        apply(DeletedSpan(2, 3))
+        assertEquals(listOf(2L), removed)
+        apply(DeletedSpan.page(url, 0, 2100))
+        assertEquals((2099L downTo 1L).toList(), removed)
+    }
+
+    @Test
+    fun changingDuplicateTabCountsRequiresAnUpload() {
+        val tab = SavedTab("https://example.test/", "Example", null, false, 10)
+        val one = DeviceTabs("id", "phone", "android", 10, listOf(tab))
+        val two = one.copy(tabs = listOf(tab, tab))
+        assertFalse(two.showsSame(one))
+        assertFalse(one.showsSame(two))
+        assertTrue(two.showsSame(two.copy(tabs = listOf(tab.copy(title = "New"), tab))))
     }
 
     @Test

@@ -72,6 +72,9 @@ data class AccountState(
     val passwords: SavedPasswords = SavedPasswords(),
 )
 
+internal fun AccountState.syncsHistory(clearOnExit: Boolean) =
+    signedIn && SyncKind.History in on && !clearOnExit
+
 /** The Ventus account on this phone, and everything it keeps in step with the person's other devices. */
 @OptIn(FlowPreview::class)
 class VentusAccount internal constructor(
@@ -580,17 +583,22 @@ class VentusAccount internal constructor(
 
     // History
 
-    /** Call before the visits are deleted here, so they also go away on the other devices. */
-    suspend fun forgetVisits(times: List<Long>) = forget(times.map { DeletedSpan(it, it + 1) })
+    suspend fun forgetVisit(url: String, time: Long) = forget(DeletedSpan.page(url, time, time + 1))
 
-    suspend fun forgetRange(from: Long, until: Long) = forget(listOf(DeletedSpan(from, minOf(until, System.currentTimeMillis() + 1))))
+    suspend fun forgetRange(from: Long, until: Long) = forget(DeletedSpan(from, minOf(until, System.currentTimeMillis() + 1)))
 
-    suspend fun forgetPage(url: String) = withContext(Dispatchers.IO) {
-        forgetVisits(store.history.page(null, url, HISTORY_PAGE, null).filter { it.url == url }.map { it.visitedMs })
-    }
+    // One bounded marker covers every occurrence of this URL, including visits beyond the first page.
+    suspend fun forgetPage(url: String) = forget(DeletedSpan.page(url, 0, System.currentTimeMillis() + 1))
 
-    private suspend fun forget(spans: List<DeletedSpan>) = withContext(Dispatchers.IO) {
-        editNotes { it.put("spans", spansJson(joinSpans(spansIn(it) + spans))) }
+    private suspend fun forget(span: DeletedSpan) {
+        if (!states.value.syncsHistory(keepsToItself())) return
+        withContext(Dispatchers.IO) {
+            editNotes {
+                if (states.value.syncsHistory(keepsToItself())) {
+                    it.put("spans", spansJson(joinSpans(spansIn(it) + span)))
+                }
+            }
+        }
     }
 
     private fun spansIn(note: JSONObject) = HistoryBook.parse(note.optString("spans")).deleted
@@ -614,29 +622,31 @@ class VentusAccount internal constructor(
 
     private suspend fun elsewhere(devices: List<DeviceTabs>): List<CloudVisit> = deviceId().let { id -> devices.filter { it.id != id }.flatMap { it.visits } }
 
+    private suspend fun visitPage(last: CloudVisit?, phone: String) =
+        store.history.page(last?.let { VisitCursor(it.visitedAt, it.id) }, "", HISTORY_PAGE, null)
+            .map { CloudVisit(it.url, it.title, it.visitedMs, it.id, device = it.device ?: phone) }
+
     private suspend fun visitsHere(until: Long, owns: (CloudVisit) -> Boolean): List<CloudVisit> {
         val phone = deviceId()
-        return readVisits(until, HISTORY_PAGE.toInt(), owns) { last ->
-            store.history.page(last?.let { VisitCursor(it.visitedAt, it.id) }, "", HISTORY_PAGE, null).map { CloudVisit(it.url, it.title, it.visitedMs, it.id, device = it.device ?: phone) }
-        }
+        return readVisits(until, HISTORY_PAGE.toInt(), owns) { visitPage(it, phone) }
     }
 
     /** Adds and deletes visits here. Returns the visits of this account that were here, and both sides together. */
     private suspend fun takeIn(theirs: HistoryBook): Pair<List<CloudVisit>, HistoryBook> {
         val now = System.currentTimeMillis()
         val note = JSONObject(readNotes().toString())
-        val switched = note.has("historySince")
         val spans = joinSpans(spansIn(note))
-        // Behind the visits of an earlier account can be more of this one's. A deletion that is new here reaches back too.
-        val until = maxOf(now - KEPT_HISTORY_MS, (theirs.visits.map { it.visitedAt } + (HistoryBook(deleted = spans).merge(theirs, now).deleted - spans.toSet()).map { it.from }).minOrNull() ?: Long.MAX_VALUE)
+        val phone = deviceId()
+        val incoming = HistoryBook(deleted = spans).merge(theirs, now).deleted - spans.toSet()
+        applyHistoryDeletions(incoming, note::ownsVisit, HISTORY_PAGE.toInt(), { visitPage(it, phone) }) {
+            store.history.deleteVisits(it)
+        }
+        val until = maxOf(now - KEPT_HISTORY_MS, theirs.visits.minOfOrNull { it.visitedAt } ?: Long.MAX_VALUE)
         val rows = visitsHere(until, note::ownsVisit)
         if (theirs.names.isNotEmpty()) rememberLabels(theirs.names)
-        val phone = deviceId()
         val all = rows.filter { isWebUrl(it.url) }
         val here = all.filter(note::ownsVisit).take(HISTORY_PAGE.toInt())
         val merged = HistoryBook(here, spans).merge(theirs, now)
-        val gone = if (switched) ownSpans(rows, merged.deleted, note::ownsVisit) else merged.deleted.filter { span -> rows.any { it.visitedAt >= span.from && it.visitedAt < span.until } }
-        gone.forEach { store.history.deleteRange(it.from, it.until) }
         editNotes { it.put("spans", spansJson(joinSpans(spansIn(it) + merged.deleted))) }
         val known = all.mapTo(HashSet()) { it.url to it.visitedAt }
         val oldest = maxOf(now - KEPT_HISTORY_MS, if (rows.count(note::ownsVisit) >= HISTORY_PAGE.toInt()) rows.last().visitedAt else 0)
@@ -650,7 +660,7 @@ class VentusAccount internal constructor(
             val devices = merged.visits.associate { (it.url to it.visitedAt) to it.device }
             nameless.groupBy({ devices[it.url to it.visitedAt].orEmpty() }, { it.id }).filterKeys { it.isNotEmpty() }.forEach { (device, ids) -> store.history.nameVisitDevice(ids, device) }
         }
-        return here to merged
+        return here.filterNot(HistoryDeletions(merged.deleted)::matches) to merged
     }
 
     // Settings

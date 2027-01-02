@@ -68,7 +68,13 @@ fn every_import_name_is_prefixed_and_none_clashes_with_the_other_headers() {
         .filter(|name| !name.starts_with("ardia_import_") && !name.starts_with("ARDIA_IMPORT_"))
         .collect();
     assert!(unprefixed.is_empty(), "{unprefixed:?}");
-    for other in ["ardia_core.h", "ardia_update.h"] {
+    // This Android checkout ships only the core and import headers.
+    for entry in fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../include")).unwrap() {
+        let path = entry.unwrap().path();
+        let other = path.file_name().unwrap().to_str().unwrap();
+        if !other.ends_with(".h") || other == "ardia_import.h" {
+            continue;
+        }
         let names = identifiers(&include(other));
         let shared: Vec<_> = import.intersection(&names).collect();
         assert!(shared.is_empty(), "ardia_import.h and {other} both define {shared:?}");

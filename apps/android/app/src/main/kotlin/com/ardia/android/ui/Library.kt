@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ardia.android.account.SyncKind
+import com.ardia.android.account.syncsHistory
 import com.ardia.android.browse.Browser
 import com.ardia.android.browse.LibrarySection
 import com.ardia.android.browse.fraction
@@ -82,7 +83,9 @@ import com.ardia.design.ArdiaSymbols
 import com.ardia.mobile.ArchiveCursor
 import com.ardia.mobile.Bookmark
 import com.ardia.mobile.BookmarkKind
+import com.ardia.mobile.DownloadCursor
 import com.ardia.mobile.DownloadRecord
+import com.ardia.mobile.SettingKey
 import com.ardia.mobile.DownloadState
 import com.ardia.mobile.HistoryScope
 import com.ardia.mobile.Tab
@@ -481,7 +484,7 @@ private fun HistoryList(browser: Browser, query: String) {
                             menuItem(text = { Text("Delete", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
                                 menu = null
                                 DeleteQuestions.ask(DeleteQuestion("Delete This Visit?", entry.title.ifBlank { entry.url }) {
-                                    scope.launch { runCatching { browser.account.forgetVisits(listOf(entry.visit.visitedMs)); browser.store.history.deleteVisits(listOf(entry.visit.id)) } }
+                                    scope.launch { runCatching { browser.account.forgetVisit(entry.url, entry.visit.visitedMs); browser.store.history.deleteVisits(listOf(entry.visit.id)) } }
                                 })
                             })
                             menuItem(text = { Text("Delete All Visits to This Site", color = scheme.error) }, leadingIcon = { Symbol(ArdiaSymbols.trash, tint = scheme.error) }, onClick = {
@@ -670,8 +673,10 @@ private fun DeviceTabsList(browser: Browser) {
                         Text("Updated ${DateUtils.getRelativeTimeSpanString(device.updatedAt)}", style = MaterialType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = {
-                        device.tabs.forEach { browser.openTab(it.url, TabOrigin.TYPED, isPrivate = false, select = false, title = it.title) }
-                        browser.notice(if (device.tabs.size == 1) "Opened 1 tab" else "Opened ${device.tabs.size} tabs")
+                        val opened = device.tabs.count {
+                            browser.openTab(it.url, TabOrigin.TYPED, isPrivate = false, select = false, title = it.title) != null
+                        }
+                        browser.notice(openTabsMessage(opened, device.tabs.size))
                     }) { Text("Open All") }
                 }
             }
@@ -690,18 +695,42 @@ private fun DeviceTabsList(browser: Browser) {
     }
 }
 
+internal fun openTabsMessage(opened: Int, total: Int) = when {
+    opened == 0 -> "Couldn’t open any tabs"
+    opened < total -> "Opened $opened of $total tabs"
+    opened == 1 -> "Opened 1 tab"
+    else -> "Opened $opened tabs"
+}
+
+internal suspend fun clearDownloadRecords(
+    page: suspend (DownloadCursor?, UInt) -> List<DownloadRecord>,
+    remove: suspend (List<String>) -> Unit,
+) {
+    var cursor: DownloadCursor? = null
+    do {
+        val batch = page(cursor, 500u)
+        val last = batch.lastOrNull() ?: break
+        cursor = DownloadCursor(last.startedMs, last.id)
+        remove(batch.map { it.id })
+    } while (batch.size == 500)
+}
+
 /** What Delete All removes in [section], or null where there is nothing of the kind. */
 @Composable
 private fun deleteAllOf(browser: Browser, section: LibrarySection): DeleteQuestion? {
     val scope = rememberCoroutineScope()
     val account by browser.account.state.collectAsState()
-    val everywhere = account.signedIn && SyncKind.History in account.on
+    val everywhere = account.syncsHistory(browser.store.flag(SettingKey.CLEAR_DATA_ON_EXIT))
     return when (section) {
         LibrarySection.History -> DeleteQuestion("Delete All History?", if (everywhere) "Every page you visited is deleted from this phone and every device signed in to your Ventus account." else "Every page you visited is deleted from this phone.", action = "Delete All", everything = true) {
             scope.launch { if (!browser.clearBrowsingData(null, history = true, cookies = false, cache = false)) browser.notice("Your history couldn’t be deleted") }
         }
         LibrarySection.Downloads -> DeleteQuestion("Delete All Downloads?", "They’re removed from this list. Files stay in your Downloads folder.", action = "Delete All", everything = true) {
-            scope.launch { runCatching { browser.store.downloads.remove(browser.store.downloads.list(500u).map { it.id }) } }
+            scope.launch {
+                val downloads = browser.store.downloads
+                runCatching { clearDownloadRecords(downloads::page) { downloads.remove(it) } }
+                    .onFailure { browser.notice("Couldn’t clear all downloads") }
+            }
         }
         else -> null
     }
@@ -780,28 +809,50 @@ private fun DownloadList(browser: Browser) {
     }
 }
 
+internal class ArchivePages(private val fetch: suspend (ArchiveCursor?) -> List<Tab>) {
+    val tabs = mutableStateListOf<Tab>()
+    private var cursor: ArchiveCursor? = null
+    private var done = false
+    var loading by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+
+    suspend fun more(retry: Boolean = false) {
+        if (done || loading || (failed && !retry)) return
+        loading = true
+        failed = false
+        try {
+            val page = fetch(cursor)
+            tabs.addAll(page)
+            cursor = page.lastOrNull()?.let { ArchiveCursor(it.archivedAtMs ?: 0L, it.id) }
+            done = page.size < 100
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+}
+
 @Composable
 fun ArchiveScreen(browser: Browser) {
     val scheme = MaterialTheme.colorScheme
     val snapshot by browser.snapshot.collectAsState()
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    val tabs = remember(snapshot.revision, query) { mutableStateListOf<Tab>() }
-    var cursor by remember(snapshot.revision, query) { mutableStateOf<ArchiveCursor?>(null) }
-    var done by remember(snapshot.revision, query) { mutableStateOf(false) }
-    var loading by remember(snapshot.revision, query) { mutableStateOf(false) }
-    suspend fun more() {
-        if (done || loading) return
-        loading = true
-        val page = runCatching { browser.store.tabs.archivePage(cursor, query.trim(), null, 100u) }.getOrDefault(emptyList())
-        loading = false
-        tabs.addAll(page)
-        cursor = page.lastOrNull()?.let { ArchiveCursor(it.archivedAtMs ?: 0L, it.id) }
-        done = page.size < 100
+    val pages = remember(snapshot.revision, query) {
+        val term = query.trim()
+        ArchivePages { cursor -> browser.store.tabs.archivePage(cursor, term, null, 100u) }
     }
-    LaunchedEffect(snapshot.revision, query) {
+    val tabs = pages.tabs
+    val scope = rememberCoroutineScope()
+    val retry: () -> Unit = { scope.launch { pages.more(retry = true) } }
+    LaunchedEffect(pages) {
         if (query.isNotEmpty()) delay(150)
-        more()
+        pages.more()
     }
     BackHandler(enabled = searching) { searching = false; query = "" }
     Column(Modifier.fillMaxSize().background(scheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
@@ -827,17 +878,24 @@ fun ArchiveScreen(browser: Browser) {
                 }
             }
         }
-        if (tabs.isEmpty() && !loading) {
+        if (tabs.isEmpty() && pages.failed) {
+            EmptyState(ArdiaSymbols.exclamationmarkTriangleFill, "Couldn’t Load Archive", action = {
+                FilledTonalButton(onClick = retry) { Text("Try Again") }
+            })
+            return@Column
+        }
+        if (tabs.isEmpty() && !pages.loading) {
             EmptyState(ArdiaSymbols.archivebox, if (query.isBlank()) "Archive Is Empty" else "No Results", if (query.isBlank()) "Tabs you haven’t used for a while move here." else null)
             return@Column
         }
         val list = rememberLazyListState()
-        LaunchedEffect(list) {
+        LaunchedEffect(list, pages) {
             snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index to list.layoutInfo.totalItemsCount }
-                .collect { (last, total) -> if (last != null && last >= total - 10) more() }
+                .collect { (last, total) -> if (last != null && last >= total - 10) pages.more() }
         }
         LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
             archiveRows(tabs, browser)
+            if (pages.failed) item(key = "archive-failed") { LoadFailedRow("Couldn’t load more archived tabs.", retry) }
         }
     }
 }

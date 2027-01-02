@@ -2,6 +2,17 @@
 
 Changes that matter to people who use or build Ventus Mobile. Dates are written as `YYYY-MM-DD`.
 
+## 1.0.4 - 2027-01-02
+
+- Ventus now uses Brave’s adblock-rust engine to filter network requests. Restored tabs wait for local blocking rules before loading the page.
+- Close All Tabs now releases Incognito pages too. Closing or archiving a tab while it restores prevents it from reopening in the background.
+- Clearing history with history sync off no longer queues deletions for other devices. Deleting one visit preserves other pages visited in the same millisecond.
+- Synced deletions now reach older visits beyond the first 1,000 entries. Older desktop versions ignore the new markers for individual visits and URLs.
+- Tab sync now tracks duplicate tabs. Open All reports how many tabs actually opened.
+- Delete All Downloads clears lists longer than 500 records. Downloaded files stay on the device.
+- Archive now offers Try Again when a page fails to load and keeps the tabs already shown.
+- Fixed the Rust header test and the default sync test command for this checkout.
+
 ## 1.0.3 - 2026-12-30
 
 - Tap the palette at the top left to customize Home. Use the top-right button to switch to Incognito and back.

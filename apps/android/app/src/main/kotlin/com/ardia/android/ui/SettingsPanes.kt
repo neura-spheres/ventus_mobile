@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ardia.android.BuildConfig
-import com.ardia.android.account.SyncKind
+import com.ardia.android.account.syncsHistory
 import com.ardia.android.account.VentusSite
 import com.ardia.android.browse.Browser
 import com.ardia.android.filtering.AndroidBlocking
@@ -613,7 +613,7 @@ private fun clearFooter(choice: ClearChoice, range: ClearRange, syncsHistory: Bo
 @Composable
 internal fun ClearDataPane(browser: Browser, done: () -> Unit) {
     val account by browser.account.state.collectAsState()
-    val syncsHistory = account.signedIn && SyncKind.History in account.on
+    val syncsHistory = account.syncsHistory(browser.store.flag(SettingKey.CLEAR_DATA_ON_EXIT))
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(ClearRange.Today) }
     var history by remember { mutableStateOf(true) }

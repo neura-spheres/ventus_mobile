@@ -326,17 +326,17 @@ class Browser(
 
     fun pageOf(id: String): Page? = engine.existing(id)
 
-    private suspend fun livePage(tab: Tab): Page {
+    private suspend fun livePage(tab: Tab): Page? {
         engine.existing(tab.id)?.let { page ->
             watch(page)
             return page
         }
-        val saved = if (tab.isPrivate) null else runCatching { store.tabs.loadState(tab.id) }.getOrNull()
+        val setup = restoredSetup(tab, store.tabs::loadState, ::tab) ?: return null
         engine.existing(tab.id)?.let { page ->
             watch(page)
             return page
         }
-        val page = engine.open(tab.id, PageSetup(url = tab.url, title = tab.title, isPrivate = tab.isPrivate, savedState = saved, firstVisit = VisitKind.Restored))
+        val page = engine.open(tab.id, setup)
         watch(page)
         return page
     }
@@ -365,7 +365,7 @@ class Browser(
         }
         shownPageState.value = null
         scope.launch {
-            val page = livePage(tab)
+            val page = livePage(tab) ?: return@launch
             if (store.snapshot.value.selectedId == id && surfaceState.value == Surface.Browsing) present(page)
         }
     }
@@ -600,14 +600,14 @@ class Browser(
     }
 
     fun closeAll() {
-        val privately = incognito.value
-        val ids = visibleTabs(privately).map { it.id }
-        store.apply(if (privately) TabAction.CloseAllPrivate else TabAction.CloseAll)
-        ids.forEach { forgetPage(it); pictures.forget(it) }
-        if (privately) {
-            clearPrivateSession()
-            setIncognito(false)
-        }
+        if (incognito.value) return closeIncognito()
+        // The store closes private tabs too, and knows which space's regular tabs ended.
+        val privateTabs = store.snapshot.value.privates
+        val change = store.apply(TabAction.CloseAll) ?: return
+        val hasPrivatePage = privateTabs.any { engine.existing(it.id) != null }
+        change.endedPageIds.forEach { forgetPage(it); pictures.forget(it) }
+        // Closing the last live private page already triggers onPrivateBrowsingEnded.
+        if (privateTabs.isNotEmpty() && !hasPrivatePage) clearPrivateSession()
     }
 
     private fun clearPrivateSession() {
@@ -672,13 +672,8 @@ class Browser(
         }
         scope.launch {
             try {
-                val saved = if (tab.isPrivate) null else runCatching { store.tabs.loadState(tab.id) }.getOrNull()
-                if (tab(id) == null) return@launch
-                val page = engine.open(
-                    tab.id,
-                    PageSetup(url = tab.url, title = tab.title, isPrivate = tab.isPrivate, savedState = saved, firstVisit = VisitKind.Restored),
-                    primed = true,
-                )
+                val setup = restoredSetup(tab, store.tabs::loadState, ::tab) ?: return@launch
+                val page = engine.open(tab.id, setup, primed = true)
                 watch(page)
             } finally {
                 warming.remove(id)
@@ -1208,6 +1203,19 @@ private fun isBidiControl(c: Char): Boolean =
 internal fun clearPrivateSessionState(prompts: PendingDownloads, shade: NightShadeController) {
     prompts.dropWhere { it.isPrivate }
     shade.privateBrowsingEnded()
+}
+
+internal suspend fun restoredSetup(tab: Tab, load: suspend (String) -> ByteArray?, current: (String) -> Tab?): PageSetup? {
+    val saved = try {
+        if (tab.isPrivate) null else load(tab.id)
+    } catch (_: CoreException) {
+        null
+    }
+    // Both showing and warming can suspend while a close or archive releases the page.
+    val latest = current(tab.id) ?: return null
+    if (latest.isPrivate != tab.isPrivate) return null
+    return PageSetup(url = latest.url, title = latest.title, isPrivate = latest.isPrivate,
+        savedState = saved.takeIf { latest.url == tab.url }, firstVisit = VisitKind.Restored)
 }
 
 internal fun TabsSnapshot.visibleTabs(privately: Boolean, deckOrder: () -> List<Tab>): List<Tab> =

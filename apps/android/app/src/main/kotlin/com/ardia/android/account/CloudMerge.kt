@@ -220,15 +220,49 @@ data class CloudVisit(
         .put("visited_at", visitedAt).put("favicon", favicon ?: JSONObject.NULL).putOpt("device", device.ifEmpty { null })
 }
 
-/** From the first moment up to, but not including, the second. It says nothing about which pages were deleted. */
-internal data class DeletedSpan(val from: Long, val until: Long)
+/** Half-open range. A targeted deletion must never become a time-only marker on older clients. */
+internal data class DeletedSpan(val from: Long, val until: Long, val pageKey: String? = null) {
+    fun json(): JSONObject = if (pageKey == null) {
+        JSONObject().put("id", 0).put("url", "").put("title", "").put("visited_at", from).put("until", until)
+    } else {
+        JSONObject().put("page_key", pageKey).put("from_ms", from).put("to_ms", until)
+    }
+
+    companion object {
+        fun page(url: String, from: Long, until: Long) = DeletedSpan(from, until, historyKey(url))
+
+        fun parse(line: JSONObject): DeletedSpan? {
+            if (line.has("page_key")) {
+                val key = line.optString("page_key")
+                if (key.length != 32 || key.any { it !in "0123456789abcdef" } || !line.has("from_ms") || !line.has("to_ms")) return null
+                return DeletedSpan(line.optLong("from_ms"), line.optLong("to_ms"), key)
+            }
+            if (!line.has("until") || !line.has("visited_at")) return null
+            return DeletedSpan(line.optLong("visited_at"), line.optLong("until"))
+        }
+    }
+}
+
+private fun historyKey(url: String): String =
+    MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).toHexString(0, 16)
+
+internal class HistoryDeletions(spans: List<DeletedSpan>) {
+    private val ranges = spans.filter { it.pageKey == null }
+    private val pages = spans.filter { it.pageKey != null }.groupBy { it.pageKey }
+
+    fun matches(visit: CloudVisit): Boolean {
+        fun covers(span: DeletedSpan) = visit.visitedAt >= span.from && visit.visitedAt < span.until
+        return ranges.any(::covers) || (pages.isNotEmpty() && pages[historyKey(visit.url)]?.any(::covers) == true)
+    }
+}
 
 internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val deleted: List<DeletedSpan> = emptyList(), val names: Map<String, String> = emptyMap(), val platforms: Map<String, String> = emptyMap()) {
     // Tab packets imply the sender is the author. Only send locally recorded visits.
     fun localNews(id: String, cloud: HistoryBook, elsewhere: List<CloudVisit>) =
         news(cloud, elsewhere).filter { it.device == id && id.isNotEmpty() }
     fun json(): String {
-        var room = MOST_HISTORY_BYTES
+        val spans = deleted.map { it.json() }
+        var room = minOf(MOST_HISTORY_BYTES, 980_000 - spans.sumOf { it.toString().length + 1 })
         val labeled = HashSet<String>()
         // Counted without the names, as desktop does. Both have to stop at the same visit.
         val lines = visits.take(MOST_HISTORY).map { it to it.json() }.takeWhile { (_, line) ->
@@ -240,7 +274,6 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
             }
             line
         }
-        val spans = deleted.map { JSONObject().put("id", 0).put("url", "").put("title", "").put("visited_at", it.from).put("until", it.until) }
         return JSONArray(lines + spans).toString()
     }
 
@@ -252,7 +285,7 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
             // An older Ventus saves the history without the devices.
             all.merge(visit.url to visit.visitedAt, visit) { mine, theirs -> if (mine.device.isEmpty()) mine.copy(device = theirs.device) else mine }
         }
-        val kept = all.values.filter { visit -> gone.none { visit.visitedAt >= it.from && visit.visitedAt < it.until } }
+        val kept = all.values.filterNot(HistoryDeletions(gone)::matches)
         return HistoryBook(kept.sortedByDescending { it.visitedAt }, gone, other.names + names, other.platforms + platforms)
     }
 
@@ -280,7 +313,7 @@ internal data class HistoryBook(val visits: List<CloudVisit> = emptyList(), val 
                     if (!line.has("visited_at")) return@mapNotNull null
                     CloudVisit(url, line.textOrNull("title").orEmpty(), line.optLong("visited_at"), line.optLong("id"), line.textOrNull("workspace_id"), line.textOrNull("favicon"), deviceOf(line.textOrNull("device")))
                 },
-                deleted = lines.filter { it.has("until") && it.has("visited_at") }.map { DeletedSpan(it.optLong("visited_at"), it.optLong("until")) },
+                deleted = lines.mapNotNull { DeletedSpan.parse(it) },
             )
         }
     }
@@ -317,16 +350,23 @@ internal suspend fun readVisits(until: Long, most: Int, owns: (CloudVisit) -> Bo
     return visits
 }
 
-/** Around every visit in [visits], newest first, that is not the account's own, so [deleted] leaves it here. */
-internal fun ownSpans(visits: List<CloudVisit>, deleted: List<DeletedSpan>, owns: (CloudVisit) -> Boolean): List<DeletedSpan> {
-    val spans = ArrayList<DeletedSpan>()
-    var open = false
-    for (visit in visits) {
-        val goes = owns(visit) && deleted.any { visit.visitedAt >= it.from && visit.visitedAt < it.until }
-        if (goes && open) spans[spans.lastIndex] = spans.last().copy(from = visit.visitedAt) else if (goes) spans += DeletedSpan(visit.visitedAt, visit.visitedAt + 1)
-        open = goes
-    }
-    return spans
+/** Apply a newly received deletion beyond the upload window without holding the entire database. */
+internal suspend fun applyHistoryDeletions(
+    spans: List<DeletedSpan>,
+    owns: (CloudVisit) -> Boolean,
+    pageSize: Int,
+    page: suspend (CloudVisit?) -> List<CloudVisit>,
+    remove: suspend (List<Long>) -> Unit,
+) {
+    val earliest = spans.minOfOrNull { it.from } ?: return
+    val deleted = HistoryDeletions(spans)
+    var cursor: CloudVisit? = null
+    do {
+        val batch = page(cursor)
+        val ids = batch.filter { owns(it) && deleted.matches(it) }.map { it.id }
+        if (ids.isNotEmpty()) remove(ids)
+        cursor = batch.lastOrNull() ?: break
+    } while (batch.size == pageSize && cursor.visitedAt >= earliest)
 }
 
 /** The names of devices, by id. A [live] one comes from the device itself, and replaces what is known. */
@@ -338,13 +378,15 @@ internal fun joinLabels(known: Map<String, String>, incoming: Map<String, String
 
 internal fun joinSpans(spans: List<DeletedSpan>): List<DeletedSpan> {
     val joined = ArrayList<DeletedSpan>()
-    for (span in spans.filter { it.from < it.until }.sortedWith(compareBy({ it.from }, { it.until }))) {
+    for (span in spans.filter { it.from < it.until }.sortedWith(compareBy({ it.pageKey }, { it.from }, { it.until }))) {
         val last = joined.lastOrNull()
-        if (last != null && span.from <= last.until) joined[joined.lastIndex] = last.copy(until = maxOf(last.until, span.until)) else joined += span
+        if (last != null && span.pageKey == last.pageKey && span.from <= last.until) joined[joined.lastIndex] = last.copy(until = maxOf(last.until, span.until)) else joined += span
     }
-    // Lets go of the oldest single visits first. Whole days and "clear all" stay.
-    var extra = joined.size - MOST_HISTORY_DELETIONS
-    return joined.filterNot { (extra > 0 && it.until - it.from == 1L).also { drop -> if (drop) extra-- } }
+    if (joined.size <= MOST_HISTORY_DELETIONS) return joined
+    // Retain broad clears first, then the most recent individual deletions.
+    val keep = joined.sortedWith(compareByDescending<DeletedSpan> { it.until - it.from > 1 }
+        .thenByDescending { it.until }).take(MOST_HISTORY_DELETIONS).toHashSet()
+    return joined.filter { it in keep }
 }
 
 data class SavedTab(val url: String, val title: String, val favicon: String?, val pinned: Boolean, val lastActiveAt: Long)
@@ -353,7 +395,7 @@ data class DeviceTabs(val id: String, val name: String, val platform: String, va
     /** False once a tab was opened, closed or moved on, or a page visited. A title that blinks isn't worth an upload. */
     fun showsSame(next: DeviceTabs): Boolean = outline() == next.outline() && next.visits.map { it.url to it.visitedAt }.all(visits.mapTo(HashSet()) { it.url to it.visitedAt }::contains)
 
-    private fun outline() = name to tabs.map { Triple(it.url, it.title.isEmpty(), it.pinned) }.toSet()
+    private fun outline() = name to tabs.groupingBy { Triple(it.url, it.title.isEmpty(), it.pinned) }.eachCount()
 }
 
 /** Every device writes only its own entry, so two devices never undo each other's list. */

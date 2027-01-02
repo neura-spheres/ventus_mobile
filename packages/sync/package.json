@@ -7,7 +7,7 @@
   "scripts": {
     "typecheck": "tsrs -p .",
     "test:portable": "node --test \"src/**/*.test.ts\"",
-    "test": "../core-rs/scripts/build-xcframework.sh && swift test --scratch-path \"${TMPDIR:-/tmp}/ardia-sync-swiftpm\" && pnpm run test:portable && node scripts/legacy-migration-e2e.mjs"
+    "test": "npm run test:portable"
   },
   "devDependencies": {
     "@types/node": "^24.13.6"
